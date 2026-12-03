@@ -7,9 +7,9 @@ export function Btn({ variant = 'default', className, ...p }: React.ButtonHTMLAt
     <button
       {...p}
       className={cls(
-        'inline-flex items-center justify-center gap-1.5 rounded-md px-3 h-8 text-sm whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+        'btn-fx inline-flex items-center justify-center gap-1.5 rounded-lg px-3 h-8 text-sm whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed',
         variant === 'primary' && 'bg-fg text-bg hover:opacity-90',
-        variant === 'default' && 'border border-line hover:bg-panel',
+        variant === 'default' && 'border border-line bg-bg hover:bg-panel',
         variant === 'ghost' && 'hover:bg-panel',
         variant === 'danger' && 'border border-bad/50 text-bad hover:bg-bad/10',
         className,
@@ -19,15 +19,15 @@ export function Btn({ variant = 'default', className, ...p }: React.ButtonHTMLAt
 }
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} {...p} className={cls('h-8 rounded-md border border-line bg-bg px-2.5 text-sm outline-none focus:border-fg w-full min-w-0', className)} />;
+  return <input ref={ref} {...p} className={cls('h-8 rounded-lg border border-line bg-bg px-2.5 text-sm outline-none focus:border-fg w-full min-w-0', className)} />;
 });
 
 export function Textarea({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...p} className={cls('rounded-md border border-line bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-fg w-full', className)} />;
+  return <textarea {...p} className={cls('rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-fg w-full', className)} />;
 }
 
 export function Select({ className, children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...p} className={cls('h-8 rounded-md border border-line bg-bg px-2 text-sm outline-none focus:border-fg min-w-0', className)}>{children}</select>;
+  return <select {...p} className={cls('h-8 rounded-lg border border-line bg-bg px-2 text-sm outline-none focus:border-fg min-w-0', className)}>{children}</select>;
 }
 
 export function Field({ label, children, className }: { label: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -41,14 +41,14 @@ export function Field({ label, children, className }: { label: React.ReactNode; 
 
 export function Card({ title, actions, children, className, bodyClass }: { title?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; bodyClass?: string }) {
   return (
-    <section className={cls('rounded-lg border border-line bg-bg', className)}>
+    <section className={cls('surface', className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+        <header className="flex items-center justify-between gap-2 border-b border-line/70 px-5 py-3">
           <h3 className="text-sm font-medium truncate">{title}</h3>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
-      <div className={cls('p-4', bodyClass)}>{children}</div>
+      <div className={cls('p-5', bodyClass)}>{children}</div>
     </section>
   );
 }
@@ -65,14 +65,14 @@ export function PageHeader({ title, subtitle, actions }: { title: React.ReactNod
   );
 }
 
-export function Badge({ tone = 'gray', children }: { tone?: 'gray' | 'ok' | 'warn' | 'bad' | 'solid'; children: React.ReactNode }) {
+export function Badge({ tone = 'gray', children, pulse }: { tone?: 'gray' | 'ok' | 'warn' | 'bad' | 'solid'; children: React.ReactNode; pulse?: boolean }) {
   return (
     <span className={cls('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border whitespace-nowrap',
       tone === 'gray' && 'border-line text-muted',
       tone === 'ok' && 'border-ok/40 text-ok bg-ok/10',
       tone === 'warn' && 'border-warn/40 text-warn bg-warn/10',
       tone === 'bad' && 'border-bad/40 text-bad bg-bad/10',
-      tone === 'solid' && 'border-fg bg-fg text-bg')}>{children}</span>
+      tone === 'solid' && 'border-fg bg-fg text-bg', pulse && 'gap-1.5')}>{pulse && <span className="pulse-dot" aria-hidden="true" />}{children}</span>
   );
 }
 
@@ -85,8 +85,8 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 overflow-y-auto no-print" onMouseDown={onClose}>
-      <div className={cls('w-full rounded-lg border border-line bg-bg shadow-xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="backdrop-in fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 overflow-y-auto no-print" onMouseDown={onClose}>
+      <div className={cls('modal-in w-full rounded-2xl border border-line bg-bg shadow-2xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h3 className="font-medium">{title}</h3>
           <button onClick={onClose} className="text-muted hover:text-fg text-lg leading-none" aria-label="Close">×</button>
@@ -110,11 +110,11 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
   const txt = value.length === 0 ? `${label}: All` : value.length === 1 ? `${label}: ${options.find((o) => o.value === value[0])?.label ?? value[0]}` : `${label}: ${value.length}`;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} className="h-8 rounded-md border border-line px-2.5 text-sm flex items-center gap-1 max-w-[220px] hover:bg-panel">
+      <button onClick={() => setOpen(!open)} className="h-8 rounded-lg border border-line bg-bg px-2.5 text-sm flex items-center gap-1 max-w-[220px] hover:bg-panel">
         <span className="truncate">{txt}</span><span className="text-muted text-xs">▾</span>
       </button>
       {open && (
-        <div className="absolute z-40 mt-1 w-64 max-h-72 overflow-auto rounded-md border border-line bg-bg shadow-lg p-1">
+        <div className="modal-in absolute z-40 mt-1 w-64 max-h-72 overflow-auto rounded-xl border border-line bg-bg shadow-xl p-1">
           <div className="flex justify-between px-2 py-1 text-xs">
             <button className="underline" onClick={() => onChange([])}>All</button>
             <button className="underline" onClick={() => onChange(options.map((o) => o.value))}>Select all</button>
@@ -131,8 +131,47 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
   );
 }
 
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="py-10 text-center text-sm text-muted">{children}</div>;
+export function Empty({ children, action, icon = 'list' }: { children: React.ReactNode; action?: React.ReactNode; icon?: 'list' | 'search' | 'box' | 'lock' }) {
+  return (
+    <div className="py-12 px-4 flex flex-col items-center gap-3 text-center text-sm text-muted">
+      <EmptyArt kind={icon} />
+      <div className="max-w-sm">{children}</div>
+      {action}
+    </div>
+  );
+}
+
+function EmptyArt({ kind }: { kind: string }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  return (
+    <svg viewBox="0 0 72 56" className="w-20 h-16 opacity-70" aria-hidden="true">
+      {kind === 'search' ? (<><circle cx="30" cy="26" r="13" {...common} /><path d="M40 36l11 11" {...common} /><path d="M24 26h12" {...common} /></>)
+        : kind === 'box' ? (<><path d="M12 20l24-10 24 10-24 10z" {...common} /><path d="M12 20v20l24 10 24-10V20M36 30v20" {...common} /></>)
+        : kind === 'lock' ? (<><rect x="22" y="24" width="28" height="22" rx="3" {...common} /><path d="M28 24v-6a8 8 0 0116 0v6" {...common} /><path d="M36 33v5" {...common} /></>)
+        : (<><rect x="10" y="8" width="42" height="36" rx="4" {...common} /><path d="M18 19h26M18 26h20M18 33h14" {...common} /><circle cx="55" cy="40" r="9" fill="rgb(var(--bg))" stroke="currentColor" strokeWidth={1.5} /><path d="M55 36v8M51 40h8" {...common} /></>)}
+    </svg>
+  );
+}
+
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={cls('skeleton', className)} style={style} aria-hidden="true" />;
+}
+
+export function TableSkeleton({ rows = 6 }: { rows?: number }) {
+  return <div className="p-5 space-y-3" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${96 - (i % 4) * 9}%` }} />)}</div>;
+}
+
+/** Placeholder page while data loads. */
+export function PageSkeleton({ rows = 6, kpis = false }: { rows?: number; kpis?: boolean }) {
+  return (
+    <div className="space-y-4" role="status" aria-label="Loading">
+      {kpis && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="surface p-4 space-y-2"><Skeleton className="h-3 w-1/2" /><Skeleton className="h-6 w-3/4" /><Skeleton className="h-3 w-1/3" /></div>)}</div>}
+      <div className="surface p-5 space-y-3">
+        <Skeleton className="h-4 w-40" />
+        {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-3" style={{ width: `${92 - (i % 3) * 14}%` }} />)}
+      </div>
+    </div>
+  );
 }
 
 export function Arrow({ v }: { v: number | null }) {
@@ -152,5 +191,5 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: Rea
 }
 
 export function Denied() {
-  return <Empty>You don’t have permission to view this page. Ask the Admin for access.</Empty>;
+  return <Empty icon="lock">You don’t have permission to view this page. Ask the Admin for access.</Empty>;
 }

@@ -1,4 +1,5 @@
 'use client';
+import { toast } from '@/components/Toast';
 import { useState } from 'react';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
@@ -24,7 +25,7 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
   }
 
   async function save() {
-    if (!c.name?.trim()) return alert('Name is required');
+    if (!c.name?.trim()) { toast('Enter a name for the customer.', 'bad'); return; }
     setBusy(true);
     try {
       const row = { ...c, credit_limit: c.credit_limit ? +c.credit_limit : 0, lat: c.lat ? +c.lat : null, lng: c.lng ? +c.lng : null };

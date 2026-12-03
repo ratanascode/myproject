@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Badge, Btn, Denied, Empty, Input, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Denied, Empty, Input, PageHeader, Select, TableSkeleton } from '@/components/ui';
 import { today } from '@/lib/utils';
 
 const STATUS_TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
@@ -30,7 +30,7 @@ export default function Quotations() {
           <option value="">{t('status')}: {t('all')}</option>{['draft', 'sent', 'accepted', 'rejected', 'converted'].map((s) => <option key={s}>{s}</option>)}
         </Select>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl">
           <thead><tr><th>No.</th><th>{t('date')}</th><th>{t('customer')}</th><th>{t('sales_person')}</th><th>{t('status')}</th><th>Valid until</th><th className="num">{t('total')}</th></tr></thead>
           <tbody>{rows.map((x) => (
@@ -44,7 +44,10 @@ export default function Quotations() {
               <td className="num">{money(x.total, x.rate)}</td>
             </tr>))}</tbody>
         </table>
-        {!loading && !rows.length && <Empty>No quotations yet.</Empty>}
+        {loading && <TableSkeleton />}
+        {!loading && !rows.length && <Empty icon={quotations.length ? 'search' : 'list'} action={!quotations.length && can('quotations', 'create') ? <Link href="/quotations/new"><Btn variant="primary">+ New quotation</Btn></Link> : null}>
+          {quotations.length ? 'No quotations match your search.' : 'No quotations yet. Create one and it will appear here.'}
+        </Empty>}
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { DEMO } from '@/lib/db';
 import { cls } from '@/lib/utils';
+import { PageSkeleton } from './ui';
+import { CommandPalette } from './CommandPalette';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: string }[] = [
@@ -42,66 +44,109 @@ export function Toggles({ compact }: { compact?: boolean }) {
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
-  const { ready, me, t, can, signOut } = useApp();
+  const { ready, me, t, can, signOut, theme, setTheme } = useApp();
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => { if (ready && !me) router.replace('/login'); }, [ready, me, router]);
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => { try { setCollapsed(localStorage.getItem('pref:sidebar') === 'collapsed'); } catch {} }, []);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((s) => !s); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const toggleCollapsed = () => setCollapsed((c) => { try { localStorage.setItem('pref:sidebar', c ? 'open' : 'collapsed'); } catch {} return !c; });
 
-  if (!ready || !me) return <div className="min-h-screen grid place-items-center text-sm text-muted">Loading…</div>;
+  if (!ready || !me) return <div className="min-h-screen p-6 md:p-10 max-w-6xl mx-auto"><PageSkeleton kpis rows={8} /></div>;
 
   const items = NAV.filter((n) => n.key === 'settings' || can(n.mod, 'view'));
   const active = (h: string) => (h === '/' ? path === '/' : path === h || (path.startsWith(h + '/') && !items.some((i) => i.href !== h && i.href.startsWith(h) && path.startsWith(i.href))));
+  const tabs = items.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
+  const pages = items.map((n) => ({ kind: 'Page', label: t(n.key), href: n.href }));
 
-  const nav = (
+  const nav = (mini: boolean) => (
     <nav className="flex flex-col gap-0.5">
       {items.map((n) => (
-        <Link key={n.href} href={n.href}
-          className={cls('flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm', active(n.href) ? 'bg-fg text-bg' : 'text-muted hover:text-fg hover:bg-panel')}>
-          <span className="w-4 text-center opacity-80">{n.icon}</span>{t(n.key)}
+        <Link key={n.href} href={n.href} title={mini ? t(n.key) : undefined}
+          className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-fg text-bg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
+          <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{t(n.key)}</span>}
+          {mini && <span className="sr-only">{t(n.key)}</span>}
         </Link>
       ))}
     </nav>
   );
 
+  const searchBtn = (mini: boolean) => (
+    <button onClick={() => setSearch(true)} title="Quick search (Ctrl+K)"
+      className={cls('btn-fx w-full flex items-center gap-2 rounded-lg border border-line bg-canvas text-sm text-muted h-8', mini ? 'justify-center' : 'px-2.5')}>
+      <span aria-hidden="true">⌕</span>{!mini && <><span className="flex-1 text-left">{t('search')}</span><kbd className="text-[10px] border border-line rounded px-1">Ctrl K</kbd></>}
+      {mini && <span className="sr-only">Search</span>}
+    </button>
+  );
+
   return (
     <div className="min-h-screen md:flex">
-      <aside className="no-print hidden md:flex w-56 shrink-0 flex-col border-r border-line p-3 gap-4 sticky top-0 h-screen">
-        <div className="px-2 pt-1">
-          <div className="font-semibold tracking-tight">{t('app_name')}</div>
-          {DEMO && <div className="text-[11px] text-muted">Demo mode · browser storage</div>}
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg p-3 gap-4 sticky top-0 h-screen overflow-hidden', collapsed ? 'w-[60px]' : 'w-56')}>
+        <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
+          {!collapsed && <div className="min-w-0"><div className="font-semibold tracking-tight truncate">{t('app_name')}</div>
+            {DEMO && <div className="text-[11px] text-muted">Demo mode · browser storage</div>}</div>}
+          <button onClick={toggleCollapsed} className="btn-fx h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
+            {collapsed ? '»' : '«'}
+          </button>
         </div>
-        <div className="flex-1 overflow-y-auto">{nav}</div>
+        {searchBtn(collapsed)}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed)}</div>
         <div className="border-t border-line pt-3 space-y-3">
-          <Toggles />
-          <div className="flex items-center justify-between px-1">
-            <div className="min-w-0">
+          {collapsed ? (
+            <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="btn-fx w-full h-8 rounded-lg border border-line text-xs" title="Dark / light mode">{theme === 'dark' ? '☀' : '☾'}</button>
+          ) : <Toggles />}
+          <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
+            {!collapsed && <div className="min-w-0">
               <div className="text-sm truncate">{me.name}</div>
               <div className="text-[11px] text-muted truncate">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}</div>
-            </div>
-            <button onClick={signOut} className="text-xs text-muted hover:text-fg underline">{t('logout')}</button>
+            </div>}
+            <button onClick={signOut} className="text-xs text-muted hover:text-fg underline" title={t('logout')}>{collapsed ? '⎋' : t('logout')}</button>
           </div>
         </div>
       </aside>
 
-      <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg px-4 h-12">
-        <button onClick={() => setOpen(!open)} className="text-lg" aria-label="Menu">☰</button>
-        <span className="font-semibold">{t('app_name')}</span>
-        <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
+      <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg/90 backdrop-blur px-4 h-12">
+        <span className="font-semibold truncate">{t('app_name')}</span>
+        <button onClick={() => setSearch(true)} className="btn-fx h-8 px-3 rounded-lg border border-line bg-canvas text-sm text-muted flex items-center gap-1.5" aria-label="Search"><span aria-hidden="true">⌕</span>{t('search')}</button>
       </header>
+
       {open && (
-        <div className="no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)}>
-          <div className="w-64 h-full bg-bg border-r border-line p-3 space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="px-2 text-sm">{me.name}</div>
-            {nav}
+        <div className="backdrop-in no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)}>
+          <div className="modal-in absolute inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl bg-bg border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <div className="min-w-0"><div className="text-sm font-medium truncate">{me.name}</div><div className="text-[11px] text-muted">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}</div></div>
+              <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
+            </div>
+            {nav(false)}
             <Toggles />
           </div>
         </div>
       )}
 
-      <main className="flex-1 min-w-0 p-4 md:p-6 lg:p-8">{children}</main>
+      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8">{children}</main>
+
+      <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
+        {tabs.map((n) => (
+          <Link key={n.href} href={n.href} className={cls('flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors', active(n.href) ? 'text-fg font-semibold' : 'text-muted')}>
+            <span className={cls('text-base leading-none h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-panel')} aria-hidden="true">{n.icon}</span>
+            <span className="truncate max-w-full px-1">{t(n.key === 'orders' ? 'orders_short' : n.key)}</span>
+          </Link>
+        ))}
+        <button onClick={() => setOpen(true)} className="flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted">
+          <span className="text-base leading-none h-7 w-12 grid place-items-center" aria-hidden="true">⋯</span>More
+        </button>
+      </nav>
+
+      <CommandPalette open={search} onClose={() => setSearch(false)} pages={pages} />
     </div>
   );
 }

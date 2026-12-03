@@ -10,6 +10,7 @@ module.exports = {
         muted: 'rgb(var(--muted) / <alpha-value>)',
         line: 'rgb(var(--line) / <alpha-value>)',
         panel: 'rgb(var(--panel) / <alpha-value>)',
+        canvas: 'rgb(var(--canvas) / <alpha-value>)',
         ok: '#16a34a', warn: '#d97706', bad: '#dc2626',
       },
       fontFamily: { sans: ['Inter', '"Kantumruy Pro"', 'system-ui', 'sans-serif'] },

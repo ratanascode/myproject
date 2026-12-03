@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Arrow, Btn, Denied, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
+import { Arrow, Btn, Denied, MultiSelect, PageHeader, Select, Tabs, TableSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, cls, download, fmtPct, pct, toCSV, today } from '@/lib/utils';
 
 export default function Compare() {
@@ -75,7 +75,7 @@ export default function Compare() {
         </Select>}
       </div>
       <Tabs value={view} onChange={setView} tabs={[{ id: 'customer', label: 'By customer' }, { id: 'month', label: 'By month' }, { id: 'brand', label: 'By brand' }]} />
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl">
           <thead><tr><th>{view === 'customer' ? t('customer') : view === 'brand' ? t('brand') : t('month')}</th><th className="num">{ya}</th><th className="num">{yb}</th><th className="num">{t('difference')}</th><th className="num">%</th><th className="w-40 hidden sm:table-cell" /></tr></thead>
           <tbody>
@@ -98,7 +98,7 @@ export default function Compare() {
           </tbody>
           <tfoot><tr className="font-semibold"><td className="p-2">{t('total')}</td><td className="num p-2">{money(totA)}</td><td className="num p-2">{money(totB)}</td><td className="num p-2">{money(totB - totA)}</td><td className="num p-2"><Arrow v={pct(totB, totA)} /> {fmtPct(pct(totB, totA))}</td><td className="hidden sm:table-cell" /></tr></tfoot>
         </table>
-        {loading && <p className="p-4 text-sm text-muted">Loading…</p>}
+        {loading && <TableSkeleton rows={8} />}
       </div>
       <p className="text-xs text-muted mt-2">Bars: thin gray = {ya}, thick = {yb}.</p>
     </div>

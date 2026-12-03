@@ -12,6 +12,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   quotation: { en: 'Quotation', km: 'សម្រង់តម្លៃ' },
   orders: { en: 'Orders & Deliveries', km: 'ការបញ្ជាទិញ និងដឹកជញ្ជូន' },
   order: { en: 'Order', km: 'ការបញ្ជាទិញ' },
+  orders_short: { en: 'Orders', km: 'ការបញ្ជាទិញ' },
   postcards: { en: 'Customer Postcards', km: 'កាតអតិថិជន' },
   compare: { en: 'Year-over-Year', km: 'ប្រៀបធៀបប្រចាំឆ្នាំ' },
   settings: { en: 'Settings', km: 'ការកំណត់' },

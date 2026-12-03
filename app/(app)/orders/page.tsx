@@ -5,7 +5,7 @@ import { Suspense, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select, TableSkeleton } from '@/components/ui';
 import { cls, daysBetween, download, toCSV, today } from '@/lib/utils';
 import type { Order } from '@/lib/types';
 
@@ -52,7 +52,7 @@ function Orders() {
         </Select>
         <span className="text-xs text-muted self-center flex gap-2"><Badge tone="ok">{t('on_time')}</Badge><Badge tone="warn">{t('due_soon')} ≤{soon}d</Badge><Badge tone="bad">{t('overdue')}</Badge></span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl">
           <thead><tr><th>No.</th><th>{t('date')}</th><th>{t('customer')}</th><th>Quote</th><th className="num">{t('total')}</th><th className="num">{t('balance')}</th><th>Delivery</th><th>Payment</th><th /></tr></thead>
           <tbody>{rows.map((o) => (
@@ -63,14 +63,17 @@ function Orders() {
               <td>{o.quotation_id ? <Link className="underline text-xs" href={`/quotations/${o.quotation_id}`}>{quotations.find((x) => x.id === o.quotation_id)?.number || 'view'}</Link> : ''}</td>
               <td className="num">{money(o.total, o.rate)}</td>
               <td className="num">{bal(o) > 0.009 ? money(bal(o), o.rate) : '—'}</td>
-              <td><span className="flex items-center gap-1.5 whitespace-nowrap"><Badge tone={delivTone(o) as any}>{delivText(o)}</Badge>
+              <td><span className="flex items-center gap-1.5 whitespace-nowrap"><Badge tone={delivTone(o) as any} pulse={delivTone(o) === 'bad'}>{delivText(o)}</Badge>
                 {can('orders', 'edit') && <select className="text-xs bg-bg border border-line rounded h-6" value={o.delivery_status} onChange={(e) => setStatus(o, e.target.value as any)}>
                   <option value="pending">pending</option><option value="in_transit">in transit</option><option value="delivered">delivered</option><option value="cancelled">cancelled</option></select>}</span></td>
-              <td><Badge tone={payTone(o) as any}>{bal(o) <= 0.009 ? t('paid') : o.payment_due ? (o.payment_due < td ? `${t('overdue')} · ${o.payment_due}` : `due ${o.payment_due}`) : 'unpaid'}</Badge></td>
+              <td><Badge tone={payTone(o) as any} pulse={payTone(o) === 'bad'}>{bal(o) <= 0.009 ? t('paid') : o.payment_due ? (o.payment_due < td ? `${t('overdue')} · ${o.payment_due}` : `due ${o.payment_due}`) : 'unpaid'}</Badge></td>
               <td className="text-right">{can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-6 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}</td>
             </tr>))}</tbody>
         </table>
-        {!loading && !rows.length && <Empty>No orders.</Empty>}
+        {loading && <TableSkeleton />}
+        {!loading && !rows.length && <Empty icon="box" action={filter !== 'all' && orders.length ? <Btn onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn>Go to quotations</Btn></Link> : null}>
+          {orders.length ? 'Nothing here right now. All clear.' : 'No orders yet. Open a quotation and choose “Convert to order”.'}
+        </Empty>}
       </div>
 
       {pay && <PaymentModal o={pay} onClose={() => setPay(null)} onSaved={reload} />}

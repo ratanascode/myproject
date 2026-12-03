@@ -27,7 +27,7 @@ export default function Audit() {
         <Select value={action} onChange={(e) => setAction(e.target.value)}><option value="">All actions</option>{actions.map((a) => <option key={a}>{a}</option>)}</Select>
         <Select value={user} onChange={(e) => setUser(e.target.value)}><option value="">All users</option>{users.map((a) => <option key={a}>{a}</option>)}</Select>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl"><thead><tr><th>When</th><th>User</th><th>Action</th><th>What</th><th>Details</th></tr></thead>
           <tbody>{shown.slice(0, limit).map((r) => <tr key={r.id}><td className="whitespace-nowrap text-muted">{new Date(r.at).toLocaleString()}</td><td>{r.user_name}</td><td><Badge tone={TONE[r.action] || 'gray'}>{r.action}</Badge></td><td>{r.entity}</td><td className="text-muted">{r.details}</td></tr>)}</tbody></table>
         {!shown.length && <Empty>No activity.</Empty>}

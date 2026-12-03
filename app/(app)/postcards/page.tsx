@@ -106,10 +106,10 @@ function Postcards() {
           <button className="text-xs underline text-muted" onClick={() => setMessage(t('thank_you'))}>Use default thank-you ({t('thank_you')})</button>
         </aside>
         <div className="flex flex-wrap gap-6 items-start min-w-0">
-          {loading && <p className="text-sm text-muted">Loading…</p>}
+          {loading && <div className="skeleton" style={{ width: '148mm', maxWidth: '100%', height: '105mm' }} />}
           {cards.map(({ c, d }) => (
             <div key={c.id} className="space-y-2 max-w-full">
-              <div className="overflow-x-auto max-w-full"><div className="shadow-sm w-max"><Postcard d={d} ref={(n) => { refs.current[c.id] = n; }} /></div></div>
+              <div className="overflow-x-auto max-w-full p-1"><div className="lift shadow-md rounded-sm w-max"><Postcard d={d} ref={(n) => { refs.current[c.id] = n; }} /></div></div>
               {canExport && <div className="flex flex-wrap gap-2">
                 <Btn onClick={() => png(c.id, c.name)}>PNG</Btn>
                 <Btn onClick={async () => { const n = refs.current[c.id]; if (n) { await nodesToPdf([n], `postcard_${file(c.name)}.pdf`, { w: 148, h: 105 }); await audit('export', 'postcard', c.id, `PDF ${c.name}`); } }}>PDF</Btn>

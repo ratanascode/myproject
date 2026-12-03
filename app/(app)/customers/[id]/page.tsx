@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Arrow, Badge, Btn, Card, Denied, Empty, Input, PageHeader, Select, Textarea } from '@/components/ui';
+import { Arrow, Badge, Btn, Card, Denied, Empty, Input, PageHeader, Select, Textarea, PageSkeleton } from '@/components/ui';
 import { CustomerForm } from '@/components/CustomerForm';
+import { CountUp } from '@/components/motion';
 import { cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import type { Activity, Task } from '@/lib/types';
 
@@ -52,7 +53,7 @@ export default function CustomerPage() {
   const [tlLimit, setTlLimit] = useState(25);
 
   if (!can('customers')) return <Denied />;
-  if (loading) return <p className="text-sm text-muted">Loading…</p>;
+  if (loading) return <PageSkeleton kpis rows={8} />;
   if (!c) return <Empty>Customer not found or not visible to you.</Empty>;
 
   async function addAct() {
@@ -122,9 +123,9 @@ export default function CustomerPage() {
 
         <div className="space-y-4 lg:col-span-2">
           <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">{y}</div><div className="font-semibold tabular-nums">{money(thisY)}</div></div>
-            <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">{y - 1}</div><div className="font-semibold tabular-nums">{money(lastY)}</div></div>
-            <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">{t('growth')}</div><div className="font-semibold"><Arrow v={pct(thisY, lastY)} /> {fmtPct(pct(thisY, lastY))}</div></div>
+            <div className="surface lift p-4"><div className="text-xs text-muted">{y}</div><div className="font-semibold text-lg"><CountUp value={thisY} format={(n) => money(n)} /></div></div>
+            <div className="surface lift p-4"><div className="text-xs text-muted">{y - 1}</div><div className="font-semibold text-lg"><CountUp value={lastY} format={(n) => money(n)} /></div></div>
+            <div className="surface lift p-4"><div className="text-xs text-muted">{t('growth')}</div><div className="font-semibold"><Arrow v={pct(thisY, lastY)} /> {fmtPct(pct(thisY, lastY))}</div></div>
           </div>
           <Card title={`${t('sales_by_brand')} · ${y} vs ${y - 1}`} bodyClass="p-0">
             <div className="overflow-x-auto"><table className="tbl">
@@ -141,7 +142,7 @@ export default function CustomerPage() {
               {note.type === 'payment' && <Input type="number" className="w-28" placeholder="USD" value={note.amount} onChange={(e) => setNote({ ...note, amount: e.target.value })} />}
               <Btn onClick={addAct}>{t('add')}</Btn>
             </div>
-            <ol className="relative border-l border-line ml-1.5 space-y-3">
+            <ol className="relative border-l border-line ml-1.5 space-y-3 stagger">
               {timeline.slice(0, tlLimit).map((e, i) => (
                 <li key={i} className="ml-4 text-sm">
                   <span className="absolute -left-[4.5px] mt-1.5 w-2 h-2 rounded-full bg-fg" />

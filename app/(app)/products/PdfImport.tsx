@@ -1,4 +1,5 @@
 'use client';
+import { toast } from '@/components/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
@@ -112,7 +113,7 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
     if (markRemoved) for (const r of diff.removed) await db.update('products', r.id, { active: false, updated_at: now });
     await db.insert('imports', { filename: file!.name, kind: 'products', uploaded_by: me!.id, uploaded_by_name: me!.name, row_count: good.length, created_ids: [], backup: [], created_at: now, undone: true });
     await audit('import', 'products_pdf', undefined, `${file!.name}: ${diff.newP.length} new, ${diff.changed.length} changed, ${markRemoved ? diff.removed.length : 0} removed`);
-    alert('Product list updated.');
+    toast('Product list updated');
     onDone();
   }
 

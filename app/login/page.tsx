@@ -69,7 +69,7 @@ export default function Login() {
           <div className="text-2xl font-semibold tracking-tight">{t('app_name')}</div>
           <div className="text-sm text-muted mt-1">Distribution & trading · Cambodia</div>
         </div>
-        <form onSubmit={submit} className="rounded-lg border border-line p-5 space-y-4">
+        <form onSubmit={submit} className="surface p-6 space-y-4">
           {step === 'pw' ? (
             <>
               <Field label={t('email')}><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>

@@ -22,6 +22,7 @@ export default function Products() {
   const showMargin = me?.role === 'admin' || me?.visibility?.show_margin;
   const canEdit = can('products', 'edit');
 
+  useEffect(() => { const x = new URLSearchParams(window.location.search).get('q'); if (x) setQ(x); }, []);
   useEffect(() => { db.list<PriceHistory>('price_history').then((h) => setHist(h.sort((a, b) => (a.changed_at < b.changed_at ? 1 : -1)))); }, [products]);
 
   const allBrands = Array.from(new Set(products.map((p) => p.brand))).sort();
@@ -76,7 +77,7 @@ export default function Products() {
               {dirty && <><Btn onClick={() => setEditing({})}>{t('cancel')}</Btn><Btn variant="primary" onClick={saveAll}>{t('save')} ({Object.keys(editing).length})</Btn></>}
             </div>
           </div>
-          <div className="overflow-x-auto rounded-lg border border-line">
+          <div className="overflow-x-auto surface">
             <table className="tbl">
               <thead><tr><th>{t('brand')}</th><th>{t('sku')}</th><th>{t('name')}</th><th>{t('description')}</th><th>{t('unit')}</th><th className="num">{t('price')} (USD)</th>{showCost && <th className="num">{t('cost')}</th>}{showMargin && <th className="num">{t('margin')}</th>}<th /></tr></thead>
               <tbody>
@@ -101,7 +102,9 @@ export default function Products() {
                 })}
               </tbody>
             </table>
-            {!rows.length && <Empty>No products. Upload a PDF price list to get started.</Empty>}
+            {!rows.length && <Empty icon={products.length ? 'search' : 'box'} action={!products.length && can('products', 'create') ? <Btn variant="primary" onClick={() => setTab('pdf')}>Upload a PDF price list</Btn> : null}>
+              {products.length ? 'No products match your search.' : 'No products yet. Upload your PDF price list to fill this table.'}
+            </Empty>}
           </div>
         </>
       )}
@@ -109,7 +112,7 @@ export default function Products() {
       {tab === 'pdf' && <PdfImport existing={products} onDone={() => { reload(); setTab('list'); }} />}
 
       {tab === 'history' && (
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <div className="overflow-x-auto surface">
           <table className="tbl">
             <thead><tr><th>{t('date')}</th><th>{t('sku')}</th><th>{t('product')}</th><th className="num">Old</th><th className="num">New</th><th className="num">Change</th></tr></thead>
             <tbody>{hist.map((h) => {

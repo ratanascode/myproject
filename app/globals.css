@@ -10,17 +10,68 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { --bg: 255 255 255; --fg: 17 17 17; --muted: 115 115 115; --line: 229 229 229; --panel: 245 245 245; }
-.dark { --bg: 10 10 10; --fg: 237 237 237; --muted: 150 150 150; --line: 45 45 45; --panel: 24 24 24; }
-html, body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+:root {
+  --bg: 255 255 255; --fg: 17 17 17; --muted: 115 115 115; --line: 229 229 229; --panel: 244 244 244; --canvas: 242 242 242;
+  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 6px 20px rgb(0 0 0 / .06);
+  --shadow-up: 0 2px 4px rgb(0 0 0 / .05), 0 14px 32px rgb(0 0 0 / .10);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+.dark {
+  --bg: 22 22 22; --fg: 237 237 237; --muted: 150 150 150; --line: 44 44 44; --panel: 34 34 34; --canvas: 9 9 9;
+  --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 8px 24px rgb(0 0 0 / .45);
+  --shadow-up: 0 1px 0 rgb(255 255 255 / .05) inset, 0 16px 36px rgb(0 0 0 / .6);
+}
+html, body { background: rgb(var(--canvas)); color: rgb(var(--fg)); }
 body { font-family: Inter, 'Kantumruy Pro', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 html[lang='km'] body { font-family: 'Kantumruy Pro', Inter, system-ui, sans-serif; }
 table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
-table.tbl th { text-align: left; font-weight: 500; color: rgb(var(--muted)); border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; white-space: nowrap; position: sticky; top: 0; background: rgb(var(--bg)); z-index: 1; }
+table.tbl th { text-align: left; font-size: 12px; font-weight: 500; color: rgb(var(--muted)); border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; white-space: nowrap; position: sticky; top: 0; background: rgb(var(--bg)); z-index: 1; }
 table.tbl td { border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; vertical-align: top; }
 table.tbl tr:hover td { background: rgb(var(--panel)); }
+@media (max-width: 767px) { table.tbl td { white-space: nowrap; } }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 input[type='checkbox'] { accent-color: rgb(var(--fg)); }
+
+/* ---------- Soft depth surfaces ---------- */
+.surface { background: rgb(var(--bg)); border: 1px solid rgb(var(--line) / .7); border-radius: 16px; box-shadow: var(--shadow); }
+.lift { transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
+.lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
+.btn-fx { transition: transform .15s var(--ease), box-shadow .2s var(--ease), background-color .2s, opacity .2s; }
+.btn-fx:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgb(0 0 0 / .10); }
+.btn-fx:not(:disabled):active { transform: translateY(0) scale(.97); box-shadow: none; }
+
+/* ---------- Motion (balanced) ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pagein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes ping { from { transform: scale(.6); opacity: .9; } to { transform: scale(2); opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes fadeout { to { opacity: 0; transform: translateY(6px); } }
+@keyframes backdrop { from { opacity: 0; } to { opacity: 1; } }
+.page-enter { animation: pagein .32s var(--ease) backwards; }
+.stagger > *, table.tbl tbody tr { animation: rise .42s var(--ease) backwards; }
+.stagger > *:nth-child(2), table.tbl tbody tr:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3), table.tbl tbody tr:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4), table.tbl tbody tr:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5), table.tbl tbody tr:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6), table.tbl tbody tr:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(7), table.tbl tbody tr:nth-child(7) { animation-delay: 240ms; }
+.stagger > *:nth-child(8), table.tbl tbody tr:nth-child(8) { animation-delay: 280ms; }
+.stagger > *:nth-child(9), table.tbl tbody tr:nth-child(9) { animation-delay: 320ms; }
+.stagger > *:nth-child(n+10), table.tbl tbody tr:nth-child(n+10) { animation-delay: 360ms; }
+.bar-grow { transform-origin: left; animation: grow .8s var(--ease) backwards; }
+.skeleton { border-radius: 8px; background: linear-gradient(90deg, rgb(var(--panel)) 0%, rgb(var(--line)) 40%, rgb(var(--panel)) 80%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+.pulse-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
+.pulse-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid currentColor; animation: ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
+.toast-in { animation: pop .3s var(--ease) both; }
+.toast-out { animation: fadeout .25s ease both; }
+.modal-in { animation: pop .25s var(--ease) both; }
+.backdrop-in { animation: backdrop .2s ease both; }
+.sidebar { transition: width .3s var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}
 
 /* A4 paper always renders black-on-white, even in dark mode (WYSIWYG) */
 .paper { background: #fff; color: #000; font-family: Inter, 'Kantumruy Pro', sans-serif; }
@@ -28,6 +79,7 @@ input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 @media print {
   @page { size: A4; margin: 0; }
   .no-print { display: none !important; }
+  .page-enter, table.tbl tbody tr { animation: none !important; }
   html, body { background: #fff !important; }
   .print-root { position: absolute; inset: 0; }
   .print-root .paper { box-shadow: none !important; margin: 0 !important; }

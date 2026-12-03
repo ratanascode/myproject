@@ -1,4 +1,5 @@
 'use client';
+import { toast } from '@/components/Toast';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useApp } from '@/lib/store';
@@ -65,7 +66,7 @@ function General() {
       </Card>
       <div className="lg:col-span-2 flex justify-between items-center">
         {DEMO ? <Btn variant="danger" onClick={() => { if (confirm('Reset all demo data in this browser?')) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn> : <span />}
-        <Btn variant="primary" onClick={async () => { await saveSettings(s); await audit('edit', 'settings', 'app', 'General settings'); alert('Saved'); }}>Save settings</Btn>
+        <Btn variant="primary" onClick={async () => { await saveSettings(s); await audit('edit', 'settings', 'app', 'General settings'); toast('Saved'); }}>Save settings</Btn>
       </div>
     </div>
   );
@@ -123,9 +124,9 @@ function Users() {
     if (supabase) {
       // Creates the auth user via Supabase sign-up (invite flow); profile row is created by DB trigger, then updated here.
       const { data, error } = await supabase.auth.signUp({ email: newU.email, password: newU.password || Math.random().toString(36).slice(2) + 'A1!' });
-      if (error) return alert(error.message);
+      if (error) { toast(error.message, 'bad'); return; }
       if (data.user) await db.upsert('profiles', [{ id: data.user.id, ...base }]);
-      alert('User created. Note: Supabase may have switched your session to the new user if email confirmation is off — log back in as Admin if needed.');
+      toast('User created. They will get an email to confirm their address.');
     } else await db.insert('profiles', { ...base, password: newU.password || 'demo1234' });
     await audit('create', 'user', undefined, newU.email); setNewU({ name: '', email: '', password: '' }); load();
   }
@@ -133,7 +134,7 @@ function Users() {
     if (!draft) return;
     const { password, mfa_secret, ...rest } = draft as any;
     await db.update('profiles', draft.id, DEMO ? { ...rest, password } : rest);
-    await audit('edit', 'permissions', draft.id, draft.email); load(); alert('Saved');
+    await audit('edit', 'permissions', draft.id, draft.email); load(); toast('Saved');
   }
   const setLevel = (m: Module, l: Level, on: boolean) => {
     const cur = new Set(draft!.permissions[m] || []);
@@ -224,7 +225,7 @@ function Targets() {
       if (ex && +v !== ex.amount) await db.update('targets', ex.id, { amount: +v || 0 });
       if (!ex && +v) await db.insert('targets', { user_id: uid, year, month: +m, amount: +v });
     }
-    await audit('edit', 'targets', undefined, String(year)); setTargets(await db.list('targets')); alert('Saved');
+    await audit('edit', 'targets', undefined, String(year)); setTargets(await db.list('targets')); toast('Saved');
   }
   return (
     <Card title={<span className="flex gap-2 items-center">Monthly sales targets (USD) <Select value={year} onChange={(e) => setYear(+e.target.value)}>{[year - 1, year, year + 1].map((y) => <option key={y}>{y}</option>)}</Select></span>} actions={<Btn variant="primary" onClick={save}>Save</Btn>} bodyClass="p-0">
@@ -240,7 +241,7 @@ function Labels() {
   const [q, setQ] = useState('');
   const keys = Object.keys(DICT).filter((k) => !q || `${k} ${DICT[k].en} ${DICT[k].km}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <Card title="Rename any label (English & Khmer)" actions={<><Btn onClick={() => setLabels({})}>Reset all</Btn><Btn variant="primary" onClick={async () => { await saveSettings({ ...settings, labels }); await audit('edit', 'labels'); alert('Saved'); }}>Save</Btn></>} bodyClass="p-0">
+    <Card title="Rename any label (English & Khmer)" actions={<><Btn onClick={() => setLabels({})}>Reset all</Btn><Btn variant="primary" onClick={async () => { await saveSettings({ ...settings, labels }); await audit('edit', 'labels'); toast('Saved'); }}>Save</Btn></>} bodyClass="p-0">
       <div className="p-3"><Input placeholder="Search labels…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" /></div>
       <div className="overflow-x-auto max-h-[65vh]"><table className="tbl"><thead><tr><th>Key</th><th>English</th><th>ខ្មែរ</th></tr></thead>
         <tbody>{keys.map((k) => <tr key={k}><td className="font-mono text-xs text-muted">{k}</td>
@@ -260,7 +261,7 @@ function Security() {
   async function start() {
     if (supabase) {
       const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
-      if (error) return alert(error.message);
+      if (error) { toast(error.message, 'bad'); return; }
       const d: any = data; setFactorId(d.id); setSecret(d.totp.secret); setQr(d.totp.qr_code);
     } else {
       const s = randomSecret(); setSecret(s); setQr(await QRCode.toDataURL(otpauthUri(s, me!.email)));
@@ -269,10 +270,10 @@ function Security() {
   async function verify() {
     if (supabase) {
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
-      if (error) return alert(error.message);
+      if (error) { toast(error.message, 'bad'); return; }
       setFactors((await supabase.auth.mfa.listFactors()).data?.totp || []);
     } else {
-      if (!(await verifyTotp(secret, code))) return alert('Code does not match. Check your phone clock and try again.');
+      if (!(await verifyTotp(secret, code))) { toast('Code does not match. Check your phone clock and try again.', 'bad'); return; }
       await db.update('profiles', me!.id, { mfa_secret: secret }); setMe({ ...me!, mfa_secret: secret });
     }
     await audit('enable_2fa', 'user', me!.id); setSecret(''); setQr(''); setCode('');
@@ -299,10 +300,10 @@ function Security() {
       <Card title="Change password">
         <div className="flex gap-2"><Input type="password" placeholder="New password (min 8)" value={pw} onChange={(e) => setPw(e.target.value)} />
           <Btn onClick={async () => {
-            if (pw.length < 8) return alert('At least 8 characters');
-            if (supabase) { const { error } = await supabase.auth.updateUser({ password: pw }); if (error) return alert(error.message); }
+            if (pw.length < 8) { toast('Use at least 8 characters.', 'bad'); return; }
+            if (supabase) { const { error } = await supabase.auth.updateUser({ password: pw }); if (error) { toast(error.message, 'bad'); return; } }
             else await db.update('profiles', me!.id, { password: pw });
-            await audit('change_password', 'user', me!.id); setPw(''); alert('Password changed');
+            await audit('change_password', 'user', me!.id); setPw(''); toast('Password changed');
           }}>Update</Btn></div>
       </Card>
     </div>

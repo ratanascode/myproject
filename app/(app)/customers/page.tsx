@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty } from '@/components/ui';
+import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, TableSkeleton } from '@/components/ui';
 import { CustomerForm } from '@/components/CustomerForm';
 import { daysBetween, download, toCSV, today } from '@/lib/utils';
 
@@ -86,7 +86,7 @@ export default function Customers() {
         <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={onlyInactive} onChange={(e) => setOnlyInactive(e.target.checked)} /> {t('inactive')} &gt; {inactiveDays}d</label>
         <div className="ml-auto"><MultiSelect label="Columns" options={COLS.map((c) => ({ value: c, label: label(c) }))} value={cols} onChange={(v) => savePrefs({ customerCols: v.length ? COLS.filter((c) => v.includes(c)) : DEFAULT_COLS })} /></div>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl">
           <thead><tr>{cols.map((c) => (
             <th key={c} className="cursor-pointer select-none" onClick={() => setSort({ k: c, d: sort.k === c ? (-sort.d as 1 | -1) : 1 })}>
@@ -104,7 +104,10 @@ export default function Customers() {
             ))}
           </tbody>
         </table>
-        {!loading && !rows.length && <Empty>No customers match.</Empty>}
+        {loading && <TableSkeleton />}
+        {!loading && !rows.length && <Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
+          {customers.length ? 'No customers match your search or filters.' : 'No customers yet. Add your first one, or import a list from Excel.'}
+        </Empty>}
       </div>
       {form && <CustomerForm open onClose={() => setForm(false)} profiles={profiles} groups={allGroups} onSaved={() => reload()} />}
     </div>

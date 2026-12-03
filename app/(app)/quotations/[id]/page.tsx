@@ -1,10 +1,11 @@
 'use client';
+import { toast } from '@/components/Toast';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty } from '@/components/ui';
+import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { Grid, buildTemplate, key, readItems } from '@/lib/grid';
 import { addDays, rateOn, today } from '@/lib/utils';
@@ -56,7 +57,7 @@ export default function QuotationEditor() {
   const totals = useMemo(() => (grid && q ? readItems(grid, q.rate) : { items: [], total: 0 }), [grid, q?.rate]); // eslint-disable-line
 
   if (!can('quotations')) return <Denied />;
-  if (!q || !grid) return loading ? <p className="text-sm text-muted">Loading…</p> : <Empty>Quotation not found.</Empty>;
+  if (!q || !grid) return loading ? <PageSkeleton rows={14} /> : <Empty>Quotation not found.</Empty>;
   const locked = q.status === 'converted';
   const canEdit = (isNew ? can('quotations', 'create') : can('quotations', 'edit')) && !locked;
   const customer = customers.find((c) => c.id === q.customer_id);
@@ -196,7 +197,7 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
   const [recordSale, setRecordSale] = useState(true);
   const [busy, setBusy] = useState(false);
   async function go() {
-    if (!q.customer_id) return alert('Select a customer first.');
+    if (!q.customer_id) { toast('Select a customer first.', 'bad'); return; }
     setBusy(true);
     const orders = await db.list('orders');
     const nums = orders.map((o: any) => parseInt(o.number.split('-').pop() || '0')).filter((n: number) => !isNaN(n));

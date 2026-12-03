@@ -1,4 +1,5 @@
 'use client';
+import { toast } from '@/components/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useApp } from '@/lib/store';
@@ -185,8 +186,8 @@ export default function ImportPage() {
       await db.insert('imports', { id: importId, filename: file!.name, kind, uploaded_by: me.id, uploaded_by_name: me.name, row_count: todo.length, created_ids: created, backup, created_at: new Date().toISOString() });
       await audit('import', kind, importId, `${file!.name}: ${todo.length} rows`);
       setRows(null); setFile(null); setTab('history'); loadMeta();
-      alert(`Imported ${todo.length} rows.`);
-    } catch (e: any) { alert('Import failed: ' + (e.message || e)); } finally { setBusy(''); }
+      toast(`Imported ${todo.length} rows`);
+    } catch (e: any) { toast('Import failed: ' + (e.message || e), 'bad'); } finally { setBusy(''); }
   }
 
   async function undo(h: ImportRecord) {
@@ -292,7 +293,7 @@ export default function ImportPage() {
       )}
 
       {tab === 'history' && (
-        <div className="overflow-x-auto rounded-lg border border-line">
+        <div className="overflow-x-auto surface">
           <table className="tbl">
             <thead><tr><th>{t('date')}</th><th>File</th><th>Type</th><th>Uploaded by</th><th className="num">Rows</th><th /></tr></thead>
             <tbody>{history.map((h) => (
@@ -301,7 +302,7 @@ export default function ImportPage() {
                 <td className="text-right">{h.undone ? <Badge>undone</Badge> : can('import', 'delete') && <Btn variant="danger" onClick={() => undo(h)}>Undo import</Btn>}</td>
               </tr>))}</tbody>
           </table>
-          {!history.length && <Empty>No imports yet.</Empty>}
+          {!history.length && <Empty action={<Btn onClick={() => setTab('upload')}>Upload a file</Btn>}>No imports yet. Files you upload are listed here, and you can undo any of them.</Empty>}
         </div>
       )}
 
@@ -322,7 +323,7 @@ function BrandMonth() {
   return (
     <div>
       <Select value={year} onChange={(e) => setYear(+e.target.value)} className="mb-3">{years.map((y) => <option key={y}>{y}</option>)}</Select>
-      <div className="overflow-x-auto rounded-lg border border-line">
+      <div className="overflow-x-auto surface">
         <table className="tbl"><thead><tr><th>Brand</th>{MONTHS.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>
             {brands.map((b) => <tr key={b}><td className="whitespace-nowrap">{b}</td>{MONTHS.map((_, i) => <td key={i} className="num">{cell(b, i + 1) ? fmtUSD(cell(b, i + 1)).replace('.00', '') : ''}</td>)}<td className="num font-medium">{money(cell(b, null))}</td></tr>)}

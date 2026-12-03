@@ -1,0 +1,38 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { cls } from '@/lib/utils';
+
+type Tone = 'ok' | 'bad' | 'info';
+interface T { id: number; text: string; tone: Tone; leaving?: boolean }
+let push: ((t: T) => void) | null = null;
+let n = 0;
+
+/** Show a small message in the corner, e.g. toast('Saved') or toast('Import failed: …', 'bad'). */
+export function toast(text: string, tone: Tone = 'ok') {
+  if (push) push({ id: ++n, text, tone });
+}
+
+export function Toaster() {
+  const [list, setList] = useState<T[]>([]);
+  useEffect(() => {
+    push = (t) => {
+      setList((l) => [...l, t]);
+      const life = t.tone === 'bad' ? 6000 : 3000;
+      setTimeout(() => setList((l) => l.map((x) => (x.id === t.id ? { ...x, leaving: true } : x))), life);
+      setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), life + 260);
+    };
+    return () => { push = null; };
+  }, []);
+  return (
+    <div className="no-print fixed z-[60] right-4 bottom-20 md:bottom-5 flex flex-col items-end gap-2 pointer-events-none" aria-live="polite">
+      {list.map((t) => (
+        <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'}
+          className={cls('pointer-events-auto max-w-sm rounded-xl px-4 py-2.5 text-sm shadow-xl flex items-start gap-2', t.leaving ? 'toast-out' : 'toast-in',
+            t.tone === 'bad' ? 'bg-bad text-white' : 'bg-fg text-bg')}>
+          <span aria-hidden="true">{t.tone === 'bad' ? '!' : t.tone === 'info' ? 'i' : '✓'}</span>
+          <span>{t.text}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

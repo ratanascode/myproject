@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Badge, Btn, Card, Denied, Input, MultiSelect, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Card, Denied, Input, MultiSelect, PageHeader, Select, PageSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, addDays, cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import { db } from '@/lib/db';
 import type { Target } from '@/lib/types';
@@ -31,10 +32,13 @@ export default function Dashboard() {
   const [people, setPeople] = useState<string[]>([]);
   const [customizing, setCustomizing] = useState(false);
   const [drag, setDrag] = useState<W | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
 
   const layout = me?.prefs?.dashboard || { order: [...WIDGETS], hidden: [] as string[] };
   const order: W[] = [...layout.order.filter((w: W) => WIDGETS.includes(w)), ...WIDGETS.filter((w) => !layout.order.includes(w))];
   const hidden: string[] = layout.hidden || [];
+  useFlip(gridRef, [order.join(','), hidden.join(','), customizing]);
   const setLayout = (o: W[], h: string[]) => savePrefs({ dashboard: { order: o, hidden: h } });
 
   const mine = me?.role !== 'admin' && !me?.visibility?.show_company_totals;
@@ -102,13 +106,13 @@ export default function Dashboard() {
   const BarList = ({ rows, href }: { rows: { id: string; name: string; v: number }[]; href?: (id: string) => string }) => {
     const max = Math.max(1, ...rows.map((r) => r.v));
     return rows.length ? (
-      <ol className="space-y-1.5">
+      <ol className="space-y-1.5 stagger">
         {rows.map((r, i) => (
           <li key={r.id} className="grid grid-cols-[1.2rem_minmax(0,1fr)_auto] items-center gap-2 text-sm group" title={`${r.name}: ${money(r.v)}`}>
             <span className="text-muted text-xs">{i + 1}</span>
             <div className="min-w-0">
               <div className="truncate">{href ? <Link className="hover:underline" href={href(r.id)}>{r.name}</Link> : r.name}</div>
-              <div className="h-1.5 mt-0.5 rounded-full bg-panel"><div className="h-full rounded-full bg-fg group-hover:opacity-70" style={{ width: `${(r.v / max) * 100}%` }} /></div>
+              <div className="h-1.5 mt-0.5 rounded-full bg-panel"><div className="bar-grow h-full rounded-full bg-fg group-hover:opacity-70" style={{ width: `${(r.v / max) * 100}%` }} /></div>
             </div>
             <span className="num text-xs">{money(r.v)}</span>
           </li>
@@ -120,10 +124,10 @@ export default function Dashboard() {
   const widget: Record<W, JSX.Element> = {
     kpis: (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label={mine ? 'My Sales' : t('total_sales')} value={money(totalUSD, undefined, 'USD')} sub={'៛' + Math.round(totalKHR).toLocaleString()} />
-        <Kpi label={t('total_customers')} value={customers.length.toLocaleString()} sub={`+${newCust} ${t('new_customers')}`} />
+        <Kpi label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} />
+        <Kpi label={t('total_customers')} value={<CountUp value={customers.length} format={(n) => Math.round(n).toLocaleString()} />} sub={`+${newCust} ${t('new_customers')}`} />
         <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} />
-        <Kpi label={t('vs_last_year')} value={money(thisMonth, undefined, 'USD')}
+        <Kpi label={t('vs_last_year')} value={<CountUp value={thisMonth} format={(n) => money(n, undefined, 'USD')} />}
           sub={<span className={cls(mChange !== null && mChange > 0 && 'text-ok', mChange !== null && mChange < 0 && 'text-bad')}>{mChange !== null && mChange > 0 ? '▲' : mChange !== null && mChange < 0 ? '▼' : ''} {fmtPct(mChange)} vs {money(lastYearMonth, undefined, 'USD')}</span>} />
       </div>
     ),
@@ -136,7 +140,7 @@ export default function Dashboard() {
               <XAxis type="number" tickFormatter={short} stroke={chartMuted} fontSize={11} />
               <YAxis type="category" dataKey="name" width={120} stroke={chartMuted} fontSize={11} />
               <Tooltip {...tip} cursor={{ fill: gridC, opacity: 0.4 }} />
-              <Bar dataKey="v" name={t('amount')} fill={chartInk} radius={[0, 4, 4, 0]} barSize={14} />
+              <Bar dataKey="v" name={t('amount')} fill={chartInk} radius={[0, 4, 4, 0]} barSize={14} isAnimationActive={!reduce} animationDuration={800} animationEasing="ease-out" />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -152,8 +156,8 @@ export default function Dashboard() {
               <YAxis tickFormatter={short} stroke={chartMuted} fontSize={11} width={48} />
               <Tooltip {...tip} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="prev" name={String(cy - 1)} stroke={chartMuted} strokeDasharray="5 4" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="cur" name={String(cy)} stroke={chartInk} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} />
+              <Line type="monotone" dataKey="prev" name={String(cy - 1)} stroke={chartMuted} strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={!reduce} animationDuration={900} />
+              <Line type="monotone" dataKey="cur" name={String(cy)} stroke={chartInk} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} isAnimationActive={!reduce} animationDuration={1200} animationEasing="ease-out" />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -166,7 +170,7 @@ export default function Dashboard() {
         {lateDeliv.length ? <ul className="divide-y divide-line">{lateDeliv.slice(0, 8).map((o) => (
           <li key={o.id} className="py-1.5 flex items-center justify-between gap-2 text-sm">
             <span className="min-w-0 truncate"><Link href="/orders" className="hover:underline">{o.number}</Link> · {cname.get(o.customer_id)}</span>
-            <Badge tone={tone(o.delivery_due) as any}>{o.delivery_due! < td ? `${t('overdue')} ${daysBetween(o.delivery_due!, td)}d` : `${t('due_soon')} ${o.delivery_due}`}</Badge>
+            <Badge tone={tone(o.delivery_due) as any} pulse={o.delivery_due! < td}>{o.delivery_due! < td ? `${t('overdue')} ${daysBetween(o.delivery_due!, td)}d` : `${t('due_soon')} ${o.delivery_due}`}</Badge>
           </li>))}</ul> : <p className="text-sm text-muted">✓ All deliveries on time</p>}
       </Card>
     ),
@@ -176,7 +180,7 @@ export default function Dashboard() {
           <li key={o.id} className="py-1.5 flex items-center justify-between gap-2 text-sm">
             <span className="min-w-0 truncate">{o.number} · {cname.get(o.customer_id)}</span>
             <span className="flex items-center gap-2 shrink-0"><span className="num text-xs">{money(o.total - o.paid_amount, o.rate)}</span>
-              <Badge tone={tone(o.payment_due) as any}>{o.payment_due && o.payment_due < td ? t('overdue') : o.payment_due || '—'}</Badge></span>
+              <Badge tone={tone(o.payment_due) as any} pulse={!!o.payment_due && o.payment_due < td}>{o.payment_due && o.payment_due < td ? t('overdue') : o.payment_due || '—'}</Badge></span>
           </li>))}</ul> : <p className="text-sm text-muted">✓ Nothing outstanding</p>}
       </Card>
     ),
@@ -225,14 +229,14 @@ export default function Dashboard() {
         </div>
       )}
 
-      {loading ? <p className="text-sm text-muted">Loading…</p> : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {loading ? <PageSkeleton kpis rows={8} /> : (
+        <div ref={gridRef} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {order.filter((w) => !hidden.includes(w)).map((w) => (
-            <div key={w} className={cls(wide.includes(w) && 'lg:col-span-2', customizing && 'cursor-move ring-1 ring-dashed ring-line rounded-lg', drag === w && 'opacity-40')}
+            <div key={w} data-flip={w} className={cls(wide.includes(w) && 'lg:col-span-2', customizing && 'cursor-move ring-2 ring-line ring-offset-2 ring-offset-canvas rounded-2xl', drag === w && 'opacity-40')}
               draggable={customizing}
               onDragStart={() => setDrag(w)} onDragEnd={() => setDrag(null)}
-              onDragOver={(e) => customizing && e.preventDefault()}
-              onDrop={() => { if (!drag || drag === w) return; const o = order.filter((x) => x !== drag); o.splice(o.indexOf(w), 0, drag); setLayout(o, hidden); }}>
+              onDragOver={(e) => { if (!customizing) return; e.preventDefault(); if (drag && drag !== w) { const o = order.filter((x) => x !== drag); o.splice(o.indexOf(w) + (order.indexOf(drag) < order.indexOf(w) ? 1 : 0), 0, drag); if (o.join() !== order.join()) setLayout(o, hidden); } }}
+              onDrop={(e) => e.preventDefault()}>
               {widget[w]}
             </div>
           ))}
@@ -244,7 +248,7 @@ export default function Dashboard() {
 
 function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-line p-4">
+    <div className="surface lift p-4">
       <div className="text-xs text-muted">{label}</div>
       <div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
       {sub && <div className="text-xs text-muted mt-1">{sub}</div>}
