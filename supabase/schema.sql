@@ -1,0 +1,205 @@
+-- =====================================================================
+-- Sales CRM — Supabase schema with Row-Level Security
+-- Run in Supabase Dashboard → SQL Editor (once, on a new project).
+-- The first user who signs up becomes Admin automatically.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------- tables ----------
+create table if not exists profiles (
+  id text primary key,                       -- = auth.users.id
+  email text not null,
+  name text not null default '',
+  role text not null default 'staff' check (role in ('admin','staff')),
+  title text,
+  permissions jsonb not null default '{}'::jsonb,   -- { module: ["view","create","edit","delete","export"] }
+  visibility jsonb not null default '{"hidden_brands":[],"hidden_customers":[],"hidden_groups":[],"show_cost":false,"show_margin":false,"show_company_totals":false,"only_assigned":true}'::jsonb,
+  prefs jsonb default '{}'::jsonb,
+  active boolean not null default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists settings (id text primary key, value jsonb not null, created_at timestamptz default now());
+create table if not exists exchange_rates (id text primary key default gen_random_uuid()::text, effective_date date not null, rate numeric not null, note text, created_by text, created_at timestamptz default now());
+
+create table if not exists customers (
+  id text primary key default gen_random_uuid()::text,
+  name text not null, company text, phone text, telegram text, email text, address text,
+  lat double precision, lng double precision, group_name text, assigned_to text references profiles(id) on delete set null,
+  payment_terms text, credit_limit numeric default 0, notes text, tags text[] default '{}', created_at timestamptz default now()
+);
+
+create table if not exists products (
+  id text primary key default gen_random_uuid()::text,
+  brand text not null, sku text not null, name text not null, description text, unit text,
+  price numeric not null default 0, cost numeric, active boolean default true, updated_at timestamptz, created_at timestamptz default now()
+);
+create index if not exists products_sku on products (lower(sku));
+create table if not exists price_history (id text primary key default gen_random_uuid()::text, product_id text references products(id) on delete cascade, sku text, old_price numeric, new_price numeric, changed_at timestamptz default now(), created_at timestamptz default now());
+create table if not exists group_prices (id text primary key default gen_random_uuid()::text, product_id text references products(id) on delete cascade, group_name text not null, price numeric not null, created_at timestamptz default now());
+
+create table if not exists sales (
+  id text primary key default gen_random_uuid()::text,
+  invoice_no text, date date not null, customer_id text references customers(id) on delete cascade, customer_name text,
+  brand text not null, product text, sku text, qty numeric default 1, unit_price numeric, amount numeric not null, cost numeric,
+  sales_person text references profiles(id) on delete set null, rate numeric not null default 4100,
+  import_id text, order_id text, created_at timestamptz default now()
+);
+create index if not exists sales_date on sales(date);
+create index if not exists sales_customer on sales(customer_id);
+create index if not exists sales_brand on sales(brand);
+
+create table if not exists imports (id text primary key default gen_random_uuid()::text, filename text, kind text, uploaded_by text, uploaded_by_name text, row_count int, created_ids text[] default '{}', backup jsonb default '[]', undone boolean default false, created_at timestamptz default now());
+create table if not exists import_templates (id text primary key default gen_random_uuid()::text, name text, kind text, mapping jsonb, created_at timestamptz default now());
+
+create table if not exists quotations (
+  id text primary key default gen_random_uuid()::text, number text not null, customer_id text references customers(id) on delete set null,
+  date date not null, valid_until date, status text not null default 'draft', total numeric default 0, rate numeric not null,
+  grid jsonb not null, created_by text, sales_person text, updated_at timestamptz, created_at timestamptz default now()
+);
+create table if not exists orders (
+  id text primary key default gen_random_uuid()::text, number text not null, quotation_id text references quotations(id) on delete set null,
+  customer_id text references customers(id) on delete cascade, date date not null, items jsonb default '[]', total numeric default 0, rate numeric not null,
+  delivery_status text default 'pending', delivery_due date, delivered_at date, payment_due date, paid_amount numeric default 0,
+  sales_person text, notes text, created_at timestamptz default now()
+);
+create table if not exists activities (id text primary key default gen_random_uuid()::text, customer_id text references customers(id) on delete cascade, type text, text text, amount numeric, date date, by text, by_name text, created_at timestamptz default now());
+create table if not exists tasks (id text primary key default gen_random_uuid()::text, customer_id text references customers(id) on delete cascade, title text, due date, done boolean default false, assigned_to text, created_at timestamptz default now());
+create table if not exists targets (id text primary key default gen_random_uuid()::text, user_id text references profiles(id) on delete cascade, year int, month int, amount numeric, created_at timestamptz default now());
+create table if not exists share_links (id text primary key default gen_random_uuid()::text, token text unique not null, kind text, payload jsonb, expires_at timestamptz, created_at timestamptz default now());
+create table if not exists audit_log (id text primary key default gen_random_uuid()::text, user_id text, user_name text, action text, entity text, entity_id text, details text, at timestamptz default now(), created_at timestamptz default now());
+
+-- ---------- permission helpers ----------
+create or replace function crm_me() returns profiles language sql stable security definer set search_path = public as
+$$ select * from profiles where id = auth.uid()::text and active $$;
+
+create or replace function crm_is_admin() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce((select role = 'admin' from profiles where id = auth.uid()::text and active), false) $$;
+
+create or replace function crm_can(module text, lvl text) returns boolean language sql stable security definer set search_path = public as
+$$ select crm_is_admin() or coalesce((select (permissions -> module) ? lvl from profiles where id = auth.uid()::text and active), false) $$;
+
+create or replace function crm_brand_ok(b text) returns boolean language sql stable security definer set search_path = public as
+$$ select crm_is_admin() or coalesce((select not ((visibility -> 'hidden_brands') ? b) from profiles where id = auth.uid()::text and active), false) $$;
+
+create or replace function crm_cust_ok(cid text) returns boolean language sql stable security definer set search_path = public as
+$$
+  select crm_is_admin() or exists (
+    select 1 from profiles p join customers c on c.id = cid
+    where p.id = auth.uid()::text and p.active
+      and not ((p.visibility -> 'hidden_customers') ? c.id)
+      and not (coalesce(c.group_name,'') <> '' and (p.visibility -> 'hidden_groups') ? c.group_name)
+      and (not coalesce((p.visibility ->> 'only_assigned')::boolean, true) or c.assigned_to = p.id)
+  )
+$$;
+
+-- new auth user → profile (first user = admin)
+create or replace function crm_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, email, name, role, permissions)
+  values (new.id::text, new.email, split_part(new.email, '@', 1),
+          case when not exists (select 1 from profiles) then 'admin' else 'staff' end,
+          '{"dashboard":["view"],"customers":["view"],"quotations":["view","create"]}'::jsonb)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function crm_new_user();
+
+-- staff cannot raise their own role/permissions/visibility
+create or replace function crm_guard_profile() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not crm_is_admin() and (new.role is distinct from old.role or new.permissions is distinct from old.permissions
+     or new.visibility is distinct from old.visibility or new.active is distinct from old.active) then
+    raise exception 'Only an Admin can change roles and permissions';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_profile on profiles;
+create trigger guard_profile before update on profiles for each row execute function crm_guard_profile();
+
+-- public, read-only access to a single share link by token
+create or replace function get_share(p_token text) returns setof share_links language sql stable security definer set search_path = public as
+$$ select * from share_links where token = p_token and (expires_at is null or expires_at > now()) $$;
+grant execute on function get_share(text) to anon, authenticated;
+
+-- ---------- RLS ----------
+do $$ declare t text; begin
+  foreach t in array array['profiles','settings','exchange_rates','customers','products','price_history','group_prices','sales','imports','import_templates','quotations','orders','activities','tasks','targets','share_links','audit_log']
+  loop execute format('alter table %I enable row level security', t); end loop;
+end $$;
+
+-- profiles
+create policy p_sel on profiles for select to authenticated using (true);
+create policy p_ins on profiles for insert to authenticated with check (crm_is_admin());
+create policy p_upd on profiles for update to authenticated using (crm_is_admin() or id = auth.uid()::text);
+create policy p_del on profiles for delete to authenticated using (crm_is_admin());
+
+-- settings & rates
+create policy s_sel on settings for select to authenticated using (true);
+create policy s_all on settings for all to authenticated using (crm_can('settings','edit')) with check (crm_can('settings','edit'));
+create policy r_sel on exchange_rates for select to authenticated using (true);
+create policy r_all on exchange_rates for all to authenticated using (crm_can('settings','edit')) with check (crm_can('settings','edit'));
+
+-- customers
+create policy c_sel on customers for select to authenticated using (crm_cust_ok(id));
+create policy c_ins on customers for insert to authenticated with check (crm_can('customers','create') or crm_can('import','create'));
+create policy c_upd on customers for update to authenticated using (crm_can('customers','edit') and crm_cust_ok(id));
+create policy c_del on customers for delete to authenticated using (crm_can('customers','delete') and crm_cust_ok(id));
+
+-- products (cost hiding for staff without show_cost is enforced in the app; see README)
+create policy pr_sel on products for select to authenticated using (crm_brand_ok(brand));
+create policy pr_ins on products for insert to authenticated with check (crm_can('products','create'));
+create policy pr_upd on products for update to authenticated using (crm_can('products','edit'));
+create policy pr_del on products for delete to authenticated using (crm_can('products','delete'));
+create policy ph_sel on price_history for select to authenticated using (true);
+create policy ph_ins on price_history for insert to authenticated with check (crm_can('products','edit') or crm_can('products','create'));
+create policy gp_sel on group_prices for select to authenticated using (true);
+create policy gp_all on group_prices for all to authenticated using (crm_can('products','edit')) with check (crm_can('products','edit'));
+
+-- sales
+create policy sa_sel on sales for select to authenticated using (crm_brand_ok(brand) and crm_cust_ok(customer_id));
+create policy sa_ins on sales for insert to authenticated with check (crm_can('import','create') or crm_can('orders','create'));
+create policy sa_upd on sales for update to authenticated using (crm_can('import','edit'));
+create policy sa_del on sales for delete to authenticated using (crm_can('import','delete') or crm_can('import','edit'));
+
+-- imports
+create policy im_all on imports for all to authenticated using (crm_can('import','view')) with check (crm_can('import','create'));
+create policy it_all on import_templates for all to authenticated using (crm_can('import','view') or crm_can('products','create')) with check (crm_can('import','create') or crm_can('products','create'));
+
+-- quotations & orders
+create policy q_sel on quotations for select to authenticated using (crm_can('quotations','view') and (customer_id is null or crm_cust_ok(customer_id)));
+create policy q_ins on quotations for insert to authenticated with check (crm_can('quotations','create'));
+create policy q_upd on quotations for update to authenticated using (crm_can('quotations','edit') or (crm_can('orders','create') and crm_can('quotations','view')));
+create policy q_del on quotations for delete to authenticated using (crm_can('quotations','delete'));
+create policy o_sel on orders for select to authenticated using (crm_cust_ok(customer_id));
+create policy o_ins on orders for insert to authenticated with check (crm_can('orders','create'));
+create policy o_upd on orders for update to authenticated using (crm_can('orders','edit'));
+create policy o_del on orders for delete to authenticated using (crm_can('orders','delete'));
+
+-- timeline & tasks
+create policy a_sel on activities for select to authenticated using (crm_cust_ok(customer_id));
+create policy a_ins on activities for insert to authenticated with check (crm_cust_ok(customer_id));
+create policy a_mod on activities for delete to authenticated using (crm_is_admin() or by = auth.uid()::text);
+create policy t_sel on tasks for select to authenticated using (crm_cust_ok(customer_id));
+create policy t_ins on tasks for insert to authenticated with check (crm_cust_ok(customer_id));
+create policy t_upd on tasks for update to authenticated using (crm_cust_ok(customer_id));
+create policy t_del on tasks for delete to authenticated using (crm_is_admin() or assigned_to = auth.uid()::text);
+
+-- targets
+create policy tg_sel on targets for select to authenticated using (crm_is_admin() or user_id = auth.uid()::text);
+create policy tg_all on targets for all to authenticated using (crm_is_admin()) with check (crm_is_admin());
+
+-- share links (public read only through get_share)
+create policy sh_ins on share_links for insert to authenticated with check (crm_can('postcards','export'));
+create policy sh_sel on share_links for select to authenticated using (crm_is_admin());
+create policy sh_del on share_links for delete to authenticated using (crm_is_admin());
+
+-- audit log: append-only
+create policy al_ins on audit_log for insert to authenticated with check (user_id = auth.uid()::text);
+create policy al_sel on audit_log for select to authenticated using (crm_can('audit','view'));
+
+-- default settings row & rate
+insert into settings (id, value) values ('app', '{}'::jsonb) on conflict do nothing;
+insert into exchange_rates (effective_date, rate, note) select '2025-01-01', 4100, 'Default rate' where not exists (select 1 from exchange_rates);

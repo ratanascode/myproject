@@ -1,0 +1,120 @@
+'use client';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+/** DEMO mode = no Supabase configured: data lives in this browser (localStorage). */
+export const DEMO = !URL || !KEY;
+export const supabase: SupabaseClient | null = DEMO ? null : createClient(URL!, KEY!);
+
+export const uid = () =>
+  (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
+    ? crypto.randomUUID()
+    : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+export type Filter = Record<string, any>;
+
+const P = 'crm:';
+const cache: Record<string, any[]> = {};
+function readLocal(t: string): any[] {
+  if (cache[t]) return cache[t];
+  try { cache[t] = JSON.parse(localStorage.getItem(P + t) || '[]'); } catch { cache[t] = []; }
+  return cache[t];
+}
+function writeLocal(t: string, rows: any[]) {
+  cache[t] = rows;
+  try { localStorage.setItem(P + t, JSON.stringify(rows)); } catch (e) {
+    alert('Browser storage is full. Connect Supabase for unlimited cloud storage.');
+    throw e;
+  }
+}
+const match = (r: any, f?: Filter) => !f || Object.entries(f).every(([k, v]) => r[k] === v);
+
+function stamp(row: any) {
+  const now = new Date().toISOString();
+  return { id: uid(), created_at: now, ...row };
+}
+
+async function sbAll(t: string, f?: Filter) {
+  const out: any[] = [];
+  const page = 1000;
+  for (let from = 0; ; from += page) {
+    let q: any = supabase!.from(t).select('*').range(from, from + page - 1);
+    if (f) for (const [k, v] of Object.entries(f)) q = v === null ? q.is(k, null) : q.eq(k, v);
+    const { data, error } = await q;
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < page) break;
+  }
+  return out;
+}
+
+export const db = {
+  async list<T = any>(t: string, f?: Filter): Promise<T[]> {
+    if (supabase) return sbAll(t, f);
+    return readLocal(t).filter((r) => match(r, f)).map((r) => ({ ...r }));
+  },
+  async get<T = any>(t: string, id: string): Promise<T | null> {
+    if (supabase) {
+      const { data, error } = await supabase.from(t).select('*').eq('id', id).maybeSingle();
+      if (error) throw error;
+      return data as T;
+    }
+    const r = readLocal(t).find((x) => x.id === id);
+    return r ? { ...r } : null;
+  },
+  async insert<T = any>(t: string, rows: any | any[]): Promise<T[]> {
+    const arr = (Array.isArray(rows) ? rows : [rows]).map(stamp);
+    if (supabase) {
+      const out: any[] = [];
+      for (let i = 0; i < arr.length; i += 500) {
+        const { data, error } = await supabase.from(t).insert(arr.slice(i, i + 500)).select();
+        if (error) throw error;
+        out.push(...(data || []));
+      }
+      return out;
+    }
+    writeLocal(t, [...readLocal(t), ...arr]);
+    return arr;
+  },
+  async update<T = any>(t: string, id: string, patch: any): Promise<T | null> {
+    if (supabase) {
+      const { data, error } = await supabase.from(t).update(patch).eq('id', id).select().maybeSingle();
+      if (error) throw error;
+      return data as T;
+    }
+    let out: any = null;
+    writeLocal(t, readLocal(t).map((r) => (r.id === id ? (out = { ...r, ...patch }) : r)));
+    return out;
+  },
+  async upsert(t: string, rows: any[]) {
+    if (supabase) {
+      const { error } = await supabase.from(t).upsert(rows);
+      if (error) throw error;
+      return;
+    }
+    const cur = readLocal(t);
+    const byId = new Map(cur.map((r) => [r.id, r]));
+    rows.forEach((r) => byId.set(r.id, { ...(byId.get(r.id) || {}), ...stamp(r) }));
+    writeLocal(t, Array.from(byId.values()));
+  },
+  async remove(t: string, id: string | string[]) {
+    const ids = Array.isArray(id) ? id : [id];
+    if (!ids.length) return;
+    if (supabase) {
+      for (let i = 0; i < ids.length; i += 300) {
+        const { error } = await supabase.from(t).delete().in('id', ids.slice(i, i + 300));
+        if (error) throw error;
+      }
+      return;
+    }
+    const s = new Set(ids);
+    writeLocal(t, readLocal(t).filter((r) => !s.has(r.id)));
+  },
+  /** demo only: wipe everything */
+  resetLocal() {
+    Object.keys(localStorage).filter((k) => k.startsWith(P)).forEach((k) => localStorage.removeItem(k));
+    Object.keys(cache).forEach((k) => delete cache[k]);
+  },
+};

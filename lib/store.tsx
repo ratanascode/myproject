@@ -1,0 +1,133 @@
+'use client';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { DEMO, db, supabase } from './db';
+import { translate, Lang } from './i18n';
+import type { ExchangeRate, Level, Module, Profile } from './types';
+import { DEFAULT_SETTINGS, seedDemo } from './seed';
+import { fmtKHR, fmtUSD, rateOn, today } from './utils';
+
+export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
+type Settings = typeof DEFAULT_SETTINGS;
+
+interface Ctx {
+  ready: boolean;
+  me: Profile | null;
+  settings: Settings;
+  rates: ExchangeRate[];
+  currentRate: number;
+  theme: 'light' | 'dark';
+  lang: Lang;
+  currency: CurrencyMode;
+  setTheme: (t: 'light' | 'dark') => void;
+  setLang: (l: Lang) => void;
+  setCurrency: (c: CurrencyMode) => void;
+  t: (k: string) => string;
+  can: (m: Module, l?: Level) => boolean;
+  money: (usd: number, rate?: number, mode?: CurrencyMode) => string;
+  audit: (action: string, entity: string, entityId?: string, details?: string) => Promise<void>;
+  saveSettings: (s: Settings) => Promise<void>;
+  reloadRates: () => Promise<void>;
+  savePrefs: (patch: Record<string, any>) => Promise<void>;
+  setMe: (p: Profile | null) => void;
+  signOut: () => Promise<void>;
+}
+
+const C = createContext<Ctx>(null as any);
+export const useApp = () => useContext(C);
+
+function ls(k: string, d: string) { try { return localStorage.getItem(k) || d; } catch { return d; } }
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [me, setMe] = useState<Profile | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [rates, setRates] = useState<ExchangeRate[]>([]);
+  const [theme, setThemeS] = useState<'light' | 'dark'>('light');
+  const [lang, setLangS] = useState<Lang>('en');
+  const [currency, setCurrencyS] = useState<CurrencyMode>('USD');
+
+  useEffect(() => {
+    setThemeS(ls('pref:theme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') as any);
+    setLangS(ls('pref:lang', 'en') as Lang);
+    setCurrencyS(ls('pref:currency', 'USD') as CurrencyMode);
+    (async () => {
+      if (DEMO && !localStorage.getItem('crm:seeded')) await seedDemo();
+      await loadSession();
+      setReady(true);
+    })();
+    if (supabase) {
+      const { data } = supabase.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') setMe(null); });
+      return () => data.subscription.unsubscribe();
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.lang = lang;
+  }, [theme, lang]);
+
+  async function loadSession() {
+    const [s] = await db.list('settings', { id: 'app' }).catch(() => []);
+    if (s?.value) setSettings({ ...DEFAULT_SETTINGS, ...s.value, company: { ...DEFAULT_SETTINGS.company, ...s.value.company }, quote: { ...DEFAULT_SETTINGS.quote, ...s.value.quote } });
+    setRates(await db.list('exchange_rates').catch(() => []));
+    let pid: string | null = null;
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (data.session && !(aal.data?.nextLevel === 'aal2' && aal.data?.currentLevel !== 'aal2')) pid = data.session.user.id;
+    } else pid = localStorage.getItem('crm:session');
+    if (pid) {
+      const p = await db.get<Profile>('profiles', pid);
+      if (p && p.active !== false) {
+        setMe(p);
+        if (p.prefs?.theme) setThemeS(p.prefs.theme);
+        if (p.prefs?.lang) setLangS(p.prefs.lang);
+      }
+    }
+  }
+
+  const savePrefs = useCallback(async (patch: Record<string, any>) => {
+    setMe((cur) => {
+      if (!cur) return cur;
+      const prefs = { ...(cur.prefs || {}), ...patch };
+      db.update('profiles', cur.id, { prefs }).catch(() => {});
+      return { ...cur, prefs };
+    });
+  }, []);
+
+  const setTheme = (t: 'light' | 'dark') => { setThemeS(t); localStorage.setItem('pref:theme', t); savePrefs({ theme: t }); };
+  const setLang = (l: Lang) => { setLangS(l); localStorage.setItem('pref:lang', l); savePrefs({ lang: l }); };
+  const setCurrency = (c: CurrencyMode) => { setCurrencyS(c); localStorage.setItem('pref:currency', c); };
+
+  const currentRate = useMemo(() => rateOn(rates, today()), [rates]);
+
+  const value: Ctx = {
+    ready, me, settings, rates, currentRate, theme, lang, currency,
+    setTheme, setLang, setCurrency, setMe,
+    t: (k) => translate(k, lang, settings.labels),
+    can: (m, l = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)),
+    money: (usd, rate, mode) => {
+      const r = rate ?? currentRate; const md = mode || currency;
+      if (md === 'USD') return fmtUSD(usd);
+      if (md === 'KHR') return fmtKHR(usd * r);
+      return `${fmtUSD(usd)} · ${fmtKHR(usd * r)}`;
+    },
+    audit: async (action, entity, entityId, details) => {
+      if (!me) return;
+      await db.insert('audit_log', { user_id: me.id, user_name: me.name, action, entity, entity_id: entityId, details, at: new Date().toISOString() }).catch(() => {});
+    },
+    saveSettings: async (s) => {
+      setSettings(s);
+      const ex = await db.get('settings', 'app');
+      if (ex) await db.update('settings', 'app', { value: s }); else await db.insert('settings', { id: 'app', value: s });
+    },
+    reloadRates: async () => setRates(await db.list('exchange_rates')),
+    savePrefs,
+    signOut: async () => {
+      if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
+      if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
+      setMe(null);
+    },
+  };
+  return <C.Provider value={value}>{children}</C.Provider>;
+}

@@ -1,0 +1,39 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/kantumruy-pro/khmer-400.css';
+@import '@fontsource/kantumruy-pro/khmer-600.css';
+@import '@fontsource/kantumruy-pro/400.css';
+@import '@fontsource/kantumruy-pro/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --bg: 255 255 255; --fg: 17 17 17; --muted: 115 115 115; --line: 229 229 229; --panel: 245 245 245; }
+.dark { --bg: 10 10 10; --fg: 237 237 237; --muted: 150 150 150; --line: 45 45 45; --panel: 24 24 24; }
+html, body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+body { font-family: Inter, 'Kantumruy Pro', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html[lang='km'] body { font-family: 'Kantumruy Pro', Inter, system-ui, sans-serif; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.tbl th { text-align: left; font-weight: 500; color: rgb(var(--muted)); border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; white-space: nowrap; position: sticky; top: 0; background: rgb(var(--bg)); z-index: 1; }
+table.tbl td { border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; vertical-align: top; }
+table.tbl tr:hover td { background: rgb(var(--panel)); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+input[type='checkbox'] { accent-color: rgb(var(--fg)); }
+
+/* A4 paper always renders black-on-white, even in dark mode (WYSIWYG) */
+.paper { background: #fff; color: #000; font-family: Inter, 'Kantumruy Pro', sans-serif; }
+
+@media print {
+  @page { size: A4; margin: 0; }
+  .no-print { display: none !important; }
+  html, body { background: #fff !important; }
+  .print-root { position: absolute; inset: 0; }
+  .print-root .paper { box-shadow: none !important; margin: 0 !important; }
+  .print-postcards { display: block !important; }
+  .print-root { padding: 0 !important; background: #fff !important; overflow: visible !important; border-radius: 0 !important; }
+  .print-zoom { width: 210mm !important; height: 297mm !important; margin: 0 !important; }
+  .print-zoom-inner { transform: none !important; }
+  main { padding: 0 !important; }
+}

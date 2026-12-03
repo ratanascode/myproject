@@ -1,0 +1,230 @@
+'use client';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '@/lib/store';
+import { useData } from '@/lib/useData';
+import { db } from '@/lib/db';
+import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty } from '@/components/ui';
+import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
+import { Grid, buildTemplate, key, readItems } from '@/lib/grid';
+import { addDays, rateOn, today } from '@/lib/utils';
+import { nodesToPdf } from '@/lib/exporter';
+import type { GroupPrice, Quotation } from '@/lib/types';
+
+const TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
+
+export default function QuotationEditor() {
+  const { id } = useParams<{ id: string }>();
+  const sp = useSearchParams();
+  const router = useRouter();
+  const { t, can, me, settings, rates, money, audit } = useApp();
+  const { customers, products, profiles, quotations, loading } = useData(['customers', 'products', 'profiles', 'quotations']);
+  const [q, setQ] = useState<Quotation | null>(null);
+  const [grid, setGrid] = useState<Grid | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [convert, setConvert] = useState(false);
+  const [groupPrices, setGroupPrices] = useState<GroupPrice[]>([]);
+  const editor = useRef<GridEditorHandle>(null);
+  const pageEl = useRef<HTMLDivElement>(null);
+  const isNew = id === 'new';
+
+  useEffect(() => { db.list<GroupPrice>('group_prices').then(setGroupPrices); }, []);
+
+  useEffect(() => {
+    if (loading || q) return;
+    if (!isNew) {
+      db.get<Quotation>('quotations', id).then((x) => { if (x) { setQ(x); setGrid(x.grid); } });
+      return;
+    }
+    const year = today().slice(0, 4);
+    const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
+    const number = `${settings.quote.prefix}${year}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
+    const c = customers.find((x) => x.id === sp.get('customer'));
+    const date = today();
+    const g = buildTemplate({
+      company: settings.company, number, date, validUntil: addDays(date, settings.quote.validity_days),
+      customer: c ? { name: c.name, company: c.company, phone: c.phone, address: c.address } : undefined,
+      salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows: settings.quote.item_rows,
+    });
+    setQ({ id: '', number, customer_id: c?.id || null, date, valid_until: addDays(date, settings.quote.validity_days), status: 'draft', total: 0, rate: rateOn(rates, date), grid: g, created_by: me?.id, sales_person: c?.assigned_to || me?.id });
+    setGrid(g);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, id]);
+
+  const totals = useMemo(() => (grid && q ? readItems(grid, q.rate) : { items: [], total: 0 }), [grid, q?.rate]); // eslint-disable-line
+
+  if (!can('quotations')) return <Denied />;
+  if (!q || !grid) return loading ? <p className="text-sm text-muted">Loading…</p> : <Empty>Quotation not found.</Empty>;
+  const locked = q.status === 'converted';
+  const canEdit = (isNew ? can('quotations', 'create') : can('quotations', 'edit')) && !locked;
+  const customer = customers.find((c) => c.id === q.customer_id);
+
+  const upd = (patch: Partial<Quotation>) => { setQ({ ...q, ...patch }); setDirty(true); };
+
+  async function save(extra: Partial<Quotation> = {}) {
+    setSaving(true);
+    try {
+      const row = { ...q!, ...extra, grid, total: totals.total, updated_at: new Date().toISOString() } as any;
+      if (!row.id) {
+        delete row.id;
+        const [saved] = await db.insert<Quotation>('quotations', row);
+        await audit('create', 'quotation', saved.id, saved.number);
+        setQ(saved); setDirty(false);
+        router.replace(`/quotations/${saved.id}`);
+        return saved;
+      }
+      const saved = await db.update<Quotation>('quotations', row.id, row);
+      await audit('edit', 'quotation', row.id, `${row.number}${extra.status ? ' → ' + extra.status : ''}`);
+      setQ(saved); setDirty(false);
+      return saved;
+    } finally { setSaving(false); }
+  }
+
+  function fillCustomer(cid: string) {
+    const c = customers.find((x) => x.id === cid);
+    upd({ customer_id: cid || null, sales_person: c?.assigned_to || q!.sales_person });
+    if (!c || !grid) return;
+    // find "BILL TO" block and fill the 4 lines under it
+    const hit = Object.entries(grid.cells).find(([, cell]) => /BILL TO/i.test(cell.v));
+    if (!hit) return;
+    const [r, col] = hit[0].split(',').map(Number);
+    const cells = { ...grid.cells };
+    [c.name, c.company || '', c.phone ? 'Tel: ' + c.phone : '', c.address || ''].forEach((v, i) => {
+      const k = key(r + 1 + i, col); cells[k] = { v, s: cells[k]?.s };
+    });
+    setGrid({ ...grid, cells });
+  }
+
+  function addProduct(pid: string) {
+    const p = products.find((x) => x.id === pid); if (!p) return;
+    const gp = groupPrices.find((x) => x.product_id === p.id && x.group_name === customer?.group_name);
+    editor.current?.insertItem({ sku: p.sku, name: p.name, unit: p.unit || '', qty: 1, price: gp?.price ?? p.price });
+    setDirty(true);
+  }
+
+  async function pdf() {
+    if (!pageEl.current) return;
+    await nodesToPdf([pageEl.current], `${q!.number}.pdf`, { w: 210, h: 297 });
+    await audit('export', 'quotation', q!.id, `PDF ${q!.number}`);
+  }
+
+  async function del() {
+    if (!q!.id || !confirm(`Delete ${q!.number}?`)) return;
+    await db.remove('quotations', q!.id); await audit('delete', 'quotation', q!.id, q!.number);
+    router.push('/quotations');
+  }
+
+  async function duplicate() {
+    const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
+    const number = `${settings.quote.prefix}${today().slice(0, 4)}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
+    const cells = { ...grid!.cells };
+    Object.entries(cells).forEach(([k, c]) => { if (c.v === q!.number) cells[k] = { ...c, v: number }; });
+    const [saved] = await db.insert<Quotation>('quotations', { ...q, id: undefined, number, date: today(), status: 'draft', rate: rateOn(rates, today()), grid: { ...grid, cells }, created_by: me?.id } as any);
+    await audit('create', 'quotation', saved.id, `${number} (copy of ${q!.number})`);
+    router.push(`/quotations/${saved.id}`);
+  }
+
+  return (
+    <div>
+      <div className="no-print flex flex-wrap items-end gap-2 mb-3">
+        <div className="mr-auto">
+          <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>
+          <p className="text-sm text-muted">{customer?.name || 'No customer'} · {t('total')}: {money(totals.total, q.rate, 'BOTH')}</p>
+        </div>
+        <Btn onClick={() => window.print()}>{t('print')}</Btn>
+        {can('quotations', 'export') && <Btn onClick={pdf}>PDF</Btn>}
+        {q.id && can('quotations', 'create') && <Btn onClick={duplicate}>Duplicate</Btn>}
+        {q.id && can('quotations', 'delete') && !locked && <Btn variant="danger" onClick={del}>{t('delete')}</Btn>}
+        {q.id && can('orders', 'create') && !locked && q.status !== 'rejected' && <Btn onClick={() => setConvert(true)}>Convert to order →</Btn>}
+        {canEdit && <Btn variant="primary" onClick={() => save()} disabled={saving}>{saving ? '…' : t('save')}</Btn>}
+      </div>
+      <div className="no-print grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+        <Field label={t('customer')} className="col-span-2">
+          <Select className="w-full" disabled={!canEdit} value={q.customer_id || ''} onChange={(e) => fillCustomer(e.target.value)}>
+            <option value="">—</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+        <Field label={t('status')}><Select className="w-full" disabled={locked || !canEdit} value={q.status} onChange={(e) => upd({ status: e.target.value as any })}>{['draft', 'sent', 'accepted', 'rejected', ...(locked ? ['converted'] : [])].map((s) => <option key={s}>{s}</option>)}</Select></Field>
+        <Field label={t('date')}><Input type="date" disabled={!canEdit} value={q.date} onChange={(e) => upd({ date: e.target.value })} /></Field>
+        <Field label="Valid until"><Input type="date" disabled={!canEdit} value={q.valid_until || ''} onChange={(e) => upd({ valid_until: e.target.value })} /></Field>
+        <Field label={`${t('exchange_rate')} (KHR per USD)`}><Input type="number" disabled={!canEdit} value={q.rate} onChange={(e) => upd({ rate: +e.target.value })} /></Field>
+      </div>
+      {locked && <p className="no-print text-sm text-muted mb-2">This quotation was converted to an order and is read-only. Use “Duplicate” to make a new version.</p>}
+
+      <GridEditor ref={editor} value={grid} rate={q.rate} readOnly={!canEdit} pageRef={pageEl}
+        onChange={(g) => { setGrid(g); setDirty(true); }}
+        toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button>} />
+
+      {picker && <ProductPicker products={products} onPick={(id) => addProduct(id)} onClose={() => { setPicker(false); editor.current?.focus(); }} groupName={customer?.group_name} groupPrices={groupPrices} />}
+      {convert && <ConvertModal onClose={() => setConvert(false)} q={q} items={totals.items} total={totals.total} products={products}
+        onDone={async (orderId) => { await save({ status: 'converted' }); router.push(`/orders?highlight=${orderId}`); }} />}
+    </div>
+  );
+}
+
+function ProductPicker({ products, onPick, onClose, groupName, groupPrices }: { products: any[]; onPick: (id: string) => void; onClose: () => void; groupName?: string; groupPrices: GroupPrice[] }) {
+  const [s, setS] = useState('');
+  const [added, setAdded] = useState<string[]>([]);
+  const list = products.filter((p) => p.active !== false && (!s || `${p.sku} ${p.name} ${p.brand}`.toLowerCase().includes(s.toLowerCase()))).slice(0, 80);
+  return (
+    <Modal open onClose={onClose} title="Add products" wide footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+      <Input autoFocus placeholder="Search SKU, name or brand…" value={s} onChange={(e) => setS(e.target.value)} className="mb-3"
+        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { onPick(list[0].id); setAdded([...added, list[0].id]); setS(''); } }} />
+      <table className="tbl">
+        <thead><tr><th>Brand</th><th>SKU</th><th>Name</th><th>Unit</th><th className="num">Price</th><th /></tr></thead>
+        <tbody>{list.map((p) => {
+          const gp = groupPrices.find((x) => x.product_id === p.id && x.group_name === groupName);
+          return (
+            <tr key={p.id} className="cursor-pointer" onClick={() => { onPick(p.id); setAdded([...added, p.id]); }}>
+              <td className="text-muted">{p.brand}</td><td className="font-mono text-xs">{p.sku}</td><td>{p.name}</td><td>{p.unit}</td>
+              <td className="num">${(gp?.price ?? p.price).toFixed(2)}{gp && <span className="text-xs text-muted"> (group)</span>}</td>
+              <td className="text-right text-xs">{added.filter((x) => x === p.id).length ? `✓ ×${added.filter((x) => x === p.id).length}` : 'Add'}</td>
+            </tr>);
+        })}</tbody>
+      </table>
+    </Modal>
+  );
+}
+
+function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quotation; items: any[]; total: number; products: any[]; onClose: () => void; onDone: (id: string) => void }) {
+  const { settings, audit, me } = useApp();
+  const [deliveryDue, setDeliveryDue] = useState(addDays(today(), settings.default_delivery_days || 5));
+  const [paymentDue, setPaymentDue] = useState(addDays(today(), 30));
+  const [paid, setPaid] = useState('0');
+  const [recordSale, setRecordSale] = useState(true);
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    if (!q.customer_id) return alert('Select a customer first.');
+    setBusy(true);
+    const orders = await db.list('orders');
+    const nums = orders.map((o: any) => parseInt(o.number.split('-').pop() || '0')).filter((n: number) => !isNaN(n));
+    const number = `${settings.quote.order_prefix}${today().slice(0, 4)}-${String(Math.max(500, ...nums) + 1).padStart(4, '0')}`;
+    const its = items.map((it) => ({ ...it, brand: products.find((p) => p.sku === it.sku)?.brand || '' }));
+    const [o] = await db.insert('orders', {
+      number, quotation_id: q.id, customer_id: q.customer_id, date: today(), items: its, total, rate: q.rate,
+      delivery_status: 'pending', delivery_due: deliveryDue, delivered_at: null, payment_due: paymentDue, paid_amount: +paid || 0, sales_person: q.sales_person || me?.id,
+    });
+    if (recordSale) {
+      const sub = its.reduce((a, b) => a + b.amount, 0) || 1;
+      await db.insert('sales', its.map((it) => ({
+        invoice_no: number, date: today(), customer_id: q.customer_id, brand: it.brand || 'Other', product: it.name, sku: it.sku, qty: it.qty, unit_price: it.price,
+        amount: +((it.amount / sub) * total).toFixed(2), cost: null, sales_person: q.sales_person || me?.id, rate: q.rate, order_id: o.id, import_id: null,
+      })));
+    }
+    await audit('create', 'order', o.id, `${number} from ${q.number}`);
+    onDone(o.id);
+  }
+  return (
+    <Modal open onClose={onClose} title={`Convert ${q.number} to order`} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={go}>Create order</Btn></>}>
+      <div className="space-y-3 text-sm">
+        <p>{items.length} item line(s) · total ${total.toFixed(2)}</p>
+        <Field label="Delivery due"><Input type="date" value={deliveryDue} onChange={(e) => setDeliveryDue(e.target.value)} /></Field>
+        <Field label="Payment due"><Input type="date" value={paymentDue} onChange={(e) => setPaymentDue(e.target.value)} /></Field>
+        <Field label="Deposit / paid now (USD)"><Input type="number" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={recordSale} onChange={(e) => setRecordSale(e.target.checked)} />Record as sales (counts in dashboard & reports)</label>
+      </div>
+    </Modal>
+  );
+}

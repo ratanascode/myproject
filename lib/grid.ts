@@ -1,0 +1,333 @@
+// Spreadsheet-on-A4 model used by quotations.
+export type Fmt = 'text' | 'usd' | 'khr' | 'pct' | 'num' | 'date';
+export type BorderW = 0 | 1 | 2;
+export interface CellStyle {
+  b?: boolean; i?: boolean; u?: boolean;
+  font?: string; size?: number;
+  ha?: 'left' | 'center' | 'right'; va?: 'top' | 'middle' | 'bottom';
+  wrap?: boolean; fmt?: Fmt; shade?: string; hz?: boolean; // hz = hide zero values
+  bt?: BorderW; br?: BorderW; bb?: BorderW; bl?: BorderW;
+}
+export interface Cell { v: string; s?: CellStyle }
+export interface Merge { r: number; c: number; rs: number; cs: number }
+export interface GridMeta {
+  itemStart: number; itemEnd: number;
+  col: { no: number; sku: number; name: number; unit: number; qty: number; price: number; amount: number };
+  totalCell?: string; // "r,c"
+}
+export interface Grid { cols: number[]; rows: number[]; cells: Record<string, Cell>; merges: Merge[]; margin: number; meta: GridMeta }
+
+export const key = (r: number, c: number) => `${r},${c}`;
+export const colName = (c: number) => { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s; };
+export const colIndex = (s: string) => s.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+export const ref = (r: number, c: number) => colName(c) + (r + 1);
+
+export function parseNum(v: string | undefined): number | null {
+  if (v == null) return null;
+  let s = String(v).trim();
+  if (!s) return null;
+  const isPct = s.endsWith('%');
+  s = s.replace(/[$៛,%\s]|USD|KHR/gi, '');
+  if (!/^-?\d*\.?\d+(e-?\d+)?$/i.test(s)) return null;
+  const n = parseFloat(s);
+  return isPct ? n / 100 : n;
+}
+
+// ---------- formulas ----------
+type Getter = (r: number, c: number) => number;
+
+export function evaluate(expr: string, get: Getter, names: Record<string, number> = {}): number {
+  // expand SUM/AVG/MIN/MAX(range)
+  let e = expr.replace(/\b(SUM|AVG|AVERAGE|MIN|MAX|COUNT)\(([A-Z]+)(\d+):([A-Z]+)(\d+)\)/gi, (_m, fn, c1, r1, c2, r2) => {
+    const vals: number[] = [];
+    const ca = colIndex(c1.toUpperCase()), cb = colIndex(c2.toUpperCase());
+    for (let r = Math.min(+r1, +r2) - 1; r <= Math.max(+r1, +r2) - 1; r++)
+      for (let c = Math.min(ca, cb); c <= Math.max(ca, cb); c++) vals.push(get(r, c));
+    const f = fn.toUpperCase();
+    const v = f === 'SUM' ? vals.reduce((a, b) => a + b, 0)
+      : f === 'MIN' ? Math.min(...vals) : f === 'MAX' ? Math.max(...vals)
+      : f === 'COUNT' ? vals.filter((x) => x !== 0).length
+      : vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
+    return `(${v})`;
+  });
+  e = e.replace(/\b([A-Z]+)(\d+)\b/gi, (m, c, r) => (names[m.toUpperCase()] !== undefined ? m : `(${get(+r - 1, colIndex(c.toUpperCase()))})`));
+  e = e.replace(/\b([A-Z_]+)\b/gi, (m) => (names[m.toUpperCase()] !== undefined ? `(${names[m.toUpperCase()]})` : m));
+  e = e.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+  return arith(e);
+}
+
+function arith(src: string): number {
+  let i = 0;
+  const s = src.replace(/\s+/g, '');
+  const peek = () => s[i];
+  const num = (): number => {
+    if (peek() === '(') { i++; const v = add(); if (peek() === ')') i++; return v; }
+    if (peek() === '-') { i++; return -num(); }
+    if (peek() === '+') { i++; return num(); }
+    const m = /^\d*\.?\d+(e-?\d+)?/i.exec(s.slice(i));
+    if (!m) throw new Error('bad');
+    i += m[0].length; return parseFloat(m[0]);
+  };
+  const mul = (): number => { let v = num(); while (peek() === '*' || peek() === '/') { const op = s[i++]; const b = num(); v = op === '*' ? v * b : v / b; } return v; };
+  const add = (): number => { let v = mul(); while (peek() === '+' || peek() === '-') { const op = s[i++]; const b = mul(); v = op === '+' ? v + b : v - b; } return v; };
+  const v = add();
+  if (i < s.length) throw new Error('bad');
+  return v;
+}
+
+/** Compute every cell's numeric value (formulas resolved, with cycle guard). */
+export function computeAll(g: Grid, names: Record<string, number>) {
+  const memo = new Map<string, number>();
+  const errs = new Set<string>();
+  const visiting = new Set<string>();
+  const get = (r: number, c: number): number => {
+    const k = key(r, c);
+    if (memo.has(k)) return memo.get(k)!;
+    const cell = g.cells[k];
+    if (!cell || !cell.v) return 0;
+    let v = 0;
+    if (cell.v.startsWith('=')) {
+      if (visiting.has(k)) { errs.add(k); return 0; }
+      visiting.add(k);
+      try { v = evaluate(cell.v.slice(1), get, names); if (!isFinite(v)) v = 0; } catch { errs.add(k); v = 0; }
+      visiting.delete(k);
+    } else v = parseNum(cell.v) ?? 0;
+    memo.set(k, v);
+    return v;
+  };
+  return { get, errs };
+}
+
+export function formatValue(raw: string, num: number | null, fmt: Fmt | undefined) {
+  if (!fmt || fmt === 'text') return raw.startsWith('=') ? (num ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) : raw;
+  if (num === null) return raw;
+  if (fmt === 'usd') return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (fmt === 'khr') return '៛' + Math.round(num).toLocaleString('en-US');
+  if (fmt === 'pct') return (num * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%';
+  if (fmt === 'num') return num.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  if (fmt === 'date') return raw;
+  return raw;
+}
+
+// ---------- structural edits ----------
+function shiftRefs(f: string, axis: 'r' | 'c', at: number, delta: number) {
+  return f.replace(/\b([A-Z]+)(\d+)\b/g, (m, c, r) => {
+    let ci = colIndex(c), ri = +r - 1;
+    if (axis === 'r' && ri >= at) ri = Math.max(0, ri + delta);
+    if (axis === 'c' && ci >= at) ci = Math.max(0, ci + delta);
+    return colName(ci) + (ri + 1);
+  });
+}
+
+export function insertRow(g: Grid, at: number, height?: number): Grid {
+  const cells: Record<string, Cell> = {};
+  for (const [k, cell] of Object.entries(g.cells)) {
+    const [r, c] = k.split(',').map(Number);
+    const nc = cell.v.startsWith('=') ? { ...cell, v: shiftRefs(cell.v, 'r', at, 1) } : cell;
+    cells[key(r >= at ? r + 1 : r, c)] = nc;
+  }
+  // copy style of row above for nice continuation
+  if (at > 0) for (let c = 0; c < g.cols.length; c++) {
+    const above = cells[key(at - 1, c)];
+    if (above?.s) cells[key(at, c)] = { v: '', s: { ...above.s } };
+  }
+  const rows = [...g.rows]; rows.splice(at, 0, height ?? g.rows[Math.max(0, at - 1)] ?? 7);
+  const merges = g.merges.map((m) => m.r >= at ? { ...m, r: m.r + 1 } : m.r + m.rs > at ? { ...m, rs: m.rs + 1 } : m);
+  const meta = adjustMeta(g.meta, 'r', at, 1);
+  return { ...g, cells, rows, merges, meta };
+}
+
+export function deleteRow(g: Grid, at: number): Grid {
+  if (g.rows.length <= 1) return g;
+  const cells: Record<string, Cell> = {};
+  for (const [k, cell] of Object.entries(g.cells)) {
+    const [r, c] = k.split(',').map(Number);
+    if (r === at) continue;
+    const nc = cell.v.startsWith('=') ? { ...cell, v: shiftRefs(cell.v, 'r', at + 1, -1) } : cell;
+    cells[key(r > at ? r - 1 : r, c)] = nc;
+  }
+  const rows = [...g.rows]; rows.splice(at, 1);
+  const merges = g.merges
+    .filter((m) => !(m.r === at && m.rs === 1))
+    .map((m) => m.r > at ? { ...m, r: m.r - 1 } : m.r + m.rs > at ? { ...m, rs: m.rs - 1 } : m);
+  return { ...g, cells, rows, merges, meta: adjustMeta(g.meta, 'r', at, -1) };
+}
+
+export function insertCol(g: Grid, at: number): Grid {
+  const cells: Record<string, Cell> = {};
+  for (const [k, cell] of Object.entries(g.cells)) {
+    const [r, c] = k.split(',').map(Number);
+    const nc = cell.v.startsWith('=') ? { ...cell, v: shiftRefs(cell.v, 'c', at, 1) } : cell;
+    cells[key(r, c >= at ? c + 1 : c)] = nc;
+  }
+  const cols = [...g.cols];
+  // keep page width: take width from the widest column
+  const w = 15; const widest = cols.indexOf(Math.max(...cols));
+  cols[widest] = Math.max(8, cols[widest] - w);
+  cols.splice(at, 0, w);
+  const merges = g.merges.map((m) => m.c >= at ? { ...m, c: m.c + 1 } : m.c + m.cs > at ? { ...m, cs: m.cs + 1 } : m);
+  return { ...g, cells, cols, merges, meta: adjustMeta(g.meta, 'c', at, 1) };
+}
+
+export function deleteCol(g: Grid, at: number): Grid {
+  if (g.cols.length <= 1) return g;
+  const cells: Record<string, Cell> = {};
+  for (const [k, cell] of Object.entries(g.cells)) {
+    const [r, c] = k.split(',').map(Number);
+    if (c === at) continue;
+    const nc = cell.v.startsWith('=') ? { ...cell, v: shiftRefs(cell.v, 'c', at + 1, -1) } : cell;
+    cells[key(r, c > at ? c - 1 : c)] = nc;
+  }
+  const cols = [...g.cols]; const w = cols.splice(at, 1)[0];
+  cols[Math.max(0, at - 1)] += w;
+  const merges = g.merges
+    .filter((m) => !(m.c === at && m.cs === 1))
+    .map((m) => m.c > at ? { ...m, c: m.c - 1 } : m.c + m.cs > at ? { ...m, cs: m.cs - 1 } : m);
+  return { ...g, cells, cols, merges, meta: adjustMeta(g.meta, 'c', at, -1) };
+}
+
+function adjustMeta(m: GridMeta, axis: 'r' | 'c', at: number, d: number): GridMeta {
+  const n = { ...m, col: { ...m.col } };
+  if (axis === 'r') {
+    if (n.itemStart >= at + (d < 0 ? 1 : 0)) n.itemStart += d;
+    if (n.itemEnd >= at) n.itemEnd += d;
+    if (n.itemEnd < n.itemStart) n.itemEnd = n.itemStart;
+  } else {
+    (Object.keys(n.col) as (keyof GridMeta['col'])[]).forEach((k) => { if (n.col[k] >= at + (d < 0 ? 1 : 0)) n.col[k] += d; });
+  }
+  if (n.totalCell) {
+    const [r, c] = n.totalCell.split(',').map(Number);
+    if (axis === 'r' && r >= at) n.totalCell = key(r + d, c);
+    if (axis === 'c' && c >= at) n.totalCell = key(r, c + d);
+  }
+  return n;
+}
+
+/** Find merge that covers (r,c). */
+export function mergeAt(g: Grid, r: number, c: number) {
+  return g.merges.find((m) => r >= m.r && r < m.r + m.rs && c >= m.c && c < m.c + m.cs);
+}
+
+// ---------- default quotation template ----------
+export interface TemplateInfo {
+  company: { name: string; address: string; phone: string; email: string; tagline?: string };
+  number: string; date: string; validUntil: string;
+  customer?: { name: string; company?: string; phone?: string; address?: string };
+  salesPerson?: string;
+  terms: string[];
+  footer: string;
+  vatPct: number;
+  itemRows?: number;
+}
+
+export function buildTemplate(t: TemplateInfo): Grid {
+  const cols = [10, 26, 64, 15, 15, 25, 35]; // = 190mm
+  const rows: number[] = [];
+  const cells: Record<string, Cell> = {};
+  const merges: Merge[] = [];
+  let r = 0;
+  const set = (c: number, v: string, s: CellStyle = {}) => (cells[key(r, c)] = { v, s });
+  const merge = (c: number, cs: number, rs = 1) => merges.push({ r, c, rs, cs });
+  const row = (h = 6.5) => { rows.push(h); r++; };
+
+  // header
+  set(0, t.company.name, { b: true, size: 16, va: 'bottom' }); merge(0, 4);
+  set(4, 'QUOTATION', { b: true, size: 18, ha: 'right', va: 'bottom' }); merge(4, 3); row(11);
+  set(0, t.company.tagline || '', { size: 8, i: true }); merge(0, 4);
+  set(4, 'សម្រង់តម្លៃ', { size: 10, ha: 'right' }); merge(4, 3); row(6);
+  set(0, t.company.address, { size: 8, wrap: true }); merge(0, 3);
+  set(3, 'No.', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.number, { size: 9, b: true, ha: 'right' }); merge(5, 2); row(6);
+  set(0, `Tel: ${t.company.phone}   Email: ${t.company.email}`, { size: 8 }); merge(0, 3);
+  set(3, 'Date', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.date, { size: 9, ha: 'right', fmt: 'date' }); merge(5, 2); row(6);
+  set(3, 'Valid until', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.validUntil, { size: 9, ha: 'right', fmt: 'date' }); merge(5, 2);
+  for (let c = 0; c < 7; c++) cells[key(r, c)] = { ...(cells[key(r, c)] || { v: '' }), s: { ...(cells[key(r, c)]?.s || {}), bb: 2 } };
+  merge(0, 3); row(6);
+  row(4);
+  // bill to
+  set(0, 'BILL TO / ជូនចំពោះ', { b: true, size: 8, shade: '#e5e5e5', bt: 1, bb: 1, bl: 1, br: 1 }); merge(0, 4);
+  set(4, 'SALES PERSON / អ្នកលក់', { b: true, size: 8, shade: '#e5e5e5', bt: 1, bb: 1, bl: 1, br: 1 }); merge(4, 3); row(6);
+  set(0, t.customer?.name || '', { b: true, size: 10, bl: 1, br: 1 }); merge(0, 4);
+  set(4, t.salesPerson || '', { size: 9, bl: 1, br: 1 }); merge(4, 3); row(6);
+  set(0, t.customer?.company || '', { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
+  set(0, t.customer?.phone ? 'Tel: ' + t.customer.phone : '', { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
+  set(0, t.customer?.address || '', { size: 9, wrap: true, bl: 1, br: 1, bb: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1, bb: 1 }); merge(4, 3); row(9);
+  row(4);
+  // table header
+  const hdr = ['No.', 'Code', 'Description / ការពិពណ៌នា', 'Unit', 'Qty', 'Unit Price', 'Amount (USD)'];
+  hdr.forEach((h, c) => set(c, h, { b: true, size: 8, ha: c === 2 ? 'left' : 'center', va: 'middle', shade: '#d4d4d4', bt: 1, bb: 1, bl: 1, br: 1, wrap: true }));
+  row(8);
+  const itemStart = r;
+  const n = t.itemRows ?? 12;
+  for (let i = 0; i < n; i++) {
+    const b = { bl: 1, br: 1, bb: 1 } as CellStyle;
+    set(0, '', { ...b, ha: 'center', size: 9 });
+    set(1, '', { ...b, size: 8 });
+    set(2, '', { ...b, size: 9, wrap: true });
+    set(3, '', { ...b, ha: 'center', size: 9 });
+    set(4, '', { ...b, ha: 'right', size: 9, fmt: 'num' });
+    set(5, '', { ...b, ha: 'right', size: 9, fmt: 'usd' });
+    set(6, `=${ref(r, 4)}*${ref(r, 5)}`, { ...b, ha: 'right', size: 9, fmt: 'usd', hz: true });
+    row(6.5);
+  }
+  const itemEnd = r - 1;
+  const lab = (text: string, s: CellStyle = {}) => { set(3, text, { ha: 'right', size: 9, ...s }); merge(3, 3); };
+  lab('Subtotal / សរុបរង'); set(6, `=SUM(${ref(itemStart, 6)}:${ref(itemEnd, 6)})`, { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 });
+  const sub = r; row(6.5);
+  lab('Discount / បញ្ចុះតម្លៃ'); set(6, '0', { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); const disc = r; row(6.5);
+  lab(`VAT ${t.vatPct}% / អាករ`); set(6, `=(${ref(sub, 6)}-${ref(disc, 6)})*${t.vatPct}%`, { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); const vat = r; row(6.5);
+  lab('TOTAL (USD) / សរុប', { b: true, size: 10 }); set(6, `=${ref(sub, 6)}-${ref(disc, 6)}+${ref(vat, 6)}`, { b: true, ha: 'right', fmt: 'usd', size: 10, shade: '#e5e5e5', bt: 2, bb: 2, bl: 2, br: 2 });
+  const tot = r; row(7.5);
+  lab('TOTAL (KHR) / សរុបជារៀល', { size: 9 }); set(6, `=${ref(tot, 6)}*RATE`, { ha: 'right', fmt: 'khr', size: 9, bl: 1, br: 1, bb: 1 }); row(6.5);
+  set(3, '', {}); merge(3, 3); set(6, '', { size: 7, ha: 'right', i: true });
+  cells[key(r, 3)] = { v: 'Exchange rate: 1 USD = ', s: { size: 7, ha: 'right', i: true } };
+  cells[key(r, 6)] = { v: '=RATE', s: { size: 7, ha: 'right', i: true, fmt: 'khr' } }; row(5);
+  row(3);
+  set(0, 'TERMS & CONDITIONS / លក្ខខណ្ឌ', { b: true, size: 8, bb: 1 }); merge(0, 7); row(6);
+  t.terms.forEach((line) => { set(0, line, { size: 8, wrap: true }); merge(0, 7); row(5); });
+  row(8);
+  set(0, 'Prepared by / រៀបចំដោយ', { size: 8, ha: 'center' }); merge(0, 3);
+  set(4, 'Customer acceptance / ការយល់ព្រម', { size: 8, ha: 'center' }); merge(4, 3); row(6);
+  row(14);
+  set(0, '________________________', { size: 8, ha: 'center' }); merge(0, 3);
+  set(4, '________________________', { size: 8, ha: 'center' }); merge(4, 3); row(6);
+  set(0, 'Name / Date', { size: 7, ha: 'center' }); merge(0, 3); set(4, 'Name / Signature / Date', { size: 7, ha: 'center' }); merge(4, 3); row(5);
+  row(4);
+  set(0, t.footer, { size: 8, ha: 'center', i: true, bt: 1 }); merge(0, 7); row(7);
+
+  return {
+    cols, rows, cells, merges, margin: 10,
+    meta: { itemStart, itemEnd, col: { no: 0, sku: 1, name: 2, unit: 3, qty: 4, price: 5, amount: 6 }, totalCell: key(tot, 6) },
+  };
+}
+
+/** Put product lines into item rows (used when creating a quotation programmatically). */
+export function fillItems(g: Grid, items: { sku: string; name: string; unit: string; qty: number; price: number }[]) {
+  const cells = { ...g.cells };
+  items.forEach((it, i) => {
+    const r = g.meta.itemStart + i; if (r > g.meta.itemEnd) return;
+    const st = (c: number) => cells[key(r, c)]?.s;
+    cells[key(r, g.meta.col.no)] = { v: String(i + 1), s: st(g.meta.col.no) };
+    cells[key(r, g.meta.col.sku)] = { v: it.sku, s: st(g.meta.col.sku) };
+    cells[key(r, g.meta.col.name)] = { v: it.name, s: st(g.meta.col.name) };
+    cells[key(r, g.meta.col.unit)] = { v: it.unit, s: st(g.meta.col.unit) };
+    cells[key(r, g.meta.col.qty)] = { v: String(it.qty), s: st(g.meta.col.qty) };
+    cells[key(r, g.meta.col.price)] = { v: String(it.price), s: st(g.meta.col.price) };
+  });
+  return { ...g, cells };
+}
+
+export function readItems(g: Grid, rate: number) {
+  const { get } = computeAll(g, { RATE: rate });
+  const items: { sku: string; name: string; unit: string; qty: number; price: number; amount: number }[] = [];
+  for (let r = g.meta.itemStart; r <= g.meta.itemEnd; r++) {
+    const v = (c: number) => g.cells[key(r, c)]?.v || '';
+    const name = v(g.meta.col.name), sku = v(g.meta.col.sku);
+    const qty = get(r, g.meta.col.qty), price = get(r, g.meta.col.price);
+    if (!name && !sku) continue;
+    items.push({ sku, name, unit: v(g.meta.col.unit), qty, price, amount: get(r, g.meta.col.amount) || qty * price });
+  }
+  let total = 0;
+  if (g.meta.totalCell) { const [r, c] = g.meta.totalCell.split(',').map(Number); total = get(r, c); }
+  else total = items.reduce((a, b) => a + b.amount, 0);
+  return { items, total };
+}

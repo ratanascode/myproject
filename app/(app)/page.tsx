@@ -1,0 +1,253 @@
+'use client';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useApp } from '@/lib/store';
+import { useData } from '@/lib/useData';
+import { Badge, Btn, Card, Denied, Input, MultiSelect, PageHeader, Select } from '@/components/ui';
+import { MONTHS, MONTHS_KM, addDays, cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
+import { db } from '@/lib/db';
+import type { Target } from '@/lib/types';
+import { useEffect } from 'react';
+
+const WIDGETS = ['kpis', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
+type W = typeof WIDGETS[number];
+const WIDGET_LABEL: Record<W, string> = {
+  kpis: 'KPI cards', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
+  deliveries: 'overdue_deliveries', invoices: 'unpaid_invoices', targets: 'target_vs_actual',
+};
+
+export default function Dashboard() {
+  const { me, t, can, money, lang, currentRate, settings, savePrefs, theme } = useApp();
+  const { loading, sales, customers, quotations, orders, profiles } = useData(['sales', 'customers', 'quotations', 'orders', 'profiles']);
+  const [targets, setTargets] = useState<Target[]>([]);
+  useEffect(() => { db.list<Target>('targets').then(setTargets); }, []);
+
+  const y = new Date().getFullYear();
+  const [from, setFrom] = useState(`${y}-01-01`);
+  const [to, setTo] = useState(today());
+  const [brands, setBrands] = useState<string[]>([]);
+  const [custs, setCusts] = useState<string[]>([]);
+  const [people, setPeople] = useState<string[]>([]);
+  const [customizing, setCustomizing] = useState(false);
+  const [drag, setDrag] = useState<W | null>(null);
+
+  const layout = me?.prefs?.dashboard || { order: [...WIDGETS], hidden: [] as string[] };
+  const order: W[] = [...layout.order.filter((w: W) => WIDGETS.includes(w)), ...WIDGETS.filter((w) => !layout.order.includes(w))];
+  const hidden: string[] = layout.hidden || [];
+  const setLayout = (o: W[], h: string[]) => savePrefs({ dashboard: { order: o, hidden: h } });
+
+  const mine = me?.role !== 'admin' && !me?.visibility?.show_company_totals;
+  const base = useMemo(() => sales.filter((s) =>
+    (!brands.length || brands.includes(s.brand)) && (!custs.length || custs.includes(s.customer_id)) &&
+    (!people.length || people.includes(s.sales_person || '')) && (!mine || s.sales_person === me?.id)), [sales, brands, custs, people, mine, me]);
+  const inRange = useMemo(() => base.filter((s) => s.date >= from && s.date <= to), [base, from, to]);
+
+  const preset = (p: string) => {
+    const d = new Date(); const yy = d.getFullYear(); const mm = d.getMonth();
+    const iso = (x: Date) => x.toISOString().slice(0, 10);
+    if (p === 'tm') { setFrom(iso(new Date(Date.UTC(yy, mm, 1)))); setTo(today()); }
+    if (p === 'lm') { setFrom(iso(new Date(Date.UTC(yy, mm - 1, 1)))); setTo(iso(new Date(Date.UTC(yy, mm, 0)))); }
+    if (p === 'ty') { setFrom(`${yy}-01-01`); setTo(today()); }
+    if (p === 'ly') { setFrom(`${yy - 1}-01-01`); setTo(`${yy - 1}-12-31`); }
+  };
+
+  if (!can('dashboard')) return <Denied />;
+
+  const totalUSD = inRange.reduce((a, s) => a + s.amount, 0);
+  const totalKHR = inRange.reduce((a, s) => a + s.amount * (s.rate || currentRate), 0);
+  const newCust = customers.filter((c) => (c.created_at || '').slice(0, 10) >= from && (c.created_at || '').slice(0, 10) <= to).length;
+  const ordersIn = orders.filter((o) => o.date >= from && o.date <= to && (!custs.length || custs.includes(o.customer_id)));
+  const quotesIn = quotations.filter((q) => q.date >= from && q.date <= to && (!custs.length || custs.includes(q.customer_id || '')));
+  const openQ = quotations.filter((q) => ['draft', 'sent', 'accepted'].includes(q.status)).length;
+  const conv = quotesIn.length ? (quotesIn.filter((q) => q.status === 'converted').length / quotesIn.length) * 100 : 0;
+  const td = today(); const ym = td.slice(0, 7); const lyStart = `${+td.slice(0, 4) - 1}-${td.slice(5, 7)}-01`; const lyEnd = `${+td.slice(0, 4) - 1}${td.slice(4)}`;
+  const thisMonth = base.filter((s) => s.date.startsWith(ym) && s.date <= td).reduce((a, s) => a + s.amount, 0);
+  const lastYearMonth = base.filter((s) => s.date >= lyStart && s.date <= lyEnd).reduce((a, s) => a + s.amount, 0);
+  const mChange = pct(thisMonth, lastYearMonth);
+
+  const byBrand = Array.from(groupSum(inRange, (s) => s.brand, (s) => s.amount)).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v);
+  const cy = +to.slice(0, 4);
+  const trend = MONTHS.map((m, i) => {
+    const k = String(i + 1).padStart(2, '0');
+    return {
+      m: lang === 'km' ? MONTHS_KM[i] : m,
+      cur: base.filter((s) => s.date.startsWith(`${cy}-${k}`)).reduce((a, s) => a + s.amount, 0) || null,
+      prev: base.filter((s) => s.date.startsWith(`${cy - 1}-${k}`)).reduce((a, s) => a + s.amount, 0),
+    };
+  });
+  const cname = new Map(customers.map((c) => [c.id, c.name]));
+  const topC = Array.from(groupSum(inRange, (s) => s.customer_id, (s) => s.amount)).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id, v]) => ({ id, name: cname.get(id) || id, v }));
+  const topB = byBrand.slice(0, 10).map((b) => ({ id: b.name, name: b.name, v: b.v }));
+
+  const dueSoon = settings.due_soon_days ?? 3;
+  const tone = (d?: string | null) => !d ? 'gray' : d < td ? 'bad' : daysBetween(td, d) <= dueSoon ? 'warn' : 'ok';
+  const lateDeliv = orders.filter((o) => !['delivered', 'cancelled'].includes(o.delivery_status) && o.delivery_due && o.delivery_due <= addDays(td, dueSoon)).sort((a, b) => (a.delivery_due! < b.delivery_due! ? -1 : 1));
+  const unpaid = orders.filter((o) => o.total - (o.paid_amount || 0) > 0.009 && o.delivery_status !== 'cancelled').sort((a, b) => ((a.payment_due || '') < (b.payment_due || '') ? -1 : 1));
+
+  const tMonth = +td.slice(5, 7), tYear = +td.slice(0, 4);
+  const staff = profiles.filter((p) => me?.role === 'admin' || p.id === me?.id);
+  const targetRows = staff.map((p) => {
+    const target = targets.find((x) => x.user_id === p.id && x.year === tYear && x.month === tMonth)?.amount || 0;
+    const actual = sales.filter((s) => s.sales_person === p.id && s.date.startsWith(ym)).reduce((a, s) => a + s.amount, 0);
+    return { p, target, actual };
+  }).filter((r) => r.target || r.actual);
+
+  const chartInk = theme === 'dark' ? '#ededed' : '#111111';
+  const chartMuted = theme === 'dark' ? '#8a8a8a' : '#8c8c8c';
+  const gridC = theme === 'dark' ? '#2d2d2d' : '#e5e5e5';
+  const tip = { contentStyle: { background: theme === 'dark' ? '#181818' : '#fff', border: `1px solid ${gridC}`, borderRadius: 6, fontSize: 12 }, formatter: (v: any) => money(+v) };
+  const short = (v: number) => (v >= 1000 ? '$' + (v / 1000).toFixed(0) + 'k' : '$' + v);
+
+  const BarList = ({ rows, href }: { rows: { id: string; name: string; v: number }[]; href?: (id: string) => string }) => {
+    const max = Math.max(1, ...rows.map((r) => r.v));
+    return rows.length ? (
+      <ol className="space-y-1.5">
+        {rows.map((r, i) => (
+          <li key={r.id} className="grid grid-cols-[1.2rem_minmax(0,1fr)_auto] items-center gap-2 text-sm group" title={`${r.name}: ${money(r.v)}`}>
+            <span className="text-muted text-xs">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="truncate">{href ? <Link className="hover:underline" href={href(r.id)}>{r.name}</Link> : r.name}</div>
+              <div className="h-1.5 mt-0.5 rounded-full bg-panel"><div className="h-full rounded-full bg-fg group-hover:opacity-70" style={{ width: `${(r.v / max) * 100}%` }} /></div>
+            </div>
+            <span className="num text-xs">{money(r.v)}</span>
+          </li>
+        ))}
+      </ol>
+    ) : <p className="text-sm text-muted">No data</p>;
+  };
+
+  const widget: Record<W, JSX.Element> = {
+    kpis: (
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Kpi label={mine ? 'My Sales' : t('total_sales')} value={money(totalUSD, undefined, 'USD')} sub={'៛' + Math.round(totalKHR).toLocaleString()} />
+        <Kpi label={t('total_customers')} value={customers.length.toLocaleString()} sub={`+${newCust} ${t('new_customers')}`} />
+        <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} />
+        <Kpi label={t('vs_last_year')} value={money(thisMonth, undefined, 'USD')}
+          sub={<span className={cls(mChange !== null && mChange > 0 && 'text-ok', mChange !== null && mChange < 0 && 'text-bad')}>{mChange !== null && mChange > 0 ? '▲' : mChange !== null && mChange < 0 ? '▼' : ''} {fmtPct(mChange)} vs {money(lastYearMonth, undefined, 'USD')}</span>} />
+      </div>
+    ),
+    brand: (
+      <Card title={t('sales_by_brand')}>
+        <div style={{ height: Math.max(180, byBrand.length * 34) }}>
+          <ResponsiveContainer>
+            <BarChart data={byBrand} layout="vertical" margin={{ left: 8, right: 16 }}>
+              <CartesianGrid horizontal={false} stroke={gridC} />
+              <XAxis type="number" tickFormatter={short} stroke={chartMuted} fontSize={11} />
+              <YAxis type="category" dataKey="name" width={120} stroke={chartMuted} fontSize={11} />
+              <Tooltip {...tip} cursor={{ fill: gridC, opacity: 0.4 }} />
+              <Bar dataKey="v" name={t('amount')} fill={chartInk} radius={[0, 4, 4, 0]} barSize={14} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+    ),
+    trend: (
+      <Card title={`${t('monthly_trend')} · ${cy} vs ${cy - 1}`}>
+        <div className="h-64">
+          <ResponsiveContainer>
+            <LineChart data={trend} margin={{ left: 0, right: 12, top: 8 }}>
+              <CartesianGrid vertical={false} stroke={gridC} />
+              <XAxis dataKey="m" stroke={chartMuted} fontSize={11} />
+              <YAxis tickFormatter={short} stroke={chartMuted} fontSize={11} width={48} />
+              <Tooltip {...tip} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line type="monotone" dataKey="prev" name={String(cy - 1)} stroke={chartMuted} strokeDasharray="5 4" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="cur" name={String(cy)} stroke={chartInk} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+    ),
+    topCustomers: <Card title={t('top_customers')}><BarList rows={topC} href={(id) => `/customers/${id}`} /></Card>,
+    topBrands: <Card title={t('top_brands')}><BarList rows={topB} /></Card>,
+    deliveries: (
+      <Card title={<span className="flex items-center gap-2">{t('overdue_deliveries')} {lateDeliv.some((o) => o.delivery_due! < td) && <Badge tone="bad">{lateDeliv.filter((o) => o.delivery_due! < td).length}</Badge>}</span>} actions={<Link className="text-xs underline" href="/orders">All</Link>}>
+        {lateDeliv.length ? <ul className="divide-y divide-line">{lateDeliv.slice(0, 8).map((o) => (
+          <li key={o.id} className="py-1.5 flex items-center justify-between gap-2 text-sm">
+            <span className="min-w-0 truncate"><Link href="/orders" className="hover:underline">{o.number}</Link> · {cname.get(o.customer_id)}</span>
+            <Badge tone={tone(o.delivery_due) as any}>{o.delivery_due! < td ? `${t('overdue')} ${daysBetween(o.delivery_due!, td)}d` : `${t('due_soon')} ${o.delivery_due}`}</Badge>
+          </li>))}</ul> : <p className="text-sm text-muted">✓ All deliveries on time</p>}
+      </Card>
+    ),
+    invoices: (
+      <Card title={t('unpaid_invoices')} actions={<Link className="text-xs underline" href="/orders">All</Link>}>
+        {unpaid.length ? <ul className="divide-y divide-line">{unpaid.slice(0, 8).map((o) => (
+          <li key={o.id} className="py-1.5 flex items-center justify-between gap-2 text-sm">
+            <span className="min-w-0 truncate">{o.number} · {cname.get(o.customer_id)}</span>
+            <span className="flex items-center gap-2 shrink-0"><span className="num text-xs">{money(o.total - o.paid_amount, o.rate)}</span>
+              <Badge tone={tone(o.payment_due) as any}>{o.payment_due && o.payment_due < td ? t('overdue') : o.payment_due || '—'}</Badge></span>
+          </li>))}</ul> : <p className="text-sm text-muted">✓ Nothing outstanding</p>}
+      </Card>
+    ),
+    targets: (
+      <Card title={`${t('target_vs_actual')} · ${lang === 'km' ? MONTHS_KM[tMonth - 1] : MONTHS[tMonth - 1]} ${tYear}`}>
+        {targetRows.length ? <div className="space-y-3">{targetRows.map(({ p, target, actual }) => {
+          const r = target ? actual / target : 0;
+          return (
+            <div key={p.id} className="text-sm">
+              <div className="flex justify-between gap-2"><span>{p.name}</span><span className="num text-xs text-muted">{money(actual, undefined, 'USD')} / {money(target, undefined, 'USD')} · {(r * 100).toFixed(0)}%</span></div>
+              <div className="h-2 mt-1 rounded-full bg-panel overflow-hidden"><div className={cls('h-full rounded-full', r >= 1 ? 'bg-ok' : 'bg-fg')} style={{ width: `${Math.min(100, r * 100)}%` }} /></div>
+            </div>);
+        })}</div> : <p className="text-sm text-muted">No targets set. Add them in Settings → Sales targets.</p>}
+      </Card>
+    ),
+  };
+  const wide: W[] = ['kpis', 'trend'];
+
+  return (
+    <div>
+      <PageHeader title={t('dashboard')} subtitle={mine ? 'Showing your own sales' : undefined}
+        actions={<Btn onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>} />
+
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <Select onChange={(e) => preset(e.target.value)} defaultValue="ty">
+          <option value="tm">This month</option><option value="lm">Last month</option><option value="ty">This year</option><option value="ly">Last year</option>
+        </Select>
+        <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="!w-[150px]" />
+        <span className="text-muted text-sm">→</span>
+        <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="!w-[150px]" />
+        <MultiSelect label={t('brand')} value={brands} onChange={setBrands} options={Array.from(new Set(sales.map((s) => s.brand))).sort().map((b) => ({ value: b, label: b }))} />
+        <MultiSelect label={t('customer')} value={custs} onChange={setCusts} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+        {me?.role === 'admin' && <MultiSelect label={t('sales_person')} value={people} onChange={setPeople} options={profiles.map((p) => ({ value: p.id, label: p.name }))} />}
+      </div>
+
+      {customizing && (
+        <div className="mb-4 rounded-lg border border-dashed border-line p-3 text-sm flex flex-wrap gap-3 items-center">
+          <span className="text-muted">Show / hide widgets (drag cards to reorder):</span>
+          {WIDGETS.map((w) => (
+            <label key={w} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={!hidden.includes(w)} onChange={(e) => setLayout(order, e.target.checked ? hidden.filter((x) => x !== w) : [...hidden, w])} />
+              {w === 'kpis' ? WIDGET_LABEL[w] : t(WIDGET_LABEL[w])}
+            </label>
+          ))}
+          <button className="underline text-muted" onClick={() => setLayout([...WIDGETS], [])}>Reset</button>
+        </div>
+      )}
+
+      {loading ? <p className="text-sm text-muted">Loading…</p> : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {order.filter((w) => !hidden.includes(w)).map((w) => (
+            <div key={w} className={cls(wide.includes(w) && 'lg:col-span-2', customizing && 'cursor-move ring-1 ring-dashed ring-line rounded-lg', drag === w && 'opacity-40')}
+              draggable={customizing}
+              onDragStart={() => setDrag(w)} onDragEnd={() => setDrag(null)}
+              onDragOver={(e) => customizing && e.preventDefault()}
+              onDrop={() => { if (!drag || drag === w) return; const o = order.filter((x) => x !== drag); o.splice(o.indexOf(w), 0, drag); setLayout(o, hidden); }}>
+              {widget[w]}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-line p-4">
+      <div className="text-xs text-muted">{label}</div>
+      <div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
+      {sub && <div className="text-xs text-muted mt-1">{sub}</div>}
+    </div>
+  );
+}

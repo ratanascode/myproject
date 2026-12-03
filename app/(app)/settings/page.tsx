@@ -1,0 +1,310 @@
+'use client';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { useApp } from '@/lib/store';
+import { DEMO, db, supabase } from '@/lib/db';
+import { DICT } from '@/lib/i18n';
+import { Badge, Btn, Card, Denied, Field, Input, MultiSelect, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
+import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
+import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
+import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
+
+export default function Settings() {
+  const { t, can, me } = useApp();
+  const [tab, setTab] = useState('general');
+  const admin = me?.role === 'admin' || can('settings', 'edit');
+  const tabs = [
+    ...(admin ? [{ id: 'general', label: t('general') }, { id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'labels', label: t('labels') }] : []),
+    { id: 'security', label: t('security') },
+  ];
+  const cur = tabs.find((x) => x.id === tab) ? tab : tabs[0].id;
+  return (
+    <div>
+      <PageHeader title={t('settings')} />
+      <Tabs tabs={tabs} value={cur} onChange={setTab} />
+      {cur === 'general' && <General />}
+      {cur === 'rates' && <Rates />}
+      {cur === 'users' && (me?.role === 'admin' ? <Users /> : <Denied />)}
+      {cur === 'targets' && <Targets />}
+      {cur === 'labels' && <Labels />}
+      {cur === 'security' && <Security />}
+    </div>
+  );
+}
+
+function General() {
+  const { settings, saveSettings, audit } = useApp();
+  const [s, setS] = useState(settings);
+  const co = (k: string, v: string) => setS({ ...s, company: { ...s.company, [k]: v } });
+  const qt = (k: string, v: any) => setS({ ...s, quote: { ...s.quote, [k]: v } });
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card title="Company (used on quotations & postcards)">
+        <div className="space-y-3">
+          {(['name', 'tagline', 'address', 'phone', 'email'] as const).map((k) => <Field key={k} label={k}><Input value={(s.company as any)[k] || ''} onChange={(e) => co(k, e.target.value)} /></Field>)}
+        </div>
+      </Card>
+      <Card title="Quotation defaults">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Quotation prefix"><Input value={s.quote.prefix} onChange={(e) => qt('prefix', e.target.value)} /></Field>
+          <Field label="Order prefix"><Input value={s.quote.order_prefix} onChange={(e) => qt('order_prefix', e.target.value)} /></Field>
+          <Field label="Validity (days)"><Input type="number" value={s.quote.validity_days} onChange={(e) => qt('validity_days', +e.target.value)} /></Field>
+          <Field label="VAT %"><Input type="number" value={s.quote.vat_pct} onChange={(e) => qt('vat_pct', +e.target.value)} /></Field>
+          <Field label="Blank item rows"><Input type="number" value={s.quote.item_rows} onChange={(e) => qt('item_rows', +e.target.value)} /></Field>
+          <Field label="Footer" className="col-span-2"><Input value={s.quote.footer} onChange={(e) => qt('footer', e.target.value)} /></Field>
+          <Field label="Terms (one per line)" className="col-span-2"><Textarea rows={4} value={s.quote.terms.join('\n')} onChange={(e) => qt('terms', e.target.value.split('\n'))} /></Field>
+        </div>
+      </Card>
+      <Card title="Alerts & defaults">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Inactive customer after (days)"><Input type="number" value={s.inactive_days} onChange={(e) => setS({ ...s, inactive_days: +e.target.value })} /></Field>
+          <Field label="“Due soon” warning (days)"><Input type="number" value={s.due_soon_days} onChange={(e) => setS({ ...s, due_soon_days: +e.target.value })} /></Field>
+          <Field label="Default delivery time (days)"><Input type="number" value={s.default_delivery_days} onChange={(e) => setS({ ...s, default_delivery_days: +e.target.value })} /></Field>
+          <Field label="Default postcard message" className="col-span-2"><Textarea rows={3} value={s.postcard_message} onChange={(e) => setS({ ...s, postcard_message: e.target.value })} /></Field>
+        </div>
+      </Card>
+      <div className="lg:col-span-2 flex justify-between items-center">
+        {DEMO ? <Btn variant="danger" onClick={() => { if (confirm('Reset all demo data in this browser?')) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn> : <span />}
+        <Btn variant="primary" onClick={async () => { await saveSettings(s); await audit('edit', 'settings', 'app', 'General settings'); alert('Saved'); }}>Save settings</Btn>
+      </div>
+    </div>
+  );
+}
+
+function Rates() {
+  const { rates, reloadRates, currentRate, audit, me, money } = useApp();
+  const [d, setD] = useState(today()); const [r, setR] = useState(String(currentRate)); const [note, setNote] = useState('');
+  const sorted = [...rates].sort((a, b) => (a.effective_date < b.effective_date ? 1 : -1));
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card title="Set new exchange rate">
+        <p className="text-sm text-muted mb-3">Current: <b className="text-fg">1 USD = {currentRate.toLocaleString()} KHR</b>. Existing quotations, orders and imported sales keep the rate that was in effect on their date.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Effective from"><Input type="date" value={d} onChange={(e) => setD(e.target.value)} /></Field>
+          <Field label="KHR per 1 USD"><Input type="number" value={r} onChange={(e) => setR(e.target.value)} /></Field>
+          <Field label="Note" className="col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        </div>
+        <div className="flex justify-end mt-3"><Btn variant="primary" onClick={async () => {
+          if (!+r) return;
+          await db.insert('exchange_rates', { effective_date: d, rate: +r, note, created_by: me?.id });
+          await audit('create', 'exchange_rate', undefined, `${d}: ${r}`); await reloadRates(); setNote('');
+        }}>Add rate</Btn></div>
+        <p className="text-xs text-muted mt-3">Example: {money(100, undefined, 'BOTH')}</p>
+      </Card>
+      <Card title="Rate history" bodyClass="p-0">
+        <table className="tbl"><thead><tr><th>Effective</th><th className="num">Rate</th><th>Note</th><th /></tr></thead>
+          <tbody>{sorted.map((x: ExchangeRate) => <tr key={x.id}><td>{x.effective_date}</td><td className="num">{x.rate.toLocaleString()}</td><td className="text-muted">{x.note}</td>
+            <td className="text-right"><button className="text-xs text-muted hover:text-bad" onClick={async () => { if (confirm('Delete this rate?')) { await db.remove('exchange_rates', x.id); await audit('delete', 'exchange_rate', x.id, `${x.effective_date}: ${x.rate}`); reloadRates(); } }}>delete</button></td></tr>)}</tbody></table>
+      </Card>
+    </div>
+  );
+}
+
+function Users() {
+  const { audit, me } = useApp();
+  const [users, setUsers] = useState<Profile[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [selId, setSelId] = useState('');
+  const [draft, setDraft] = useState<Profile | null>(null);
+  const [newU, setNewU] = useState({ name: '', email: '', password: '' });
+  const load = async () => {
+    const u = await db.list<Profile>('profiles'); setUsers(u);
+    setCustomers(await db.list('customers'));
+    const [s, p] = await Promise.all([db.list('sales'), db.list('products')]);
+    setBrands(Array.from(new Set([...s.map((x: any) => x.brand), ...p.map((x: any) => x.brand)])).sort());
+  };
+  useEffect(() => { load(); }, []);
+  useEffect(() => { const u = users.find((x) => x.id === selId) || users.find((x) => x.role !== 'admin') || users[0]; if (u) { setSelId(u.id); setDraft(JSON.parse(JSON.stringify({ ...u, visibility: { ...DEFAULT_VIS, ...u.visibility } }))); } }, [selId, users]);
+
+  async function create() {
+    if (!newU.email || !newU.name) return;
+    const base = { name: newU.name, email: newU.email, role: 'staff', title: 'Sales Executive', permissions: { dashboard: ['view'], customers: ['view'], quotations: ['view', 'create'] }, visibility: DEFAULT_VIS, active: true };
+    if (supabase) {
+      // Creates the auth user via Supabase sign-up (invite flow); profile row is created by DB trigger, then updated here.
+      const { data, error } = await supabase.auth.signUp({ email: newU.email, password: newU.password || Math.random().toString(36).slice(2) + 'A1!' });
+      if (error) return alert(error.message);
+      if (data.user) await db.upsert('profiles', [{ id: data.user.id, ...base }]);
+      alert('User created. Note: Supabase may have switched your session to the new user if email confirmation is off — log back in as Admin if needed.');
+    } else await db.insert('profiles', { ...base, password: newU.password || 'demo1234' });
+    await audit('create', 'user', undefined, newU.email); setNewU({ name: '', email: '', password: '' }); load();
+  }
+  async function save() {
+    if (!draft) return;
+    const { password, mfa_secret, ...rest } = draft as any;
+    await db.update('profiles', draft.id, DEMO ? { ...rest, password } : rest);
+    await audit('edit', 'permissions', draft.id, draft.email); load(); alert('Saved');
+  }
+  const setLevel = (m: Module, l: Level, on: boolean) => {
+    const cur = new Set(draft!.permissions[m] || []);
+    if (on) { cur.add(l); cur.add('view'); } else { cur.delete(l); if (l === 'view') cur.clear(); }
+    setDraft({ ...draft!, permissions: { ...draft!.permissions, [m]: Array.from(cur) as Level[] } });
+  };
+  const vis = draft?.visibility || DEFAULT_VIS;
+  const setVis = (patch: any) => setDraft({ ...draft!, visibility: { ...vis, ...patch } });
+  const groups = Array.from(new Set(customers.map((c) => c.group_name || '').filter(Boolean)));
+
+  return (
+    <div className="grid lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
+      <div className="space-y-3">
+        <Card title="Users" bodyClass="p-1">
+          {users.map((u) => <button key={u.id} onClick={() => setSelId(u.id)} className={`w-full text-left px-3 py-2 rounded-md text-sm ${u.id === selId ? 'bg-fg text-bg' : 'hover:bg-panel'}`}>
+            <div className="flex justify-between gap-2"><span className="truncate">{u.name}</span>{u.role === 'admin' ? <span className="text-[10px] opacity-70">ADMIN</span> : u.active === false ? <span className="text-[10px] opacity-70">disabled</span> : null}</div>
+            <div className="text-xs opacity-60 truncate">{u.email}</div></button>)}
+        </Card>
+        <Card title="Add user">
+          <div className="space-y-2">
+            <Input placeholder="Name" value={newU.name} onChange={(e) => setNewU({ ...newU, name: e.target.value })} />
+            <Input placeholder="Email" type="email" value={newU.email} onChange={(e) => setNewU({ ...newU, email: e.target.value })} />
+            <Input placeholder="Temporary password" type="text" value={newU.password} onChange={(e) => setNewU({ ...newU, password: e.target.value })} />
+            <Btn className="w-full" onClick={create}>Create</Btn>
+          </div>
+        </Card>
+      </div>
+      {draft && (
+        <div className="space-y-4">
+          <Card title={`${draft.name} · ${draft.email}`} actions={<Btn variant="primary" onClick={save}>Save</Btn>}>
+            <div className="grid sm:grid-cols-4 gap-3">
+              <Field label="Name"><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+              <Field label="Job title"><Input value={draft.title || ''} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
+              <Field label="Role"><Select className="w-full" disabled={draft.id === me?.id} value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as any })}><option value="staff">Staff</option><option value="admin">Admin (full access)</option></Select></Field>
+              <Field label="Status"><Select className="w-full" disabled={draft.id === me?.id} value={draft.active === false ? 'off' : 'on'} onChange={(e) => setDraft({ ...draft, active: e.target.value === 'on' })}><option value="on">Active</option><option value="off">Disabled</option></Select></Field>
+              {DEMO && <Field label="Password (demo)"><Input value={(draft as any).password || ''} onChange={(e) => setDraft({ ...draft, password: e.target.value } as any)} /></Field>}
+            </div>
+          </Card>
+          {draft.role === 'admin' ? <p className="text-sm text-muted">Admins have full access to every module and all data.</p> : (
+            <>
+              <Card title="Permission matrix" bodyClass="p-0">
+                <div className="overflow-x-auto"><table className="tbl">
+                  <thead><tr><th>Module</th><th className="text-center">None</th>{LEVELS.map((l) => <th key={l} className="text-center capitalize">{l}</th>)}</tr></thead>
+                  <tbody>{MODULES.map((m) => {
+                    const lv = draft.permissions[m] || [];
+                    return <tr key={m}><td className="capitalize">{m}</td>
+                      <td className="text-center"><input type="radio" checked={!lv.length} onChange={() => setDraft({ ...draft, permissions: { ...draft.permissions, [m]: [] } })} /></td>
+                      {LEVELS.map((l) => <td key={l} className="text-center"><input type="checkbox" checked={lv.includes(l)} onChange={(e) => setLevel(m, l, e.target.checked)} /></td>)}</tr>;
+                  })}</tbody>
+                </table></div>
+              </Card>
+              <Card title="Data visibility">
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={vis.only_assigned} onChange={(e) => setVis({ only_assigned: e.target.checked })} />Only customers assigned to this user</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={vis.show_cost} onChange={(e) => setVis({ show_cost: e.target.checked })} />Show cost price</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={vis.show_margin} onChange={(e) => setVis({ show_margin: e.target.checked })} />Show profit margin</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" checked={vis.show_company_totals} onChange={(e) => setVis({ show_company_totals: e.target.checked })} />Show total company sales</label>
+                  </div>
+                  <div className="flex flex-wrap gap-3 items-center text-sm">
+                    <span className="text-muted">Hide:</span>
+                    <MultiSelect label="Brands" value={vis.hidden_brands} onChange={(v) => setVis({ hidden_brands: v })} options={brands.map((b) => ({ value: b, label: b }))} />
+                    <MultiSelect label="Customer groups" value={vis.hidden_groups} onChange={(v) => setVis({ hidden_groups: v })} options={groups.map((g) => ({ value: g, label: g }))} />
+                    <MultiSelect label="Customers" value={vis.hidden_customers} onChange={(v) => setVis({ hidden_customers: v })} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
+                  </div>
+                  <div className="flex flex-wrap gap-1">{vis.hidden_brands.map((b) => <Badge key={b} tone="bad">brand: {b}</Badge>)}{vis.hidden_groups.map((b) => <Badge key={b} tone="bad">group: {b}</Badge>)}{vis.hidden_customers.length > 0 && <Badge tone="bad">{vis.hidden_customers.length} customers hidden</Badge>}</div>
+                </div>
+              </Card>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Targets() {
+  const { audit } = useApp();
+  const [users, setUsers] = useState<Profile[]>([]);
+  const [targets, setTargets] = useState<Target[]>([]);
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [vals, setVals] = useState<Record<string, string>>({});
+  useEffect(() => { db.list<Profile>('profiles').then(setUsers); db.list<Target>('targets').then(setTargets); }, []);
+  useEffect(() => { setVals(Object.fromEntries(targets.filter((x) => x.year === year).map((x) => [`${x.user_id}|${x.month}`, String(x.amount)]))); }, [targets, year]);
+  async function save() {
+    for (const [k, v] of Object.entries(vals)) {
+      const [uid, m] = k.split('|'); const ex = targets.find((x) => x.user_id === uid && x.year === year && x.month === +m);
+      if (ex && +v !== ex.amount) await db.update('targets', ex.id, { amount: +v || 0 });
+      if (!ex && +v) await db.insert('targets', { user_id: uid, year, month: +m, amount: +v });
+    }
+    await audit('edit', 'targets', undefined, String(year)); setTargets(await db.list('targets')); alert('Saved');
+  }
+  return (
+    <Card title={<span className="flex gap-2 items-center">Monthly sales targets (USD) <Select value={year} onChange={(e) => setYear(+e.target.value)}>{[year - 1, year, year + 1].map((y) => <option key={y}>{y}</option>)}</Select></span>} actions={<Btn variant="primary" onClick={save}>Save</Btn>} bodyClass="p-0">
+      <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Sales person</th>{MONTHS.map((m) => <th key={m}>{m}</th>)}</tr></thead>
+        <tbody>{users.map((u) => <tr key={u.id}><td className="whitespace-nowrap">{u.name}</td>{MONTHS.map((_, i) => <td key={i} className="p-1"><input className="w-20 bg-transparent border border-line rounded px-1 h-7 text-right text-sm" value={vals[`${u.id}|${i + 1}`] || ''} onChange={(e) => setVals({ ...vals, [`${u.id}|${i + 1}`]: e.target.value })} /></td>)}</tr>)}</tbody></table></div>
+    </Card>
+  );
+}
+
+function Labels() {
+  const { settings, saveSettings, audit } = useApp();
+  const [labels, setLabels] = useState(settings.labels || {});
+  const [q, setQ] = useState('');
+  const keys = Object.keys(DICT).filter((k) => !q || `${k} ${DICT[k].en} ${DICT[k].km}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Card title="Rename any label (English & Khmer)" actions={<><Btn onClick={() => setLabels({})}>Reset all</Btn><Btn variant="primary" onClick={async () => { await saveSettings({ ...settings, labels }); await audit('edit', 'labels'); alert('Saved'); }}>Save</Btn></>} bodyClass="p-0">
+      <div className="p-3"><Input placeholder="Search labels…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" /></div>
+      <div className="overflow-x-auto max-h-[65vh]"><table className="tbl"><thead><tr><th>Key</th><th>English</th><th>ខ្មែរ</th></tr></thead>
+        <tbody>{keys.map((k) => <tr key={k}><td className="font-mono text-xs text-muted">{k}</td>
+          {(['en', 'km'] as const).map((l) => <td key={l} className="p-1"><input className="w-full bg-transparent border border-line rounded px-2 h-7 text-sm" placeholder={DICT[k][l]} value={labels[k]?.[l] || ''} onChange={(e) => setLabels({ ...labels, [k]: { ...labels[k], [l]: e.target.value } })} /></td>)}</tr>)}</tbody></table></div>
+    </Card>
+  );
+}
+
+function Security() {
+  const { me, setMe, audit } = useApp();
+  const [secret, setSecret] = useState(''); const [qr, setQr] = useState(''); const [code, setCode] = useState(''); const [factorId, setFactorId] = useState('');
+  const [factors, setFactors] = useState<any[]>([]);
+  const [pw, setPw] = useState('');
+  useEffect(() => { if (supabase) supabase.auth.mfa.listFactors().then((r) => setFactors(r.data?.totp || [])); }, []);
+  const enabled = supabase ? factors.some((f) => f.status === 'verified') : !!me?.mfa_secret;
+
+  async function start() {
+    if (supabase) {
+      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp' });
+      if (error) return alert(error.message);
+      const d: any = data; setFactorId(d.id); setSecret(d.totp.secret); setQr(d.totp.qr_code);
+    } else {
+      const s = randomSecret(); setSecret(s); setQr(await QRCode.toDataURL(otpauthUri(s, me!.email)));
+    }
+  }
+  async function verify() {
+    if (supabase) {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) return alert(error.message);
+      setFactors((await supabase.auth.mfa.listFactors()).data?.totp || []);
+    } else {
+      if (!(await verifyTotp(secret, code))) return alert('Code does not match. Check your phone clock and try again.');
+      await db.update('profiles', me!.id, { mfa_secret: secret }); setMe({ ...me!, mfa_secret: secret });
+    }
+    await audit('enable_2fa', 'user', me!.id); setSecret(''); setQr(''); setCode('');
+  }
+  async function disable() {
+    if (!confirm('Turn off 2-factor login?')) return;
+    if (supabase) { for (const f of factors) await supabase.auth.mfa.unenroll({ factorId: f.id }); setFactors([]); }
+    else { await db.update('profiles', me!.id, { mfa_secret: null }); setMe({ ...me!, mfa_secret: null }); }
+    await audit('disable_2fa', 'user', me!.id);
+  }
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <Card title="2-factor login (authenticator app)">
+        <p className="text-sm mb-3">Status: {enabled ? <Badge tone="ok">enabled</Badge> : <Badge>off</Badge>}</p>
+        {enabled ? <Btn variant="danger" onClick={disable}>Turn off</Btn> : !secret ? <Btn variant="primary" onClick={start}>Set up 2-factor login</Btn> : (
+          <div className="space-y-3">
+            <p className="text-sm">Scan with Google Authenticator, Microsoft Authenticator or similar, then enter the 6-digit code.</p>
+            {qr && <img src={qr} alt="QR code" className="w-44 h-44 bg-white p-2 rounded border border-line" />}
+            <p className="text-xs text-muted break-all">Key: <span className="font-mono">{secret}</span></p>
+            <div className="flex gap-2"><Input inputMode="numeric" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="w-32" /><Btn variant="primary" onClick={verify}>Verify & enable</Btn></div>
+          </div>
+        )}
+      </Card>
+      <Card title="Change password">
+        <div className="flex gap-2"><Input type="password" placeholder="New password (min 8)" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <Btn onClick={async () => {
+            if (pw.length < 8) return alert('At least 8 characters');
+            if (supabase) { const { error } = await supabase.auth.updateUser({ password: pw }); if (error) return alert(error.message); }
+            else await db.update('profiles', me!.id, { password: pw });
+            await audit('change_password', 'user', me!.id); setPw(''); alert('Password changed');
+          }}>Update</Btn></div>
+      </Card>
+    </div>
+  );
+}
