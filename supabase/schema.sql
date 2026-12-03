@@ -203,3 +203,20 @@ create policy al_sel on audit_log for select to authenticated using (crm_can('au
 -- default settings row & rate
 insert into settings (id, value) values ('app', '{}'::jsonb) on conflict do nothing;
 insert into exchange_rates (effective_date, rate, note) select '2025-01-01', 4100, 'Default rate' where not exists (select 1 from exchange_rates);
+
+-- ---------- table access for logged-in users ----------
+-- Newer Supabase projects don't grant table access automatically; Row-Level Security above still decides which rows each user sees.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant execute on function get_share(text) to anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
+-- profiles for any users created before this script ran (first one becomes Admin)
+insert into profiles (id, email, name, role, permissions)
+select u.id::text, u.email, split_part(u.email, '@', 1),
+       case when not exists (select 1 from profiles) and u.id = (select id from auth.users order by created_at limit 1) then 'admin' else 'staff' end,
+       '{"dashboard":["view"],"customers":["view"],"quotations":["view","create"]}'::jsonb
+from auth.users u
+where not exists (select 1 from profiles p where p.id = u.id::text)
+order by u.created_at;
