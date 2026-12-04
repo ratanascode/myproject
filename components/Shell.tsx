@@ -13,6 +13,7 @@ import { NotificationBell } from './Notifications';
 import { SaveStatus } from './SaveStatus';
 import { ConfirmHost } from './Confirm';
 import { Avatar } from './Avatar';
+import { Icon, IconName } from './Icon';
 import { CelebrateHost } from './Celebrate';
 import { PeekHost } from './Peek';
 import { pageShown } from '@/lib/viewTransition';
@@ -22,22 +23,22 @@ import { EditBar, LayoutProvider, useLayout } from './Rearrange';
 import { resolveMenu } from '@/lib/layout';
 import type { Module } from '@/lib/types';
 
-const NAV: { href: string; key: string; mod: Module; icon: string; group: string }[] = [
-  { href: '/', key: 'dashboard', mod: 'dashboard', icon: '◫', group: 'overview' },
-  { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: '▣', group: 'overview' },
-  { href: '/sales', key: 'sales_records', mod: 'customers', icon: '☰', group: 'overview' },
-  { href: '/reports', key: 'reports', mod: 'dashboard', icon: '◔', group: 'overview' },
-  { href: '/customers', key: 'customers', mod: 'customers', icon: '◎', group: 'customers' },
-  { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: '⌖', group: 'customers' },
-  { href: '/customers/compare', key: 'compare', mod: 'customers', icon: '⇅', group: 'customers' },
-  { href: '/postcards', key: 'postcards', mod: 'postcards', icon: '▭', group: 'customers' },
-  { href: '/products', key: 'products', mod: 'products', icon: '▤', group: 'selling' },
-  { href: '/quotations', key: 'quotations', mod: 'quotations', icon: '▯', group: 'selling' },
-  { href: '/orders', key: 'orders', mod: 'orders', icon: '⇢', group: 'selling' },
-  { href: '/documents', key: 'documents', mod: 'orders', icon: '▦', group: 'selling' },
-  { href: '/import', key: 'import', mod: 'import', icon: '⤓', group: 'admin' },
-  { href: '/audit', key: 'audit', mod: 'audit', icon: '≡', group: 'admin' },
-  { href: '/settings', key: 'settings', mod: 'settings', icon: '⚙', group: 'admin' },
+const NAV: { href: string; key: string; mod: Module; icon: IconName; group: string }[] = [
+  { href: '/', key: 'dashboard', mod: 'dashboard', icon: 'space_dashboard', group: 'overview' },
+  { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: 'calendar_month', group: 'overview' },
+  { href: '/sales', key: 'sales_records', mod: 'customers', icon: 'receipt_long', group: 'overview' },
+  { href: '/reports', key: 'reports', mod: 'dashboard', icon: 'pie_chart', group: 'overview' },
+  { href: '/customers', key: 'customers', mod: 'customers', icon: 'group', group: 'customers' },
+  { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: 'map', group: 'customers' },
+  { href: '/customers/compare', key: 'compare', mod: 'customers', icon: 'trending_up', group: 'customers' },
+  { href: '/postcards', key: 'postcards', mod: 'postcards', icon: 'mail', group: 'customers' },
+  { href: '/products', key: 'products', mod: 'products', icon: 'inventory_2', group: 'selling' },
+  { href: '/quotations', key: 'quotations', mod: 'quotations', icon: 'request_quote', group: 'selling' },
+  { href: '/orders', key: 'orders', mod: 'orders', icon: 'local_shipping', group: 'selling' },
+  { href: '/documents', key: 'documents', mod: 'orders', icon: 'folder_open', group: 'selling' },
+  { href: '/import', key: 'import', mod: 'import', icon: 'upload_file', group: 'admin' },
+  { href: '/audit', key: 'audit', mod: 'audit', icon: 'history', group: 'admin' },
+  { href: '/settings', key: 'settings', mod: 'settings', icon: 'settings', group: 'admin' },
 ];
 const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
 
@@ -126,7 +127,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             onDragOver={(e) => { if (mdrag && mdrag !== n.href) e.preventDefault(); }}
             onDrop={(e) => { e.preventDefault(); if (!mdrag) return; setM((m) => { const o = m.order.filter((h) => h !== mdrag); o.splice(o.indexOf(n.href) + (menuAll.findIndex((x) => x.href === mdrag) < i ? 1 : 0), 0, mdrag); return { ...m, order: o }; }); setMdrag(null); }}
             className={cls('flex items-center gap-1 rounded-lg border border-dashed px-1.5 py-1 bg-bg cursor-grab', mdrag === n.href ? 'opacity-40' : '', n.hidden ? 'border-line opacity-55' : 'border-brand/50')}>
-            <span className="text-muted text-xs" aria-hidden="true">⋮⋮</span>
+            <Icon name="drag_indicator" size={16} className="text-muted" />
+            <Icon name={n.icon} size={18} className="text-muted" />
             <input key={n.custom || n.key} defaultValue={name(n)} aria-label={`Name for ${t(n.key)}`} className={cls('min-w-0 flex-1 bg-transparent text-sm px-1 h-7 rounded outline-none focus:bg-panel', n.hidden && 'line-through')}
               onBlur={(e) => { const v = e.target.value.trim(); if (v !== name(n)) setM((m) => ({ ...m, names: { ...m.names, [n.href]: v && v !== t(n.key) ? v : '' } })); }}
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
@@ -145,8 +147,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         {grouped && (i === 0 || menu[i - 1].group !== n.group) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
           : <div className={cls('px-2.5 pb-1 text-[10px] uppercase tracking-[0.12em] text-muted/80', i > 0 && 'pt-3')}>{t(GROUP_LABEL[n.group])}</div>)}
         <Link href={n.href} title={mini ? name(n) : undefined}
-          className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-brand text-brandfg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
-          <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{name(n)}</span>}
+          className={cls('flex items-center gap-3 rounded-xl py-2 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-3', active(n.href) ? 'bg-brand text-brandfg font-medium shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
+          <Icon name={n.icon} filled={active(n.href)} size={20} className={cls(active(n.href) ? 'icon-pop' : 'opacity-90')} />{!mini && <span className="truncate">{name(n)}</span>}
           {mini && <span className="sr-only">{name(n)}</span>}
         </Link>
       </React.Fragment>))}
@@ -156,7 +158,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const searchBtn = (mini: boolean) => (
     <button onClick={() => setSearch(true)} title="Quick search (Ctrl+K)"
       className={cls('btn-fx w-full flex items-center gap-2 rounded-lg border border-line bg-canvas text-sm text-muted h-8', mini ? 'justify-center' : 'px-2.5')}>
-      <span aria-hidden="true">⌕</span>{!mini && <><span className="flex-1 text-left">{t('search')}</span><kbd className="text-[10px] border border-line rounded px-1">Ctrl K</kbd></>}
+      <Icon name="search" size={18} />{!mini && <><span className="flex-1 text-left">{t('search')}</span><kbd className="text-[10px] border border-line rounded px-1">Ctrl K</kbd></>}
       {mini && <span className="sr-only">Search</span>}
     </button>
   );
@@ -171,7 +173,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             <span className="min-w-0"><span className="block font-semibold tracking-tight truncate leading-tight">{settings.company?.name || t('app_name')}</span>
             <span className="block text-[11px] text-muted truncate">{DEMO ? 'Demo mode · browser storage' : t('app_name')}</span></span></Link>}
           <button onClick={toggleCollapsed} className="btn-fx h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
-            {collapsed ? '»' : '«'}
+            <Icon name={collapsed ? 'left_panel_open' : 'left_panel_close'} size={20} />
           </button>
         </div>
         <div className={cls('flex gap-1.5', collapsed ? 'flex-col items-center' : 'items-center')}>
@@ -181,7 +183,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed && !L.editing)}</div>
         <div className="border-t border-line pt-3 space-y-3">
           {!L.editing && <button onClick={L.start} title="Rearrange this page and the menu" className={cls('btn-fx w-full flex items-center gap-2 rounded-lg h-8 text-sm text-muted hover:text-fg hover:bg-panel', collapsed ? 'justify-center' : 'px-2.5')}>
-            <span aria-hidden="true">✎</span>{!collapsed && <span className="truncate">Customize</span>}{collapsed && <span className="sr-only">Customize</span>}</button>}
+            <Icon name="edit" size={18} />{!collapsed && <span className="truncate">Customize</span>}{collapsed && <span className="sr-only">Customize</span>}</button>}
           {!collapsed && <Toggles />}
           <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
             {collapsed && <Link href="/settings?tab=security" title="My profile"><Avatar p={me} size={30} /></Link>}
@@ -190,7 +192,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
               <div className="text-sm truncate">{me.name}</div>
               <div className="text-[11px] text-muted truncate flex gap-2">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}<SaveStatus /></div>
             </div>}
-            <button onClick={signOut} className="text-xs text-muted hover:text-fg underline" title={t('logout')}>{collapsed ? '⎋' : t('logout')}</button>
+            <button onClick={signOut} className="btn-fx h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel" title={t('logout')} aria-label={t('logout')}><Icon name="logout" size={19} /></button>
           </div>
         </div>
       </aside>
@@ -198,7 +200,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg/90 backdrop-blur px-4 h-12">
         <Link href="/" className="flex items-center gap-2 min-w-0">{logo && <img src={logo} alt="" className="h-7 max-w-[40px] object-contain" />}<span className="font-semibold truncate">{settings.company?.name || t('app_name')}</span></Link>
         <span className="flex items-center gap-1 shrink-0"><SaveStatus />
-          <button onClick={() => setSearch(true)} className="btn-fx h-8 w-8 grid place-items-center rounded-lg hover:bg-panel text-lg" aria-label="Search" title="Search">⌕</button>
+          <button onClick={() => setSearch(true)} className="btn-fx h-8 w-8 grid place-items-center rounded-lg hover:bg-panel" aria-label="Search" title="Search"><Icon name="search" size={21} /></button>
           <NotificationBell align="right" /></span>
       </header>
 
@@ -210,7 +212,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
             </div>
             {nav(false)}
-            {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="btn-fx w-full flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><span aria-hidden="true">✎</span>Customize this page and the menu</button>}
+            {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="btn-fx w-full flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><Icon name="edit" size={18} />Customize this page and the menu</button>}
             {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
             <Toggles />
           </div>
@@ -222,12 +224,12 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (
           <Link key={n.href} href={n.href} className={cls('flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors', active(n.href) ? 'text-fg font-semibold' : 'text-muted')}>
-            <span className={cls('text-base leading-none h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-panel')} aria-hidden="true">{n.icon}</span>
+            <span className={cls('h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-soft text-brand')}><Icon name={n.icon} filled={active(n.href)} size={22} className={active(n.href) ? 'icon-pop' : ''} /></span>
             <span className="truncate max-w-full px-1">{n.custom || t(n.key === 'orders' ? 'orders_short' : n.key)}</span>
           </Link>
         ))}
         <button onClick={() => setOpen(true)} className="flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted">
-          <span className="text-base leading-none h-7 w-12 grid place-items-center" aria-hidden="true">⋯</span>More
+          <span className={cls('h-7 w-12 grid place-items-center rounded-full', open && 'bg-soft text-brand')}><Icon name="more_horiz" size={22} /></span>More
         </button>
       </nav>
 

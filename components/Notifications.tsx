@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '@/lib/store';
+import { Icon } from './Icon';
 import { useData } from '@/lib/useData';
 import { cache, db } from '@/lib/db';
 import { addDays, cls, daysBetween, today } from '@/lib/utils';
@@ -99,7 +100,7 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
         setPos(align === 'right' ? { top: r.bottom + 8, right: Math.max(12, window.innerWidth - r.right) } : { top: r.bottom + 8, left: Math.min(r.left, window.innerWidth - 372) });
         setOpen(!open);
       }} className="btn-fx relative h-8 w-8 grid place-items-center rounded-lg hover:bg-panel" aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} title="Notifications">
-        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 003.4 0" /></svg>
+        <Icon name="notifications" filled={open} size={20} />
         {unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-bad text-white text-[10px] font-semibold grid place-items-center">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && createPortal(

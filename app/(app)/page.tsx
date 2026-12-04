@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { CountUp, useReducedMotion } from '@/components/motion';
 import { Blocks, useLayout } from '@/components/Rearrange';
+import { Icon } from '@/components/Icon';
 import { HomeSlides } from '@/components/HomeSlides';
 import { BackupReminder } from '@/components/SettingsExtra';
 import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
@@ -263,7 +264,7 @@ export default function Dashboard() {
           {can('quotations', 'create') && <><Link href="/quotations/new" className="hidden md:inline-flex"><Btn variant="primary">+ {t('quotation')}</Btn></Link><Link href="/quotations/quick" className="md:hidden"><Btn variant="primary">⚡ Quick quote</Btn></Link></>}
           {can('orders', 'edit') && <Link href="/orders?filter=unpaid"><Btn>Record payment</Btn></Link>}
           {can('customers', 'create') && <Link href="/customers?new=1"><Btn>+ {t('customer')}</Btn></Link>}
-          {!L.editing && <Btn variant="ghost" onClick={L.start} title="Rearrange Home and the menu">✎ {t('customize')}</Btn>}
+          {!L.editing && <Btn variant="ghost" onClick={L.start} title="Rearrange Home and the menu"><Icon name="edit" size={17} />{t('customize')}</Btn>}
         </div>
       </header>
 

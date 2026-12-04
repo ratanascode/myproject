@@ -4,6 +4,7 @@ import { useApp } from '@/lib/store';
 import { BlockDef, Layouts, MenuLayout, PageLayout, resolveBlocks, same, Size, toLayout } from '@/lib/layout';
 import { cls } from '@/lib/utils';
 import { useFlip } from './motion';
+import { Icon } from './Icon';
 import { toast } from './Toast';
 
 type Draft = { pages: Record<string, PageLayout | null>; menu?: MenuLayout | null };
@@ -96,7 +97,7 @@ export function EditBar() {
   return (
     <div className="no-print sticky top-12 md:top-2 z-30 mb-4 rounded-2xl bg-fg text-bg shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-2 modal-in" role="toolbar" aria-label="Rearrange">
       <div className="min-w-0 flex-1">
-        <div className="font-medium text-sm">✎ Rearranging {L.page ? L.page.label : 'the menu'}</div>
+        <div className="font-medium text-sm flex items-center gap-1.5"><Icon name="edit" size={17} />Rearranging {L.page ? L.page.label : 'the menu'}</div>
         <div className="text-[11px] opacity-70 hidden sm:block">{L.page ? 'Drag blocks, change their width or hide them. ' : ''}In the menu: drag, rename or hide pages.</div>
       </div>
       <button className={cls(b, 'bg-bg/15 hover:bg-bg/25')} onClick={L.undo} disabled={!L.canUndo}>Undo</button>
@@ -145,7 +146,7 @@ export function Blocks({ page, label, blocks, className }: { page: string; label
                 className={cls('relative rounded-[calc(var(--radius)+6px)] outline-dashed outline-2 outline-offset-4 transition-[outline-color,opacity] cursor-grab active:cursor-grabbing',
                   over === b.id ? 'outline-brand' : 'outline-brand/50', drag === b.id && 'opacity-40')}>
                 <div className="absolute -top-4 left-3 right-3 z-10 flex items-center gap-1">
-                  <span className="mr-auto inline-flex items-center gap-1.5 rounded-full bg-brand text-brandfg text-xs font-medium pl-2 pr-3 h-7 shadow-md select-none"><span aria-hidden="true">⋮⋮</span>{b.label}</span>
+                  <span className="mr-auto inline-flex items-center gap-1.5 rounded-full bg-brand text-brandfg text-xs font-medium pl-2 pr-3 h-7 shadow-md select-none"><Icon name="drag_indicator" size={16} />{b.label}</span>
                   <BlockBtn onClick={() => move(b.id, -1)} label={`Move ${b.label} earlier`}>‹</BlockBtn>
                   <BlockBtn onClick={() => move(b.id, 1)} label={`Move ${b.label} later`}>›</BlockBtn>
                   <BlockBtn onClick={() => set((xs) => xs.map((x) => (x.id === b.id ? { ...x, size: (x.size === 'full' ? 'half' : 'full') as Size } : x)))} label={`Make ${b.label} ${b.size === 'full' ? 'half' : 'full'} width`} wide>{b.size === 'full' ? '½ width' : 'Full width'}</BlockBtn>
