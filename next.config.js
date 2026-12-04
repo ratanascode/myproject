@@ -1,6 +1,14 @@
 /** @type {import('next').NextConfig} */
 module.exports = {
   reactStrictMode: false,
+  // some phones and browsers ask for these fixed addresses
+  async rewrites() {
+    return [
+      { source: '/apple-touch-icon.png', destination: '/app-icon/apple-touch-icon.png' },
+      { source: '/apple-touch-icon-precomposed.png', destination: '/app-icon/apple-touch-icon.png' },
+      { source: '/favicon.ico', destination: '/app-icon/favicon-32.png' },
+    ];
+  },
   webpack: (config, { isServer, webpack }) => {
     config.resolve.alias.canvas = false;
     if (!isServer) {

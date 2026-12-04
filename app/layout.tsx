@@ -15,7 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
     description: b.tagline || 'CRM & sales management',
     applicationName: b.shortName,
     appleWebApp: { capable: true, title: b.shortName, statusBarStyle: 'default' },
-    icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+    icons: {
+      icon: [{ url: `/app-icon/favicon-32.png?v=${b.logoV}`, sizes: '32x32', type: 'image/png' }, { url: `/app-icon/icon-192.png?v=${b.logoV}`, sizes: '192x192', type: 'image/png' }],
+      apple: [{ url: `/app-icon/apple-touch-icon.png?v=${b.logoV}`, sizes: '180x180', type: 'image/png' }],
+    },
+    // older Windows "pin to Start" tiles
+    other: { 'msapplication-TileImage': `/app-icon/tile-150.png?v=${b.logoV}`, 'msapplication-TileColor': '#ffffff' },
   };
 }
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f2f2f2' }, { media: '(prefers-color-scheme: dark)', color: '#090909' }] };

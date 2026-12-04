@@ -77,9 +77,10 @@ function BrandCard() {
     <Card title="Your brand">
       <div className="space-y-4 text-sm">
         <div>
-          <div className="text-xs text-muted mb-2">Logo (menu, login screen, browser tab, postcards)</div>
+          <div className="text-xs text-muted mb-2">Logo (menu, login screen, browser tab, postcards and the app icon)</div>
           <LogoUpload size="sm" value={logo} onChange={(v) => save({ company: { ...settings.company, logo: v } }, v ? 'Company logo' : 'Company logo removed')} />
         </div>
+        <AppIconPreview logo={logo} name={settings.company?.name || 'Sales CRM'} />
         <div>
           <div className="text-xs text-muted mb-2">Brand colour (buttons, selected menu item) · used with the Monochrome theme</div>
           <div className="flex flex-wrap gap-2">
@@ -381,6 +382,40 @@ export function BackupReminder() {
     <div className="surface px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>{last ? `Your last backup was ${Math.floor(days)} days ago.` : 'You have not downloaded a backup yet.'} Keep a copy of your data somewhere safe.</span>
       <Link href="/settings?tab=backup"><Btn>Back up now</Btn></Link>
+    </div>
+  );
+}
+
+/** How the logo looks as the app icon on an iPhone home screen and the Windows taskbar. */
+function AppIconPreview({ logo, name }: { logo?: string; name: string }) {
+  const [dark, setDark] = useState(false);
+  // same rule as the server: a light logo goes on a dark square
+  useEffect(() => {
+    if (!logo) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+      const x = c.getContext('2d')!; const k = Math.min(48 / img.width, 48 / img.height);
+      x.drawImage(img, 0, 0, img.width * k, img.height * k);
+      const d = x.getImageData(0, 0, 48, 48).data; let sum = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; n++; }
+      setDark(n > 0 && sum / n > 0.82 && n < 48 * 48 * 0.97);
+    };
+    img.src = logo;
+  }, [logo]);
+  const tile = (px: number, radius: string) => (
+    <span className="grid place-items-center overflow-hidden shadow-md shrink-0" style={{ width: px, height: px, borderRadius: radius, background: dark ? '#23213a' : '#fff' }}>
+      {logo ? <img src={logo} alt="" style={{ maxWidth: '72%', maxHeight: '72%', objectFit: 'contain' }} /> : <img src="/icons/icon-192.png" alt="" className="w-full h-full" />}
+    </span>
+  );
+  return (
+    <div>
+      <div className="text-xs text-muted mb-2">App icon on phones and computers</div>
+      <div className="flex flex-wrap items-end gap-5 rounded-xl p-4 bg-gradient-to-br from-[#5b6cb8] to-[#9a7fd1]">
+        <span className="flex flex-col items-center gap-1">{tile(60, '14px')}<span className="text-[11px] text-white drop-shadow max-w-[70px] truncate">{name}</span><span className="text-[10px] text-white/70">iPhone</span></span>
+        <span className="flex flex-col items-center gap-1"><span className="rounded-lg bg-[#202020]/90 px-2.5 py-2 flex gap-2 items-center">{tile(26, '5px')}<span className="w-6 h-6 rounded bg-white/15" /><span className="w-6 h-6 rounded bg-white/15" /></span><span className="text-[10px] text-white/70">Windows taskbar</span></span>
+      </div>
+      <p className="text-xs text-muted mt-2">{logo ? 'Your logo is the app icon. After changing it, wait about 5 minutes, then remove the app from your phone or computer and add it again to see the new icon.' : 'Add your logo above and it becomes the app icon too.'}</p>
     </div>
   );
 }
