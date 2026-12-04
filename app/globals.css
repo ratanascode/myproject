@@ -55,6 +55,13 @@ input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 /* page titles sit on the photo, so give them a soft halo for readability */
 main h1 { text-shadow: 0 1px 12px rgb(var(--canvas) / .9); }
 
+/* supporters banner: endless slow scroll, pauses on hover, fades at the edges */
+.marquee { -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.marquee-track { animation: marquee var(--dur, 40s) linear infinite; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .marquee-track { animation: none !important; flex-wrap: wrap; width: auto; justify-content: center; row-gap: 12px; } .marquee-track > [aria-hidden] { display: none; } .marquee { mask-image: none; -webkit-mask-image: none; } }
+
 /* street map in soft grey to match the black & white design */
 .map-grey { filter: grayscale(1) contrast(.92) brightness(1.04); }
 .dark .map-grey { filter: grayscale(1) invert(.92) contrast(.85) brightness(.9); }

@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
 import { BackupReminder } from '@/components/SettingsExtra';
 import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
+import { SupportersBanner } from '@/components/SupportersBanner';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -16,10 +17,10 @@ import { db } from '@/lib/db';
 import type { Target, Task } from '@/lib/types';
 import { useEffect } from 'react';
 
-const WIDGETS = ['kpis', 'today', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
+const WIDGETS = ['supporters', 'kpis', 'today', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
 type W = typeof WIDGETS[number];
 const WIDGET_LABEL: Record<W, string> = {
-  kpis: 'KPI cards', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
+  supporters: 'top_supporters', kpis: 'KPI cards', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
   deliveries: 'overdue_deliveries', invoices: 'unpaid_invoices', targets: 'target_vs_actual',
 };
 
@@ -47,7 +48,8 @@ export default function Dashboard() {
   const reduce = useReducedMotion();
 
   const layout = me?.prefs?.dashboard || { order: [...WIDGETS], hidden: [] as string[] };
-  const order: W[] = [...layout.order.filter((w: W) => WIDGETS.includes(w)), ...WIDGETS.filter((w) => !layout.order.includes(w))];
+  // widgets added after someone arranged their dashboard go in at their normal position
+  const order: W[] = WIDGETS.reduce((o: W[], w, i) => (o.includes(w) ? o : [...o.slice(0, i), w, ...o.slice(i)]), layout.order.filter((w: W) => WIDGETS.includes(w)));
   const hidden: string[] = layout.hidden || [];
   useFlip(gridRef, [order.join(','), hidden.join(','), customizing]);
   const setLayout = (o: W[], h: string[]) => savePrefs({ dashboard: { order: o, hidden: h } });
@@ -135,6 +137,7 @@ export default function Dashboard() {
   const cnameT = new Map(customers.map((c) => [c.id, c.name]));
   const myTasks = tasks.filter((x) => !x.done && (!x.assigned_to || x.assigned_to === me?.id) && x.due <= addDays(td, 1) && cnameT.has(x.customer_id)).sort((a, b) => (a.due < b.due ? -1 : 1));
   const widget: Record<W, JSX.Element> = {
+    supporters: <SupportersBanner customers={customers} sales={sales} />,
     today: (
       <Card title={<span className="flex items-center gap-2">{t('today')}{myTasks.length > 0 && <Badge tone={myTasks.some((x) => x.due < td) ? 'bad' : 'warn'}>{myTasks.length}</Badge>}</span>}>
         {myTasks.length ? <ul className="divide-y divide-line">{myTasks.slice(0, 8).map((x) => (
@@ -222,7 +225,7 @@ export default function Dashboard() {
       </Card>
     ),
   };
-  const wide: W[] = ['kpis', 'trend'];
+  const wide: W[] = ['supporters', 'kpis', 'trend'];
 
   return (
     <div>

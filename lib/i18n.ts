@@ -100,6 +100,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   backup: { en: 'Backup', km: 'ការបម្រុងទុក' },
   documents: { en: 'Documents', km: 'ឯកសារ' },
   today: { en: 'Today', km: 'ថ្ងៃនេះ' },
+  top_supporters: { en: 'Top supporters banner', km: 'បដាអ្នកគាំទ្រកំពូល' },
   sales_records: { en: 'Sales records', km: 'កំណត់ត្រាលក់' },
   calendar: { en: 'Calendar', km: 'ប្រតិទិន' },
   nav_overview: { en: 'Overview', km: 'ទិដ្ឋភាពទូទៅ' },
