@@ -8,7 +8,12 @@ let push: ((t: T) => void) | null = null;
 let n = 0;
 
 /** Show a small message in the corner, e.g. toast('Saved') or toast('Import failed: …', 'bad'). */
+const MIGRATION: Record<string, string> = { documents: '002_documents_layouts.sql', layouts: '002_documents_layouts.sql' };
+
 export function toast(text: string, tone: Tone = 'ok') {
+  // a missing table means a database update (supabase/migrations) has not been run yet
+  const m = text.match(/table '?public\.(\w+)'? (in the schema cache|does not exist)/i) || text.match(/relation "public\.(\w+)" does not exist/i);
+  if (m) text = `This feature needs a database update. In Supabase → SQL Editor, run supabase/migrations/${MIGRATION[m[1]] || 'the newest file'} from your GitHub repository, then reload this page.`;
   if (push) push({ id: ++n, text, tone });
 }
 
