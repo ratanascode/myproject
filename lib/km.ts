@@ -95,7 +95,7 @@ export const KM: Record<string, string> = {
   'Open it and click “Convert to order”': 'បើកវា ហើយចុច «ប្ដូរទៅជាការបញ្ជាទិញ»', 'Bigger circle = more sales this year. Tap a pin for details.': 'រង្វង់ធំ = លក់បានច្រើនឆ្នាំនេះ។ ចុចលើចំណុចដើម្បីមើលលម្អិត។',
   'Colour: active / inactive': 'ពណ៌៖ សកម្ម / អសកម្ម', 'Colour: sales person': 'ពណ៌៖ អ្នកលក់', 'Products Sokha Mini Mart bought before:': 'ផលិតផលដែលធ្លាប់ទិញ៖',
   'This makes the full A4 quotation. You can still change anything on the page afterwards, then print or download the PDF.': 'វាបង្កើតសម្រង់តម្លៃ A4 ពេញលេញ។ អ្នកនៅតែអាចកែអ្វីៗលើទំព័របាន រួចបោះពុម្ព ឬទាញយក PDF។',
-  'Valid for (days)': 'មានសុពលភាព (ថ្ងៃ)', 'Edit sales line': 'កែបន្ទាត់លក់', 'Changes count straight away in the dashboard, year-over-year and postcards.': 'ការផ្លាស់ប្ដូររាប់បញ្ចូលភ្លាមៗក្នុងផ្ទាំងគ្រប់គ្រង ការប្រៀបធៀបប្រចាំឆ្នាំ និងកាត។',
+  'Edit sales line': 'កែបន្ទាត់លក់', 'Changes count straight away in the dashboard, year-over-year and postcards.': 'ការផ្លាស់ប្ដូររាប់បញ្ចូលភ្លាមៗក្នុងផ្ទាំងគ្រប់គ្រង ការប្រៀបធៀបប្រចាំឆ្នាំ និងកាត។',
   'Shown next to your name on customers, quotations and orders.': 'បង្ហាញក្បែរឈ្មោះអ្នកលើអតិថិជន សម្រង់តម្លៃ និងការបញ្ជាទិញ។',
   // misc messages
   'You don’t have permission to view this page. Ask the Admin for access.': 'អ្នកមិនមានសិទ្ធិមើលទំព័រនេះទេ។ សូមស្នើសុំសិទ្ធិពីអ្នកគ្រប់គ្រង។',
