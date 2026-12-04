@@ -6,7 +6,8 @@ import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { cache, db } from '@/lib/db';
 import { addDays, cls, daysBetween, today } from '@/lib/utils';
-import type { Task } from '@/lib/types';
+import type { Comment, Task } from '@/lib/types';
+import { celebrateOnce } from './Celebrate';
 
 interface Note { id: string; at: string; tone: 'bad' | 'warn' | 'info'; title: string; detail: string; href: string }
 
@@ -15,11 +16,22 @@ export function useNotifications() {
   const { me, can, settings } = useApp();
   const { orders, quotations, customers } = useData(['orders', 'quotations', 'customers']);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
   useEffect(() => {
-    const load = () => db.all<Task>('tasks', 30_000).then(setTasks).catch(() => {});
-    load();
-    return cache.subscribe((t) => { if (t === 'tasks') setTasks(cache.get('tasks') || []); });
+    db.all<Task>('tasks', 30_000).then(setTasks).catch(() => {});
+    db.all<Comment>('comments', 30_000).then(setComments).catch(() => {});
+    return cache.subscribe((t) => {
+      if (t === 'tasks') setTasks(cache.get('tasks') || []);
+      if (t === 'comments') { const r = cache.get('comments'); if (r) setComments(r); else db.all<Comment>('comments').then(setComments).catch(() => {}); }
+    });
   }, []);
+  // a customer accepted a quotation through their link: celebrate once
+  useEffect(() => {
+    if (!me) return;
+    const since = new Date(Date.now() - 3 * 864e5).toISOString();
+    quotations.forEach((q: any) => { if (q.accepted_at && q.accepted_at > since && (me.role === 'admin' || q.sales_person === me.id || q.created_by === me.id))
+      celebrateOnce('accepted:' + q.id, { title: '🤝 Accepted online!', sub: `${q.accepted_by || 'Your customer'} accepted ${q.number}`, big: true }); });
+  }, [quotations, me]);
   return useMemo(() => {
     if (!me) return [];
     const td = today(); const soon = settings.due_soon_days ?? 3;
@@ -45,9 +57,21 @@ export function useNotifications() {
       if (q.valid_until >= td && q.valid_until <= addDays(td, soon))
         out.push({ id: 'q' + q.id, at: q.valid_until, tone: 'warn', title: `Quotation expires ${q.valid_until === td ? 'today' : q.valid_until}`, detail: `${q.number} · ${cname.get(q.customer_id || '') || ''}`, href: `/quotations/${q.id}` });
     }
+    const month = new Date(Date.now() - 30 * 864e5).toISOString();
+    for (const c of comments) {
+      if (c.by === me.id || !(c.mentions || []).includes(me.id) || c.created_at < month) continue;
+      out.push({ id: 'm' + c.id, at: c.created_at.slice(0, 10), tone: 'info', title: `${c.by_name.split(/[\s(]/)[0]} mentioned you`, detail: c.body, href: c.entity === 'customer' ? `/customers/${c.entity_id}` : c.entity === 'quotation' ? `/quotations/${c.entity_id}` : `/orders?highlight=${c.entity_id}` });
+    }
+    for (const q of quotations as any[]) {
+      if (q.accepted_at && q.accepted_at >= month && q.status === 'accepted' && (me.role === 'admin' || q.sales_person === me.id || q.created_by === me.id))
+        out.push({ id: 'acc' + q.id, at: q.accepted_at.slice(0, 10), tone: 'warn', title: 'Accepted online · convert to order', detail: `${q.number} · ${q.accepted_by || cname.get(q.customer_id || '') || ''}`, href: `/quotations/${q.id}` });
+    }
+    if (+td.slice(8, 10) <= 3) for (const r of (me.prefs?.reports || []) as any[]) {
+      if (r.monthly) out.push({ id: `rep:${r.id}:${td.slice(0, 7)}`, at: td.slice(0, 7) + '-01', tone: 'info', title: 'Monthly report ready to share', detail: r.name, href: `/reports?r=${r.id}` });
+    }
     const rank = { bad: 0, warn: 1, info: 2 };
     return out.sort((a, b) => rank[a.tone] - rank[b.tone] || (a.at < b.at ? 1 : -1));
-  }, [me, orders, quotations, customers, tasks, settings.due_soon_days, can]);
+  }, [me, orders, quotations, customers, tasks, comments, settings.due_soon_days, can]);
 }
 
 export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' }) {

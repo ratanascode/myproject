@@ -11,7 +11,7 @@
 @tailwind utilities;
 
 :root {
-  --bg: 255 255 255; --fg: 17 17 17; --muted: 115 115 115; --line: 229 229 229; --panel: 244 244 244; --canvas: 242 242 242;
+  --bg: 255 255 255; --fg: 17 17 17; --muted: 115 115 115; --line: 229 229 229; --panel: 244 244 244; --canvas: 242 242 242; --ok: 22 163 74; --warn: 217 119 6; --bad: 220 38 38;
   --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 6px 20px rgb(0 0 0 / .06);
   --shadow-up: 0 2px 4px rgb(0 0 0 / .05), 0 14px 32px rgb(0 0 0 / .10);
   --ease: cubic-bezier(.2, .7, .2, 1);
@@ -115,3 +115,40 @@ main h1 { text-shadow: 0 1px 12px rgb(var(--canvas) / .9); }
   .print-zoom-inner { transform: none !important; }
   main { padding: 0 !important; }
 }
+
+/* ---------- Feel & rewards ---------- */
+.party-pop { animation: partypop 2.6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes partypop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 20% { transform: translate(-50%, -50%) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%) scale(1); } }
+.ring-fill { transition: stroke-dashoffset 1.3s cubic-bezier(.2,.7,.2,1); }
+.spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.1s var(--ease) .15s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.recap-glow { position: absolute; inset: -40% -10% auto auto; width: 70%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgb(var(--bg) / .18), transparent 65%); animation: drift 9s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(-30%, 25%) scale(1.2); } }
+.feed-in { animation: rise .45s var(--ease) backwards; }
+
+/* ---------- previews, side panel, in-place editing ---------- */
+.peek-in { animation: pop .18s var(--ease) both; }
+.drawer-in { animation: drawerin .34s cubic-bezier(.2,.8,.2,1) both; }
+.drawer-out { animation: drawerout .26s ease both; }
+.drawer-fade-out { animation: fadeout .26s ease both; }
+.drawer-body { animation: rise .3s var(--ease) both; }
+@keyframes drawerin { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes drawerout { to { transform: translateX(100%); } }
+td.cell-edit { cursor: text; position: relative; }
+td.cell-edit:hover { box-shadow: inset 0 0 0 1px rgb(var(--line)); border-radius: 6px; }
+td.cell-saved { animation: saved 1.4s ease; }
+@keyframes saved { 0%, 30% { background: rgb(var(--ok) / .16); } 100% { background: transparent; } }
+.cell-input { width: 100%; min-width: 7rem; height: 28px; padding: 0 6px; border-radius: 6px; border: 1.5px solid rgb(var(--fg)); background: rgb(var(--bg)); font: inherit; outline: none; }
+
+/* ---------- card-to-page transitions (View Transitions) ---------- */
+.vt-hero { view-transition-name: hero; }
+.vt-hero.vt-off { view-transition-name: none; }
+::view-transition-group(hero) { animation-duration: .45s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+::view-transition-old(hero), ::view-transition-new(hero) { animation-duration: .45s; height: 100%; object-fit: cover; object-position: top left; }
+::view-transition-old(root) { animation: .2s ease both vtout; }
+::view-transition-new(root) { animation: .3s ease .08s both vtin; }
+@keyframes vtout { to { opacity: 0; } }
+@keyframes vtin { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+.ai-caret::after { content: '▍'; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }

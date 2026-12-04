@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { toast } from '@/components/Toast';
+import { celebrate } from '@/components/Celebrate';
 import { DOC_INFO, createDoc } from '@/lib/documents';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
@@ -144,6 +145,7 @@ function PaymentModal({ o, onClose, onSaved }: { o: Order; onClose: () => void; 
       await db.update('orders', o.id, { paid_amount: +(o.paid_amount + a).toFixed(2) });
       await db.insert('activities', { customer_id: o.customer_id, type: 'payment', text: `Payment for ${o.number} (${method})${note ? ' — ' + note : ''}`, amount: a, date: today(), by: me!.id, by_name: me!.name });
       await audit('edit', 'order', o.id, `Payment ${a} on ${o.number}`);
+      if (o.paid_amount + a >= o.total - 0.009) celebrate({ title: '💵 Paid in full!', sub: `${o.number} · ${money(o.total, o.rate)}` });
       if (receipt) {
         const customer = await db.get('customers', o.customer_id);
         const d = await createDoc('receipt', o, { settings, rates, customer, userId: me?.id, receipt: { amount: a, method: method + (note ? ` · ${note}` : ''), paidBefore: o.paid_amount } });

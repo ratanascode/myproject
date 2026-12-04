@@ -15,6 +15,12 @@ import { CustomerForm } from '@/components/CustomerForm';
 import { CountUp } from '@/components/motion';
 import { cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import type { Activity, Doc, Task } from '@/lib/types';
+import { Comments } from '@/components/Comments';
+import { Viewers } from '@/components/Viewers';
+import { AiCustomer } from '@/components/AiHelper';
+import { Spark } from '@/components/Spark';
+import { statsFor } from '@/components/Peek';
+import { HEALTH_INFO } from '@/lib/insights';
 
 export default function CustomerPage() {
   const { id } = useParams<{ id: string }>();
@@ -47,6 +53,7 @@ export default function CustomerPage() {
     return { b, a, p, g: pct(a, p) };
   }).sort((m, n) => n.a - m.a);
   const last = cs.reduce((m, s) => (s.date > m ? s.date : m), '');
+  const health = useMemo(() => statsFor(sales, settings.inactive_days || 60).get(id), [sales, settings.inactive_days, id]);
   const inactive = !last || daysBetween(last, today()) > (settings.inactive_days || 60);
 
   const timeline = useMemo(() => {
@@ -103,13 +110,15 @@ export default function CustomerPage() {
     <div className="space-y-4">
       <Crumbs items={[{ label: t('customers'), href: '/customers' }, { label: c.name }]} />
       {/* header card */}
-      <section className="surface p-5">
+      <section className="surface p-5 vt-hero">
         <div className="flex flex-wrap items-start gap-4">
           <div className="w-14 h-14 rounded-2xl border border-line bg-white grid place-items-center overflow-hidden shrink-0 text-lg font-semibold text-neutral-700">
             {c.logo ? <img src={c.logo} alt="" className="max-w-[85%] max-h-[85%] object-contain" /> : initials}
           </div>
           <div className="min-w-0 flex-1">
+            <Viewers className="float-right ml-3" />
             <h1 className="text-xl font-semibold tracking-tight flex flex-wrap items-center gap-2">{c.name}
+              {health && <span title={HEALTH_INFO[health.health].hint}><Badge tone={HEALTH_INFO[health.health].tone}>{HEALTH_INFO[health.health].label}</Badge></span>}
               {inactive && <Badge tone="warn">{t('inactive')} {last ? daysBetween(last, today()) + 'd' : ''}</Badge>}
               {(c.tags || []).map((x) => <Badge key={x}>{x}</Badge>)}</h1>
             <p className="text-sm text-muted flex flex-wrap items-center gap-x-2">{[c.company !== c.name && c.company, c.contact_person && `Attn: ${c.contact_person}`, c.group_name].filter(Boolean).join(' · ')}{profiles.find((p) => p.id === c.assigned_to) && <span className="inline-flex items-center gap-1">· <Person p={profiles.find((p) => p.id === c.assigned_to)} /></span>}</p>
@@ -131,6 +140,7 @@ export default function CustomerPage() {
           <Stat label={t('balance')}><span className={owed > 0.009 ? 'text-bad' : ''}>{owed > 0.009 ? money(owed) : '—'}</span></Stat>
           <Stat label="Last order">{last || '—'}</Stat>
         </div>
+        {health && health.months.some((v) => v) && <div className="mt-4 flex items-center gap-3 text-xs text-muted"><span className="shrink-0">Last 12 months</span><Spark data={health.months} className="flex-1 h-10" tone={health.health === 'growing' ? 'ok' : health.health === 'at_risk' ? 'warn' : health.health === 'lost' ? 'bad' : 'fg'} /></div>}
       </section>
 
       <Tabs value={tab} onChange={setTab} tabs={[
@@ -183,9 +193,11 @@ export default function CustomerPage() {
                 <tbody>{byBrand.map((r) => <tr key={r.b}><td>{r.b}</td><td className="num">{money(r.a)}</td><td className="num">{money(r.p)}</td><td className="num"><Growth cur={r.a} prev={r.p} /></td></tr>)}</tbody>
               </table></div> : <Empty>No sales in {y - 1} or {y} yet.</Empty>}
             </Card>
+            <AiCustomer c={c} sales={cs} orders={open} quotations={cq} acts={acts} tasks={tasks} />
             <Card title="Latest activity" actions={<button className="text-xs underline" onClick={() => setTab('timeline')}>See all</button>}>
               <TimelineList items={timeline.slice(0, 6)} money={money} />
             </Card>
+            <Comments entity="customer" id={c.id} profiles={profiles} />
           </div>
         </div>
       )}

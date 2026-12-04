@@ -2,6 +2,10 @@
 import { deleteWithUndo } from '@/lib/undo';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
+import { celebrate } from '@/components/Celebrate';
+import { ShareQuoteModal } from '@/components/ShareQuote';
+import { Comments } from '@/components/Comments';
+import { Viewers } from '@/components/Viewers';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -33,6 +37,7 @@ export default function QuotationEditor() {
   const [saving, setSaving] = useState(false);
   const [picker, setPicker] = useState(false);
   const [convert, setConvert] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [groupPrices, setGroupPrices] = useState<GroupPrice[]>([]);
   const [layouts, setLayouts] = useState<Layout[] | null>(null);
   const [saveLayout, setSaveLayout] = useState(false);
@@ -93,6 +98,8 @@ export default function QuotationEditor() {
       }
       const saved = await db.update<Quotation>('quotations', row.id, row);
       await audit('edit', 'quotation', row.id, `${row.number}${extra.status ? ' → ' + extra.status : ''}`);
+      if ((extra.status === 'accepted' || extra.status === 'converted') && q!.status !== extra.status)
+        celebrate({ title: extra.status === 'converted' ? '🎉 Deal won!' : '🤝 Quotation accepted!', sub: `${row.number} · ${money(row.total, row.rate)}`, big: true });
       setQ(saved); setDirty(false);
       return saved;
     } finally { setSaving(false); }
@@ -151,8 +158,8 @@ export default function QuotationEditor() {
     <div>
       <Crumbs items={[{ label: t('quotations'), href: '/quotations' }, ...(customer ? [{ label: customer.name, href: `/customers/${customer.id}` }] : []), { label: q.number }]} />
       <div className="no-print flex flex-wrap items-end gap-2 mb-3">
-        <div className="mr-auto">
-          <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>
+        <div className="mr-auto vt-hero">
+          <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}<Viewers /></h1>
           <p className="text-sm text-muted">{customer?.name || 'No customer'} · {t('total')}: {money(totals.total, q.rate, 'BOTH')}</p>
         </div>
         {canEdit && <Select className="max-w-[200px]" value="" aria-label="Apply a layout" onChange={(e) => { if (e.target.value) applyLayout(e.target.value); }}>
@@ -162,6 +169,7 @@ export default function QuotationEditor() {
         {canEdit && <Btn onClick={() => setSaveLayout(true)}>Save as layout</Btn>}
         <Btn onClick={() => window.print()}>{t('print')}</Btn>
         {can('quotations', 'export') && <Btn onClick={pdf}>PDF</Btn>}
+        {q.id && q.customer_id && !['rejected'].includes(q.status) && <Btn onClick={() => setSharing(true)} title="A private link where the customer can view and accept this quotation">✈ Send to customer</Btn>}
         {q.id && can('quotations', 'create') && <Btn onClick={duplicate}>Duplicate</Btn>}
         {q.id && can('quotations', 'delete') && !locked && <Btn variant="danger" onClick={del}>{t('delete')}</Btn>}
         {q.id && can('orders', 'create') && !locked && q.status !== 'rejected' && <Btn onClick={() => setConvert(true)}>Convert to order →</Btn>}
@@ -181,12 +189,18 @@ export default function QuotationEditor() {
         <Field label="Valid until"><Input type="date" disabled={!canEdit} value={q.valid_until || ''} onChange={(e) => upd({ valid_until: e.target.value })} /></Field>
         <Field label={`${t('exchange_rate')} (KHR per USD)`}><Input type="number" disabled={!canEdit} value={q.rate} onChange={(e) => upd({ rate: +e.target.value })} /></Field>
       </div>
+      {(q as any).accepted_at && <div className="no-print surface px-4 py-3 mb-3 flex flex-wrap items-center gap-3 text-sm border-ok/40">
+        <span className="text-lg" aria-hidden="true">🤝</span><span className="flex-1 min-w-[200px]"><b>{(q as any).accepted_by || 'The customer'}</b> accepted this quotation online on {new Date((q as any).accepted_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</span>
+        {q.status === 'accepted' && can('orders', 'create') && <Btn variant="primary" onClick={() => setConvert(true)}>Convert to order →</Btn>}
+      </div>}
       {locked && <p className="no-print text-sm text-muted mb-2">This quotation was converted to an order and is read-only. Use “Duplicate” to make a new version.</p>}
 
       <GridEditor ref={editor} value={grid} rate={q.rate} readOnly={!canEdit} pageRef={pageEl}
         onChange={(g) => { setGrid(g); setDirty(true); }}
         toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button>} />
 
+      {q.id && <div className="no-print mt-6 max-w-3xl"><Comments entity="quotation" id={q.id} profiles={profiles} /></div>}
+      {sharing && q.id && <ShareQuoteModal q={q} customerName={customer?.contact_person || customer?.name} phone={customer?.phone} telegram={customer?.telegram} onClose={() => setSharing(false)} beforeShare={() => (dirty && canEdit ? save() : Promise.resolve())} />}
       {editCust && customer && <CustomerForm open initial={customer} profiles={profiles} groups={Array.from(new Set(customers.map((x) => x.group_name || '').filter(Boolean)))}
         onClose={() => setEditCust(false)}
         onSaved={(c) => { reload(); const g = fillBillTo(grid, c); if (g) { setGrid(g); setDirty(true); toast('Customer details updated on this quotation'); } }} />}

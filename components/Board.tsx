@@ -52,17 +52,19 @@ export function Board<T>({ columns, items, column, rowKey, href, onOpen, onMove,
   );
 }
 
-/** List / Board switch, remembered on this device. */
-export function useViewMode(page: string): ['list' | 'board', (v: 'list' | 'board') => void] {
-  const [v, setV] = useState<'list' | 'board'>(() => { try { return (localStorage.getItem('view:' + page) as any) || 'list'; } catch { return 'list'; } });
+export type ViewMode = 'list' | 'board' | 'gallery';
+/** List / Board / Cards switch, remembered on this device. */
+export function useViewMode<V extends ViewMode = 'list' | 'board'>(page: string): [V, (v: V) => void] {
+  const [v, setV] = useState<V>(() => { try { return (localStorage.getItem('view:' + page) as V) || ('list' as V); } catch { return 'list' as V; } });
   return [v, (x) => { setV(x); try { localStorage.setItem('view:' + page, x); } catch {} }];
 }
 
-export function ViewToggle({ value, onChange }: { value: 'list' | 'board'; onChange: (v: 'list' | 'board') => void }) {
+const VIEW_LABEL: Record<ViewMode, string> = { list: '☰ List', board: '▥ Board', gallery: '▦ Cards' };
+export function ViewToggle<V extends ViewMode>({ value, onChange, options = ['list', 'board'] as V[] }: { value: V; onChange: (v: V) => void; options?: V[] }) {
   return (
     <div className="inline-flex rounded-lg border border-line bg-bg overflow-hidden" role="group" aria-label="View">
-      {(['list', 'board'] as const).map((v) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('h-8 px-3 text-sm', value === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{v === 'list' ? '☰ List' : '▥ Board'}</button>
+      {options.map((v) => (
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('h-8 px-3 text-sm transition-colors', value === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{VIEW_LABEL[v]}</button>
       ))}
     </div>
   );

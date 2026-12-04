@@ -13,12 +13,18 @@ import { NotificationBell } from './Notifications';
 import { SaveStatus } from './SaveStatus';
 import { ConfirmHost } from './Confirm';
 import { Avatar } from './Avatar';
+import { CelebrateHost } from './Celebrate';
+import { PeekHost } from './Peek';
+import { pageShown } from '@/lib/viewTransition';
+import { setPage, startLive } from '@/lib/live';
+import { runRules } from '@/lib/rules';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: string; group: string }[] = [
   { href: '/', key: 'dashboard', mod: 'dashboard', icon: '◫', group: 'overview' },
   { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: '▣', group: 'overview' },
   { href: '/sales', key: 'sales_records', mod: 'customers', icon: '☰', group: 'overview' },
+  { href: '/reports', key: 'reports', mod: 'dashboard', icon: '◔', group: 'overview' },
   { href: '/customers', key: 'customers', mod: 'customers', icon: '◎', group: 'customers' },
   { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: '⌖', group: 'customers' },
   { href: '/customers/compare', key: 'compare', mod: 'customers', icon: '⇅', group: 'customers' },
@@ -65,7 +71,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const install = useInstall();
 
   useEffect(() => { if (ready && !me) router.replace('/login'); }, [ready, me, router]);
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setOpen(false); pageShown(); setPage(path); }, [path]);
+  useEffect(() => { if (!me) return; const stop = startLive(me.id); return stop; }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready && me) { const t = setTimeout(() => runRules(me, settings).catch(() => {}), 4000); return () => clearTimeout(t); } }, [ready, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { setCollapsed(localStorage.getItem('pref:sidebar') === 'collapsed'); } catch {} }, []);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch((s) => !s); } };
@@ -174,6 +182,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       <CommandPalette open={search} onClose={() => setSearch(false)} pages={pages} />
       <ConfirmHost />
+      <CelebrateHost />
+      <PeekHost />
     </div>
   );
 }

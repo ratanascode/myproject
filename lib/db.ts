@@ -69,6 +69,12 @@ export const cache = {
   clear: () => { tables.clear(); },
   subscribe: (l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; },
   onStatus: (l: (s: SaveStatus) => void) => { statusListeners.add(l); l(status); return () => { statusListeners.delete(l); }; },
+  /** a change someone else made (live updates): put it in the cache so every open page shows it */
+  apply: (t: string, kind: 'INSERT' | 'UPDATE' | 'DELETE', row: any) => {
+    if (!row?.id) return;
+    mutate(t, (rows) => kind === 'DELETE' ? rows.filter((r) => r.id !== row.id)
+      : rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? { ...r, ...row } : r)) : [...rows, row]);
+  },
 };
 function mutate(t: string, fn: (rows: any[]) => any[]) {
   const c = tables.get(t);

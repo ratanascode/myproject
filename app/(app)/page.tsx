@@ -6,6 +6,10 @@ import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
 import { BackupReminder } from '@/components/SettingsExtra';
 import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
 import { SupportersBanner } from '@/components/SupportersBanner';
+import { ForecastCard, GoalCard, LeaderboardCard, RecapCard, TeamFeed } from '@/components/Widgets';
+import { Spark } from '@/components/Spark';
+import { AiAsk } from '@/components/AiHelper';
+import { monthlySeries } from '@/lib/insights';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -14,13 +18,13 @@ import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Input, MultiSelect, PageHeader, Select, PageSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, addDays, cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import { db } from '@/lib/db';
-import type { Target, Task } from '@/lib/types';
+import type { Activity, Comment, Doc, Target, Task } from '@/lib/types';
 import { useEffect } from 'react';
 
-const WIDGETS = ['supporters', 'kpis', 'today', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
+const WIDGETS = ['supporters', 'kpis', 'goals', 'leaderboard', 'ask', 'today', 'feed', 'recap', 'forecast', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
 type W = typeof WIDGETS[number];
 const WIDGET_LABEL: Record<W, string> = {
-  supporters: 'top_supporters', kpis: 'KPI cards', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
+  supporters: 'top_supporters', kpis: 'KPI cards', goals: 'My goal', ask: 'AI helper', leaderboard: 'Leaderboard', feed: 'Team activity', recap: 'Weekly recap', forecast: 'Pipeline forecast', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
   deliveries: 'overdue_deliveries', invoices: 'unpaid_invoices', targets: 'target_vs_actual',
 };
 
@@ -34,6 +38,14 @@ export default function Dashboard() {
   useEffect(() => {
     db.all<Task>('tasks', 15_000).then(setTasks).catch(() => {});
     return cache.subscribe((tb) => { if (tb === 'tasks') setTasks(cache.get('tasks') || []); });
+  }, []);
+  // extra tables for the activity feed, goal streak and weekly recap (kept live by the shared cache)
+  const [extra, setExtra] = useState<{ activities: Activity[]; documents: Doc[]; comments: Comment[] }>({ activities: [], documents: [], comments: [] });
+  useEffect(() => {
+    const T = ['activities', 'documents', 'comments'] as const;
+    const pull = () => setExtra({ activities: cache.get('activities') || [], documents: cache.get('documents') || [], comments: cache.get('comments') || [] });
+    T.forEach((t) => db.all(t, 30_000).then(pull).catch(() => {}));
+    return cache.subscribe((tb) => { if ((T as readonly string[]).includes(tb)) { if (cache.get(tb) === null) db.all(tb).then(pull).catch(() => {}); else pull(); } });
   }, []);
 
   const y = new Date().getFullYear();
@@ -136,7 +148,18 @@ export default function Dashboard() {
 
   const cnameT = new Map(customers.map((c) => [c.id, c.name]));
   const myTasks = tasks.filter((x) => !x.done && (!x.assigned_to || x.assigned_to === me?.id) && x.due <= addDays(td, 1) && cnameT.has(x.customer_id)).sort((a, b) => (a.due < b.due ? -1 : 1));
+  const sparkSales = monthlySeries(base, (x) => x.date, (x) => x.amount);
+  const sparkCust = monthlySeries(customers, (c) => c.created_at);
+  const sparkOrders = monthlySeries(orders.filter((o) => !custs.length || custs.includes(o.customer_id)), (o) => o.date);
+  const lyBase = base.filter((x) => x.date.startsWith(String(y - 1)));
+  const sparkYoy = MONTHS.map((_, i) => base.filter((x) => x.date.startsWith(`${y}-${String(i + 1).padStart(2, '0')}`)).reduce((a, x) => a + x.amount, 0) - lyBase.filter((x) => x.date.slice(5, 7) === String(i + 1).padStart(2, '0')).reduce((a, x) => a + x.amount, 0)).slice(0, +td.slice(5, 7));
   const widget: Record<W, JSX.Element> = {
+    ask: <AiAsk sales={base} customers={customers} profiles={profiles} orders={orders} />,
+    goals: <GoalCard sales={sales} targets={targets} quotations={quotations} orders={orders} activities={extra.activities} profiles={profiles} />,
+    leaderboard: <LeaderboardCard profiles={profiles} sales={sales} targets={targets} />,
+    feed: <TeamFeed orders={orders} quotations={quotations} activities={extra.activities} docs={extra.documents} customers={customers} profiles={profiles} comments={extra.comments} />,
+    recap: <RecapCard sales={base} customers={customers} orders={orders} quotations={quotations} activities={extra.activities} />,
+    forecast: <ForecastCard quotations={quotations} sales={sales} targets={targets} />,
     supporters: <SupportersBanner customers={customers} sales={sales} />,
     today: (
       <Card title={<span className="flex items-center gap-2">{t('today')}{myTasks.length > 0 && <Badge tone={myTasks.some((x) => x.due < td) ? 'bad' : 'warn'}>{myTasks.length}</Badge>}</span>}>
@@ -150,11 +173,11 @@ export default function Dashboard() {
     ),
     kpis: (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi href={`/sales?from=${from}&to=${to}`} label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} />
-        <Kpi label={t('total_customers')} value={<CountUp value={customers.length} format={(n) => Math.round(n).toLocaleString()} />} sub={`+${newCust} ${t('new_customers')}`} />
-        <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} />
+        <Kpi href={`/sales?from=${from}&to=${to}`} label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} spark={sparkSales} />
+        <Kpi label={t('total_customers')} value={<CountUp value={customers.length} format={(n) => Math.round(n).toLocaleString()} />} sub={`+${newCust} ${t('new_customers')}`} spark={sparkCust} />
+        <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} spark={sparkOrders} />
         <Kpi label={t('vs_last_year')} value={<CountUp value={thisMonth} format={(n) => money(n, undefined, 'USD')} />}
-          sub={<span className={cls(mChange !== null && mChange > 0 && 'text-ok', mChange !== null && mChange < 0 && 'text-bad')}>{mChange !== null && mChange > 0 ? '▲' : mChange !== null && mChange < 0 ? '▼' : ''} {fmtPct(mChange)} vs {money(lastYearMonth, undefined, 'USD')}</span>} />
+          sub={<span className={cls(mChange !== null && mChange > 0 && 'text-ok', mChange !== null && mChange < 0 && 'text-bad')}>{mChange !== null && mChange > 0 ? '▲' : mChange !== null && mChange < 0 ? '▼' : ''} {fmtPct(mChange)} vs {money(lastYearMonth, undefined, 'USD')}</span>} spark={sparkYoy} sparkTone={mChange !== null && mChange < 0 ? 'bad' : 'ok'} />
       </div>
     ),
     brand: (
@@ -264,7 +287,7 @@ export default function Dashboard() {
           {WIDGETS.map((w) => (
             <label key={w} className="flex items-center gap-1.5">
               <input type="checkbox" checked={!hidden.includes(w)} onChange={(e) => setLayout(order, e.target.checked ? hidden.filter((x) => x !== w) : [...hidden, w])} />
-              {w === 'kpis' ? WIDGET_LABEL[w] : t(WIDGET_LABEL[w])}
+              {['kpis', 'goals', 'leaderboard', 'ask', 'feed', 'recap', 'forecast'].includes(w) ? WIDGET_LABEL[w] : t(WIDGET_LABEL[w])}
             </label>
           ))}
           <button className="underline text-muted" onClick={() => setLayout([...WIDGETS], [])}>Reset</button>
@@ -288,12 +311,15 @@ export default function Dashboard() {
   );
 }
 
-function Kpi({ label, value, sub, href }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string }) {
+function Kpi({ label, value, sub, href, spark, sparkTone = 'fg' }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string; spark?: number[]; sparkTone?: 'fg' | 'ok' | 'bad' }) {
   const body = (
     <>
       <div className="text-xs text-muted">{label}</div>
-      <div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
-      {sub && <div className="text-xs text-muted mt-1">{sub}</div>}
+      <div className="flex items-end justify-between gap-2">
+        <div className="min-w-0"><div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
+        {sub && <div className="text-xs text-muted mt-1">{sub}</div>}</div>
+        {spark && spark.some((v) => v) && <Spark data={spark} className="w-16 sm:w-20 h-9 shrink-0 mb-0.5 hidden min-[380px]:block" tone={sparkTone} label={`${label}, last 12 months`} />}
+      </div>
     </>
   );
   return href ? <Link href={href} className="surface lift p-4 block" title="See the sales lines">{body}</Link> : <div className="surface lift p-4">{body}</div>;

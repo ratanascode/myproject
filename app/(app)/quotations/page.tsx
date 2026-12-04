@@ -9,6 +9,7 @@ import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { Board, ViewToggle, useViewMode } from '@/components/Board';
 import { Avatar, Person } from '@/components/Avatar';
 import { toast } from '@/components/Toast';
+import { celebrate } from '@/components/Celebrate';
 import { deleteWithUndo } from '@/lib/undo';
 import { download, toCSV, today } from '@/lib/utils';
 import type { Quotation } from '@/lib/types';
@@ -63,7 +64,7 @@ export default function Quotations() {
         ]} items={rows.filter((x) => status !== 'expired' || true)} column={(x) => x.status} rowKey={(x) => x.id} href={(x) => `/quotations/${x.id}`}
         canMove={(x) => can('quotations', 'edit') && x.status !== 'converted'}
         total={(xs) => money(xs.reduce((a, x) => a + x.total, 0))}
-        onMove={async (x, to) => { await db.update('quotations', x.id, { status: to }); await audit('edit', 'quotation', x.id, `${x.number} → ${to}`); toast(`${x.number} moved to ${to === 'rejected' ? 'Lost' : to}`); }}
+        onMove={async (x, to) => { await db.update('quotations', x.id, { status: to, updated_at: new Date().toISOString() }); if (to === 'accepted') celebrate({ title: '🤝 Quotation accepted!', sub: `${x.number} · ${money(x.total, x.rate)}`, big: true }); await audit('edit', 'quotation', x.id, `${x.number} → ${to}`); toast(`${x.number} moved to ${to === 'rejected' ? 'Lost' : to}`); }}
         card={(x) => <>
           <div className="flex justify-between gap-2"><span className="font-medium">{x.number}</span><span className="tabular-nums">{money(x.total, x.rate)}</span></div>
           <div className="text-xs text-muted truncate">{cname.get(x.customer_id || '') || '—'}</div>
@@ -73,7 +74,7 @@ export default function Quotations() {
         columns={[
           { key: 'number', label: 'No.', sort: (x) => x.number, render: (x) => <span className="font-medium">{x.number}</span> },
           { key: 'date', label: t('date'), sort: (x) => x.date, render: (x) => <span className="whitespace-nowrap">{x.date}</span> },
-          { key: 'customer', label: t('customer'), sort: (x) => cname.get(x.customer_id || '') || '', render: (x) => cname.get(x.customer_id || '') || '—' },
+          { key: 'customer', label: t('customer'), sort: (x) => cname.get(x.customer_id || '') || '', render: (x) => x.customer_id ? <Link href={`/customers/${x.customer_id}`} className="hover:underline">{cname.get(x.customer_id)}</Link> : '—' },
           { key: 'person', label: t('sales_person'), sort: (x) => pname.get(x.sales_person || '') || '', render: (x) => <Person p={profiles.find((p) => p.id === x.sales_person)} fallback="" /> },
           { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <span className="inline-flex gap-1"><Badge tone={STATUS_TONE[x.status]}>{x.status}</Badge>{x.valid_until && x.valid_until < td && ['draft', 'sent'].includes(x.status) && <Badge tone="bad">expired</Badge>}</span> },
           { key: 'valid', label: 'Valid until', sort: (x) => x.valid_until || '', render: (x) => <span className="whitespace-nowrap">{x.valid_until}</span> },

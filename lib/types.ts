@@ -168,3 +168,4 @@ export interface Doc {
   updated_at?: string;
 }
 export interface Layout { id: string; name: string; kind: DocKind; grid: any; is_default?: boolean; created_by?: string; created_at?: string }
+export interface Comment { id: string; entity: 'customer' | 'quotation' | 'order'; entity_id: string; body: string; mentions: string[]; by: string; by_name: string; created_at: string }

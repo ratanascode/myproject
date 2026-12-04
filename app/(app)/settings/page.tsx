@@ -12,6 +12,7 @@ import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
 import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
 import { LogoUpload } from '@/components/LogoUpload';
 import { Avatar } from '@/components/Avatar';
+import { AutomationSettings, FeelSettings } from '@/components/Automations';
 import { AppearanceSettings, BackupSettings, BrandSettings, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 
@@ -24,6 +25,7 @@ export default function Settings() {
     ...(admin ? [{ id: 'general', label: t('general') }] : []),
     { id: 'appearance', label: t('appearance') },
     ...(admin ? [{ id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'brands', label: t('brands') }] : []),
+    ...(admin ? [{ id: 'automations', label: 'Automations' }] : []),
     ...(admin || can('quotations', 'edit') ? [{ id: 'layouts', label: t('layouts') }] : []),
     ...(admin ? [{ id: 'labels', label: t('labels') }, { id: 'backup', label: t('backup') }] : []),
     { id: 'security', label: t('my_account') },
@@ -38,7 +40,8 @@ export default function Settings() {
       {cur === 'users' && (me?.role === 'admin' ? <Users /> : <Denied />)}
       {cur === 'targets' && <Targets />}
       {cur === 'labels' && <Labels />}
-      {cur === 'appearance' && <AppearanceSettings />}
+      {cur === 'appearance' && <div className="space-y-4"><AppearanceSettings /><FeelSettings /></div>}
+      {cur === 'automations' && <AutomationSettings />}
       {cur === 'brands' && <BrandSettings />}
       {cur === 'layouts' && <LayoutSettings />}
       {cur === 'backup' && (me?.role === 'admin' ? <BackupSettings /> : <Denied />)}

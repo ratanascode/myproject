@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { cls } from '@/lib/utils';
 import { Btn, Input, Modal, TableSkeleton } from './ui';
+import { goWithTransition } from '@/lib/viewTransition';
 import { toast } from './Toast';
 
 export interface Column<T> {
@@ -16,6 +17,8 @@ export interface Column<T> {
   /** shown on the phone card under the title (default true for all but the first column) */
   card?: boolean;
   className?: string;
+  /** click the cell to change it in place (tables only) */
+  edit?: { value: (r: T) => string; save: (r: T, v: string) => Promise<unknown> | void; options?: { value: string; label: string }[]; placeholder?: string; type?: string };
 }
 
 /**
@@ -58,8 +61,9 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
   }, [shown.length, sorted.length, pageSize]);
 
   const open = (r: T, e?: React.MouseEvent) => {
-    if (e && (e.target as HTMLElement).closest('a,button,input,select,label,textarea')) return;
-    if (onRowClick) onRowClick(r); else if (href) router.push(href(r));
+    if (e && (e.target as HTMLElement).closest('a,button,input,select,label,textarea,[data-edit]')) return;
+    if (e && href && (e.ctrlKey || e.metaKey)) { window.open(href(r), '_blank'); return; }
+    if (onRowClick) onRowClick(r); else if (href) goWithTransition(router, href(r), e?.currentTarget as HTMLElement | undefined);
   };
   const clickable = !!(href || onRowClick);
   const selected = sorted.filter((r) => sel.has(rowKey(r)));
@@ -93,7 +97,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
             return (
               <tr key={id} onClick={(e) => open(r, e)} className={cls(clickable && 'cursor-pointer', sel.has(id) && 'bg-panel', rowClass?.(r))}>
                 {bulk && <td><input type="checkbox" aria-label="Select row" checked={sel.has(id)} onChange={(e) => toggle(id, e.target.checked)} /></td>}
-                {columns.map((c) => <td key={c.key} className={cls(c.num && 'num', c.className)}>{c.render(r)}</td>)}
+                {columns.map((c) => c.edit ? <EditCell key={c.key} r={r} col={c} /> : <td key={c.key} className={cls(c.num && 'num', c.className)}>{c.render(r)}</td>)}
               </tr>
             );
           })}</tbody>
@@ -176,5 +180,36 @@ export function SavedViews<S>({ page, state, apply }: { page: string; state: S; 
         </Modal>
       )}
     </div>
+  );
+}
+
+/** A table cell you can click to change; saves on Enter or when you click away, Esc cancels. */
+function EditCell<T>({ r, col }: { r: T; col: Column<T> }) {
+  const e = col.edit!;
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState('');
+  const [flash, setFlash] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const done = useRef(false);
+  const start = () => { setV(e.value(r)); done.current = false; setEditing(true); };
+  const finish = async (save: boolean, value = v) => {
+    if (done.current) return; done.current = true;
+    setEditing(false);
+    if (!save || value === e.value(r)) return;
+    setBusy(true);
+    try { await e.save(r, value.trim()); setFlash(Date.now()); } catch (err: any) { toast('Could not save: ' + (err?.message || err), 'bad'); } finally { setBusy(false); }
+  };
+  const key = (ev: React.KeyboardEvent) => { if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } if (ev.key === 'Escape') { ev.preventDefault(); finish(false); } };
+  return (
+    <td data-edit className={cls(col.num && 'num', col.className, 'cell-edit', flash && 'cell-saved', busy && 'opacity-60')} key={flash}
+      onClick={(ev) => { ev.stopPropagation(); if (!editing && !(ev.target as HTMLElement).closest('a,button')) start(); }}
+      title={editing ? undefined : 'Click to change'}>
+      {editing ? (e.options
+        ? <select autoFocus className="cell-input" value={v} onChange={(ev) => finish(true, ev.target.value)} onBlur={() => finish(false)} onKeyDown={key}>
+            <option value="">—</option>{e.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        : <input autoFocus type={e.type || 'text'} className="cell-input" value={v} placeholder={e.placeholder} onChange={(ev) => setV(ev.target.value)} onBlur={() => finish(true)} onKeyDown={key} onFocus={(ev) => ev.target.select()} />)
+        : (e.value(r) ? col.render(r) : <span className="text-muted/60">{e.placeholder || 'Add…'}</span>)}
+    </td>
   );
 }

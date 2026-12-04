@@ -30,6 +30,7 @@ When the app gets new features that need new tables, run the matching file from 
 - `005_customer_logo.sql` — optional customer logo (postcards).
 - `006_branding_logo.sql` — logo and brand colour on the login screen.
 - `007_staff_photos.sql` — profile photos for staff.
+- `008_live_team.sql` — team comments & @mentions, live updates, team leaderboard, customer portal (accept quotes online).
 - `003_public_branding.sql` — company name/look on the login screen and installed app; staff logins.
 
 ## Where things are
