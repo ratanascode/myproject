@@ -80,8 +80,8 @@ export default function Login() {
       <div className="min-h-screen grid place-items-center p-4 lg:bg-canvas">
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center text-white lg:text-fg drop-shadow lg:drop-shadow-none">
-          <div className="text-2xl font-semibold tracking-tight">{t('app_name')}</div>
-          <div className="text-sm opacity-80 lg:text-muted mt-1">{settings.company.name}</div>
+          <div className="text-2xl font-semibold tracking-tight text-balance">{settings.company.name || t('app_name')}</div>
+          <div className="text-sm opacity-80 lg:text-muted mt-1">{t('app_name')}</div>
         </div>
         <form onSubmit={submit} className="surface p-6 space-y-4">
           {step === 'pw' ? (

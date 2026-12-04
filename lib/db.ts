@@ -14,6 +14,7 @@ export const uid = () =>
     : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 export type Filter = Record<string, any>;
+const WRITE_ONLY = new Set(['audit_log', 'share_links']);
 
 const P = 'crm:';
 const cache: Record<string, any[]> = {};
@@ -67,6 +68,15 @@ export const db = {
   async insert<T = any>(t: string, rows: any | any[]): Promise<T[]> {
     const arr = (Array.isArray(rows) ? rows : [rows]).map(stamp);
     if (supabase) {
+      // Write-only tables: people may add rows they are not allowed to read back
+      // (e.g. staff writing to the Activity Log), so don't ask for the row back.
+      if (WRITE_ONLY.has(t)) {
+        for (let i = 0; i < arr.length; i += 500) {
+          const { error } = await supabase.from(t).insert(arr.slice(i, i + 500));
+          if (error) throw error;
+        }
+        return arr;
+      }
       const out: any[] = [];
       for (let i = 0; i < arr.length; i += 500) {
         const { data, error } = await supabase.from(t).insert(arr.slice(i, i + 500)).select();

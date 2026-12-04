@@ -1,10 +1,15 @@
 import type { MetadataRoute } from 'next';
+import { getBranding } from '@/lib/branding-server';
 
-export default function manifest(): MetadataRoute.Manifest {
+export const revalidate = 300;
+
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const b = await getBranding();
   return {
-    name: 'Sales CRM',
-    short_name: 'Sales CRM',
-    description: 'Customers, quotations, orders and sales',
+    id: '/',
+    name: b.name,
+    short_name: b.shortName,
+    description: b.tagline || 'Customers, quotations, orders and sales',
     start_url: '/',
     scope: '/',
     display: 'standalone',

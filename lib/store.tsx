@@ -71,10 +71,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = lang;
   }, [theme, lang]);
 
-  async function loadSession() {
+  const applySettings = (v: any) => setSettings({ ...DEFAULT_SETTINGS, ...v, company: { ...DEFAULT_SETTINGS.company, ...(v.company || {}) }, quote: { ...DEFAULT_SETTINGS.quote, ...(v.quote || {}) } });
+
+  /** Company settings. Before login only the public branding (name, tagline, look) can be read. */
+  async function loadSettings(loggedIn: boolean) {
     const [s] = await db.list('settings', { id: 'app' }).catch(() => []);
-    if (s?.value) setSettings({ ...DEFAULT_SETTINGS, ...s.value, company: { ...DEFAULT_SETTINGS.company, ...s.value.company }, quote: { ...DEFAULT_SETTINGS.quote, ...s.value.quote } });
-    setRates(await db.list('exchange_rates').catch(() => []));
+    if (s?.value && Object.keys(s.value).length) {
+      applySettings(s.value);
+      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance })); } catch {}
+      return;
+    }
+    if (!loggedIn && supabase) {
+      const { data } = await supabase.rpc('public_branding').then((r) => r, () => ({ data: null } as any));
+      if (data && typeof data === 'object') {
+        applySettings({ company: data.company || {}, labels: data.labels?.app_name ? { app_name: data.labels.app_name } : {}, appearance: data.appearance || undefined });
+        try { localStorage.setItem('crm:branding', JSON.stringify(data)); } catch {}
+      }
+    }
+  }
+
+  async function loadSession() {
+    // show the last known company name instantly while the real settings load
+    try { const b = JSON.parse(localStorage.getItem('crm:branding') || 'null'); if (b) applySettings({ company: b.company || {}, labels: b.labels?.app_name ? { app_name: b.labels.app_name } : {}, appearance: b.appearance || undefined }); } catch {}
     let pid: string | null = null;
     if (supabase) {
       const { data } = await supabase.auth.getSession();
@@ -84,13 +102,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (pid) {
       const p = await db.get<Profile>('profiles', pid);
       if (p && p.active !== false) {
+        await loadSettings(true);
+        setRates(await db.list('exchange_rates').catch(() => []));
         setMe(p);
         if (p.prefs?.theme) setThemeS(p.prefs.theme);
         if (p.prefs?.lang) setLangS(p.prefs.lang);
         if (p.prefs?.appearance) setMyLook(p.prefs.appearance);
       }
     }
+    if (!pid) await loadSettings(false);
   }
+
+  // after logging in (or switching user), load the full settings and exchange rates
+  const meId = me?.id;
+  useEffect(() => {
+    if (!meId) return;
+    loadSettings(true);
+    db.list<ExchangeRate>('exchange_rates').then(setRates).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meId]);
+
+  useEffect(() => {
+    const n = settings.company?.name;
+    if (n) document.title = n;
+  }, [settings.company?.name]);
 
   const savePrefs = useCallback(async (patch: Record<string, any>) => {
     setMe((cur) => {

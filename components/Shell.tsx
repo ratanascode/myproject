@@ -132,7 +132,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
             </div>
             {nav(false)}
-            {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install Sales CRM on this phone</Link>}
+            {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
             <Toggles />
           </div>
         </div>
