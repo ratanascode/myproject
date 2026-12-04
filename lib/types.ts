@@ -147,3 +147,21 @@ export interface Task { id: string; customer_id: string; title: string; due: str
 export interface AuditEntry { id: string; user_id: string; user_name: string; action: string; entity: string; entity_id?: string; details?: string; at: string; }
 export interface Target { id: string; user_id: string; year: number; month: number; amount: number; }
 export interface ShareLink { id: string; token: string; kind: string; payload: any; expires_at?: string | null; created_at?: string; }
+
+export type DocKind = 'quotation' | 'invoice' | 'receipt' | 'delivery_note';
+export interface Doc {
+  id: string;
+  kind: Exclude<DocKind, 'quotation'>;
+  number: string;
+  order_id?: string | null;
+  customer_id: string | null;
+  date: string;
+  grid: any;
+  rate: number;
+  total: number;
+  amount?: number | null; // receipts: amount received
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+export interface Layout { id: string; name: string; kind: DocKind; grid: any; is_default?: boolean; created_by?: string; created_at?: string }

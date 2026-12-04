@@ -5,9 +5,10 @@ import { translate, Lang } from './i18n';
 import type { ExchangeRate, Level, Module, Profile } from './types';
 import { DEFAULT_SETTINGS, seedDemo } from './seed';
 import { fmtKHR, fmtUSD, rateOn, today } from './utils';
+import { Appearance, DEFAULT_APPEARANCE } from './backgrounds';
 
 export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
-type Settings = typeof DEFAULT_SETTINGS;
+type Settings = typeof DEFAULT_SETTINGS & { appearance?: Appearance; last_backup?: string };
 
 interface Ctx {
   ready: boolean;
@@ -18,6 +19,8 @@ interface Ctx {
   theme: 'light' | 'dark';
   lang: Lang;
   currency: CurrencyMode;
+  appearance: Appearance;
+  setAppearance: (a: Appearance) => void;
   setTheme: (t: 'light' | 'dark') => void;
   setLang: (l: Lang) => void;
   setCurrency: (c: CurrencyMode) => void;
@@ -45,11 +48,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeS] = useState<'light' | 'dark'>('light');
   const [lang, setLangS] = useState<Lang>('en');
   const [currency, setCurrencyS] = useState<CurrencyMode>('USD');
+  const [myLook, setMyLook] = useState<Appearance | null>(null);
 
   useEffect(() => {
     setThemeS(ls('pref:theme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') as any);
     setLangS(ls('pref:lang', 'en') as Lang);
     setCurrencyS(ls('pref:currency', 'USD') as CurrencyMode);
+    try { const a = localStorage.getItem('pref:appearance'); if (a) setMyLook(JSON.parse(a)); } catch {}
     (async () => {
       if (DEMO && !localStorage.getItem('crm:seeded')) await seedDemo();
       await loadSession();
@@ -82,6 +87,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMe(p);
         if (p.prefs?.theme) setThemeS(p.prefs.theme);
         if (p.prefs?.lang) setLangS(p.prefs.lang);
+        if (p.prefs?.appearance) setMyLook(p.prefs.appearance);
       }
     }
   }
@@ -100,9 +106,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setCurrency = (c: CurrencyMode) => { setCurrencyS(c); localStorage.setItem('pref:currency', c); };
 
   const currentRate = useMemo(() => rateOn(rates, today()), [rates]);
+  // personal choice > company default (Settings) > built-in default
+  const appearance: Appearance = { ...DEFAULT_APPEARANCE, ...(settings.appearance || {}), ...(myLook || {}) };
+  const setAppearance = (a: Appearance) => { setMyLook(a); try { localStorage.setItem('pref:appearance', JSON.stringify(a)); } catch {} savePrefs({ appearance: a }); };
 
   const value: Ctx = {
-    ready, me, settings, rates, currentRate, theme, lang, currency,
+    ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance,
     setTheme, setLang, setCurrency, setMe,
     t: (k) => translate(k, lang, settings.labels),
     can: (m, l = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)),

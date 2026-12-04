@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Arrow, Badge, Btn, Card, Denied, Empty, Input, PageHeader, Select, Textarea, PageSkeleton } from '@/components/ui';
+import { Arrow, Growth, Badge, Btn, Card, Denied, Empty, Input, PageHeader, Select, Textarea, PageSkeleton } from '@/components/ui';
 import { CustomerForm } from '@/components/CustomerForm';
 import { CountUp } from '@/components/motion';
 import { cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
@@ -125,12 +125,12 @@ export default function CustomerPage() {
           <div className="grid grid-cols-3 gap-3">
             <div className="surface lift p-4"><div className="text-xs text-muted">{y}</div><div className="font-semibold text-lg"><CountUp value={thisY} format={(n) => money(n)} /></div></div>
             <div className="surface lift p-4"><div className="text-xs text-muted">{y - 1}</div><div className="font-semibold text-lg"><CountUp value={lastY} format={(n) => money(n)} /></div></div>
-            <div className="surface lift p-4"><div className="text-xs text-muted">{t('growth')}</div><div className="font-semibold"><Arrow v={pct(thisY, lastY)} /> {fmtPct(pct(thisY, lastY))}</div></div>
+            <div className="surface lift p-4"><div className="text-xs text-muted">{t('growth')}</div><div className="font-semibold"><Growth cur={thisY} prev={lastY} /></div></div>
           </div>
           <Card title={`${t('sales_by_brand')} · ${y} vs ${y - 1}`} bodyClass="p-0">
             <div className="overflow-x-auto"><table className="tbl">
               <thead><tr><th>{t('brand')}</th><th className="num">{y}</th><th className="num">{y - 1}</th><th className="num">{t('growth')}</th></tr></thead>
-              <tbody>{byBrand.map((r) => <tr key={r.b}><td>{r.b}</td><td className="num">{money(r.a)}</td><td className="num">{money(r.p)}</td><td className="num"><Arrow v={r.g} /> {fmtPct(r.g)}</td></tr>)}</tbody>
+              <tbody>{byBrand.map((r) => <tr key={r.b}><td>{r.b}</td><td className="num">{money(r.a)}</td><td className="num">{money(r.p)}</td><td className="num"><Growth cur={r.a} prev={r.p} /></td></tr>)}</tbody>
             </table></div>
           </Card>
           <Card title={t('timeline')}>

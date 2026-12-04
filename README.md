@@ -23,6 +23,10 @@ Settings → General → *Reset demo data* starts the demo over.
 4. Turn on MFA (TOTP) in Supabase Auth so users can enable 2-factor login in Settings → Security.
 5. Deploy to Vercel (or any Node host) with the same two env vars.
 
+## Database updates
+When the app gets new features that need new tables, run the matching file from `supabase/migrations/` once in Supabase → SQL Editor:
+- `002_documents_layouts.sql` — invoices, receipts, delivery notes and saved layouts.
+
 ## Where things are
 
 | Area | Path |

@@ -224,14 +224,14 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
         grid = insertRow(grid, grid.meta.itemEnd);
         const e = grid.meta.itemEnd - 1; cells = { ...grid.cells };
         for (let c = 0; c < grid.cols.length; c++) cells[key(e, c)] = { ...(cells[key(e + 1, c)] || { v: '' }) };
-        cells[key(e, col.amount)] = { v: `=${ref(e, col.qty)}*${ref(e, col.price)}`, s: cells[key(e, col.amount)]?.s };
+        if (col.amount >= 0 && col.price >= 0) cells[key(e, col.amount)] = { v: `=${ref(e, col.qty)}*${ref(e, col.price)}`, s: cells[key(e, col.amount)]?.s };
         for (let c = 0; c < grid.cols.length; c++) cells[key(e + 1, c)] = { v: '', s: cells[key(e + 1, c)]?.s };
         r = e + 1;
       }
-      const put = (c: number, v: string) => (cells[key(r, c)] = { v, s: cells[key(r, c)]?.s });
+      const put = (c: number, v: string) => { if (c >= 0) cells[key(r, c)] = { v, s: cells[key(r, c)]?.s }; };
       put(col.no, String(r - itemStart + 1));
-      cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty)); put(col.price, String(it.price));
-      if (!cells[key(r, col.amount)]?.v) put(col.amount, `=${ref(r, col.qty)}*${ref(r, col.price)}`);
+      if (col.amount >= 0) cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty)); put(col.price, String(it.price));
+      if (col.amount >= 0 && col.price >= 0 && !cells[key(r, col.amount)]?.v) put(col.amount, `=${ref(r, col.qty)}*${ref(r, col.price)}`);
       commit({ ...grid, cells });
       setSel({ r0: r, c0: col.qty, r1: r, c1: col.qty });
     },

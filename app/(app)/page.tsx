@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
+import { BackupReminder } from '@/components/SettingsExtra';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
@@ -204,6 +205,7 @@ export default function Dashboard() {
       <PageHeader title={t('dashboard')} subtitle={mine ? 'Showing your own sales' : undefined}
         actions={<Btn onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>} />
 
+      <BackupReminder />
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <Select onChange={(e) => preset(e.target.value)} defaultValue="ty">
           <option value="tm">This month</option><option value="lm">Last month</option><option value="ty">This year</option><option value="ly">Last year</option>

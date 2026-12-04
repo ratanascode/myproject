@@ -18,13 +18,18 @@ export const DEFAULT_SETTINGS = {
     email: 'sales@mekongtrading.example',
   },
   quote: {
-    prefix: 'Q-', order_prefix: 'SO-', validity_days: 15, vat_pct: 10, item_rows: 12,
+    prefix: 'Q-', order_prefix: 'SO-', invoice_prefix: 'IV-', receipt_prefix: 'RC-', delivery_note_prefix: 'DN-', validity_days: 15, vat_pct: 10, item_rows: 12,
     terms: [
       '1. Prices are in USD and exclude delivery outside Phnom Penh unless stated.',
       '2. Payment: as per agreed payment terms. Bank: ABA / ACLEDA.',
       '3. Delivery within 3–5 working days after order confirmation.',
     ],
     footer: 'Thank you for your business! / សូមអរគុណចំពោះការគាំទ្រ!',
+    invoice_terms: [
+      '1. Please pay by the due date shown above.',
+      '2. Bank transfer: ABA / ACLEDA — please write the invoice number in the transfer note.',
+      '3. Goods remain the property of the seller until paid in full.',
+    ],
   },
   inactive_days: 60,
   due_soon_days: 3,

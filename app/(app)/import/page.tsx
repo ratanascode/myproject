@@ -177,6 +177,12 @@ export default function ImportPage() {
           old.forEach((s) => backup.push({ table: 'sales', row: s }));
           await db.remove('sales', old.map((s) => s.id));
         }
+        // use the existing spelling of a brand, so "Yarn Pro" and "YARN PRO" stay one brand
+        const products = await db.list<any>('products');
+        const brandKey = (b: string) => String(b || '').toLowerCase().replace(/[^a-z0-9\u1780-\u17ff]+/g, '');
+        const known = new Map<string, string>();
+        [...products.map((p) => p.brand), ...sales.map((x) => x.brand)].forEach((b) => { if (b && !known.has(brandKey(b))) known.set(brandKey(b), b); });
+        todo.forEach((r) => { const k = brandKey(r.data.brand); if (known.has(k)) r.data.brand = known.get(k); else known.set(k, r.data.brand); });
         const ins = todo.map((r) => {
           const d = r.data; const c = cmap.get(norm(d.customer))!;
           return { invoice_no: String(d.invoice_no || ''), date: d.date, customer_id: c.id, customer_name: c.name, brand: d.brand, product: d.product || '', sku: String(d.sku || ''), qty: d.qty ?? 1, unit_price: d.unit_price ?? d.amount, amount: d.amount, cost: d.cost, sales_person: findPerson(d.sales_person) || c.assigned_to || null, rate: rateOn(rates, d.date), import_id: importId };

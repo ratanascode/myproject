@@ -7,10 +7,12 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
-import { Grid, buildTemplate, key, readItems } from '@/lib/grid';
+import { Grid, buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid';
+import { layoutValues } from '@/lib/documents';
+import { SaveLayoutModal } from '@/components/LayoutModal';
 import { addDays, rateOn, today } from '@/lib/utils';
 import { nodesToPdf } from '@/lib/exporter';
-import type { GroupPrice, Quotation } from '@/lib/types';
+import type { GroupPrice, Layout, Quotation } from '@/lib/types';
 
 const TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
 
@@ -27,14 +29,16 @@ export default function QuotationEditor() {
   const [picker, setPicker] = useState(false);
   const [convert, setConvert] = useState(false);
   const [groupPrices, setGroupPrices] = useState<GroupPrice[]>([]);
+  const [layouts, setLayouts] = useState<Layout[] | null>(null);
+  const [saveLayout, setSaveLayout] = useState(false);
   const editor = useRef<GridEditorHandle>(null);
   const pageEl = useRef<HTMLDivElement>(null);
   const isNew = id === 'new';
 
-  useEffect(() => { db.list<GroupPrice>('group_prices').then(setGroupPrices); }, []);
+  useEffect(() => { db.list<GroupPrice>('group_prices').then(setGroupPrices); db.list<Layout>('layouts', { kind: 'quotation' }).then(setLayouts).catch(() => setLayouts([])); }, []);
 
   useEffect(() => {
-    if (loading || q) return;
+    if (loading || q || layouts === null) return;
     if (!isNew) {
       db.get<Quotation>('quotations', id).then((x) => { if (x) { setQ(x); setGrid(x.grid); } });
       return;
@@ -44,15 +48,21 @@ export default function QuotationEditor() {
     const number = `${settings.quote.prefix}${year}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
     const c = customers.find((x) => x.id === sp.get('customer'));
     const date = today();
-    const g = buildTemplate({
-      company: settings.company, number, date, validUntil: addDays(date, settings.quote.validity_days),
-      customer: c ? { name: c.name, company: c.company, phone: c.phone, address: c.address } : undefined,
-      salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows: settings.quote.item_rows,
-    });
+    const g = newGrid(layouts.find((l) => l.is_default) || null, { number, date, c });
     setQ({ id: '', number, customer_id: c?.id || null, date, valid_until: addDays(date, settings.quote.validity_days), status: 'draft', total: 0, rate: rateOn(rates, date), grid: g, created_by: me?.id, sales_person: c?.assigned_to || me?.id });
     setGrid(g);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, id]);
+  }, [loading, id, layouts]);
+
+  function newGrid(layout: Layout | null, o: { number: string; date: string; c?: any }) {
+    const validUntil = addDays(o.date, settings.quote.validity_days);
+    if (layout) return fromLayout(layout.grid, layoutValues({ number: o.number, date: o.date, ref1: validUntil, customer: o.c, salesPerson: me?.name }));
+    return buildTemplate({
+      company: settings.company, number: o.number, date: o.date, validUntil,
+      customer: o.c ? { name: o.c.name, company: o.c.company, phone: o.c.phone, address: o.c.address } : undefined,
+      salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows: settings.quote.item_rows,
+    });
+  }
 
   const totals = useMemo(() => (grid && q ? readItems(grid, q.rate) : { items: [], total: 0 }), [grid, q?.rate]); // eslint-disable-line
 
@@ -117,6 +127,15 @@ export default function QuotationEditor() {
     router.push('/quotations');
   }
 
+  function applyLayout(lid: string) {
+    if (dirty && !window.confirm('Switch to this layout? The page design changes; customer details and item lines are kept.')) return;
+    const layout = lid === 'builtin' ? null : (layouts || []).find((l) => l.id === lid) || null;
+    const items = readItems(grid!, q!.rate).items;
+    let g = newGrid(layout, { number: q!.number, date: q!.date, c: customer });
+    g = fillItems(g, items.map((it) => ({ sku: it.sku, name: it.name, unit: it.unit, qty: it.qty, price: it.price })));
+    setGrid(g); setDirty(true);
+  }
+
   async function duplicate() {
     const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
     const number = `${settings.quote.prefix}${today().slice(0, 4)}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
@@ -134,6 +153,11 @@ export default function QuotationEditor() {
           <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>
           <p className="text-sm text-muted">{customer?.name || 'No customer'} · {t('total')}: {money(totals.total, q.rate, 'BOTH')}</p>
         </div>
+        {canEdit && <Select className="max-w-[200px]" value="" aria-label="Apply a layout" onChange={(e) => { if (e.target.value) applyLayout(e.target.value); }}>
+          <option value="">Layout…</option><option value="builtin">Built-in quotation</option>
+          {(layouts || []).map((l) => <option key={l.id} value={l.id}>{l.name}{l.is_default ? ' (default)' : ''}</option>)}
+        </Select>}
+        {canEdit && <Btn onClick={() => setSaveLayout(true)}>Save as layout</Btn>}
         <Btn onClick={() => window.print()}>{t('print')}</Btn>
         {can('quotations', 'export') && <Btn onClick={pdf}>PDF</Btn>}
         {q.id && can('quotations', 'create') && <Btn onClick={duplicate}>Duplicate</Btn>}
@@ -158,6 +182,8 @@ export default function QuotationEditor() {
         onChange={(g) => { setGrid(g); setDirty(true); }}
         toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button>} />
 
+      {saveLayout && <SaveLayoutModal kind="quotation" grid={grid} values={layoutValues({ number: q.number, date: q.date, ref1: q.valid_until, customer, salesPerson: profiles.find((p) => p.id === q.sales_person)?.name || me?.name })}
+        onClose={() => { setSaveLayout(false); db.list<Layout>('layouts', { kind: 'quotation' }).then(setLayouts); }} />}
       {picker && <ProductPicker products={products} onPick={(id) => addProduct(id)} onClose={() => { setPicker(false); editor.current?.focus(); }} groupName={customer?.group_name} groupPrices={groupPrices} />}
       {convert && <ConvertModal onClose={() => setConvert(false)} q={q} items={totals.items} total={totals.total} products={products}
         onDone={async (orderId) => { await save({ status: 'converted' }); router.push(`/orders?highlight=${orderId}`); }} />}

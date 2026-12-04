@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Arrow, Btn, Denied, MultiSelect, PageHeader, Select, Tabs, TableSkeleton } from '@/components/ui';
+import { Arrow, Growth, Btn, Denied, MultiSelect, PageHeader, Select, Tabs, TableSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, cls, download, fmtPct, pct, toCSV, today } from '@/lib/utils';
 
 export default function Compare() {
@@ -87,7 +87,7 @@ export default function Compare() {
                   <td className="num text-muted">{money(r.a)}</td>
                   <td className="num">{money(r.b)}</td>
                   <td className={cls('num', r.diff > 0 && 'text-ok', r.diff < 0 && 'text-bad')}>{r.diff > 0 ? '+' : ''}{money(r.diff)}</td>
-                  <td className="num"><Arrow v={r.g} /> {fmtPct(r.g)}</td>
+                  <td className="num"><Growth cur={r.b} prev={r.a} /></td>
                   <td className="hidden sm:table-cell" title={`${ya}: ${money(r.a)} · ${yb}: ${money(r.b)}`}>
                     <div className="h-1 rounded-full bg-muted/40" style={{ width: `${(r.a / max) * 100}%` }} />
                     <div className="h-1.5 mt-0.5 rounded-full bg-fg" style={{ width: `${(r.b / max) * 100}%` }} />
@@ -96,7 +96,7 @@ export default function Compare() {
               );
             })}
           </tbody>
-          <tfoot><tr className="font-semibold"><td className="p-2">{t('total')}</td><td className="num p-2">{money(totA)}</td><td className="num p-2">{money(totB)}</td><td className="num p-2">{money(totB - totA)}</td><td className="num p-2"><Arrow v={pct(totB, totA)} /> {fmtPct(pct(totB, totA))}</td><td className="hidden sm:table-cell" /></tr></tfoot>
+          <tfoot><tr className="font-semibold"><td className="p-2">{t('total')}</td><td className="num p-2">{money(totA)}</td><td className="num p-2">{money(totB)}</td><td className="num p-2">{money(totB - totA)}</td><td className="num p-2"><Growth cur={totB} prev={totA} /></td><td className="hidden sm:table-cell" /></tr></tfoot>
         </table>
         {loading && <TableSkeleton rows={8} />}
       </div>

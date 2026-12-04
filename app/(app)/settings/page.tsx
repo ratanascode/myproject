@@ -8,14 +8,20 @@ import { DICT } from '@/lib/i18n';
 import { Badge, Btn, Card, Denied, Field, Input, MultiSelect, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
 import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
 import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
+import { AppearanceSettings, BackupSettings, BrandSettings, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 
 export default function Settings() {
   const { t, can, me } = useApp();
   const [tab, setTab] = useState('general');
+  useEffect(() => { const x = new URLSearchParams(window.location.search).get('tab'); if (x) setTab(x); }, []);
   const admin = me?.role === 'admin' || can('settings', 'edit');
   const tabs = [
-    ...(admin ? [{ id: 'general', label: t('general') }, { id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'labels', label: t('labels') }] : []),
+    ...(admin ? [{ id: 'general', label: t('general') }] : []),
+    { id: 'appearance', label: t('appearance') },
+    ...(admin ? [{ id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'brands', label: t('brands') }] : []),
+    ...(admin || can('quotations', 'edit') ? [{ id: 'layouts', label: t('layouts') }] : []),
+    ...(admin ? [{ id: 'labels', label: t('labels') }, { id: 'backup', label: t('backup') }] : []),
     { id: 'security', label: t('security') },
   ];
   const cur = tabs.find((x) => x.id === tab) ? tab : tabs[0].id;
@@ -28,6 +34,10 @@ export default function Settings() {
       {cur === 'users' && (me?.role === 'admin' ? <Users /> : <Denied />)}
       {cur === 'targets' && <Targets />}
       {cur === 'labels' && <Labels />}
+      {cur === 'appearance' && <AppearanceSettings />}
+      {cur === 'brands' && <BrandSettings />}
+      {cur === 'layouts' && <LayoutSettings />}
+      {cur === 'backup' && (me?.role === 'admin' ? <BackupSettings /> : <Denied />)}
       {cur === 'security' && <Security />}
     </div>
   );
@@ -211,26 +221,62 @@ function Users() {
   );
 }
 
+const parseAmount = (v: string) => { const n = parseFloat(String(v).replace(/[$,៛\s]/g, '')); return isFinite(n) ? n : NaN; };
+
 function Targets() {
   const { audit } = useApp();
   const [users, setUsers] = useState<Profile[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [year, setYear] = useState(new Date().getFullYear());
   const [vals, setVals] = useState<Record<string, string>>({});
-  useEffect(() => { db.list<Profile>('profiles').then(setUsers); db.list<Target>('targets').then(setTargets); }, []);
-  useEffect(() => { setVals(Object.fromEntries(targets.filter((x) => x.year === year).map((x) => [`${x.user_id}|${x.month}`, String(x.amount)]))); }, [targets, year]);
-  async function save() {
-    for (const [k, v] of Object.entries(vals)) {
-      const [uid, m] = k.split('|'); const ex = targets.find((x) => x.user_id === uid && x.year === year && x.month === +m);
-      if (ex && +v !== ex.amount) await db.update('targets', ex.id, { amount: +v || 0 });
-      if (!ex && +v) await db.insert('targets', { user_id: uid, year, month: +m, amount: +v });
+  const [state, setState] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
+  const load = async () => setTargets(await db.list<Target>('targets'));
+  useEffect(() => { db.list<Profile>('profiles').then((u) => setUsers(u.filter((x) => x.active !== false))); load(); }, []);
+  useEffect(() => { setVals(Object.fromEntries(targets.filter((x) => Number(x.year) === year).map((x) => [`${x.user_id}|${Number(x.month)}`, String(Number(x.amount))]))); setState({}); }, [targets, year]);
+
+  // Saves one cell. Called when you leave a box (Tab / click away) and by "Save all".
+  async function saveCell(k: string, quiet = false) {
+    const raw = (vals[k] ?? '').trim();
+    const [uid, m] = k.split('|');
+    const ex = targets.find((x) => x.user_id === uid && Number(x.year) === year && Number(x.month) === +m);
+    const amt = raw === '' ? 0 : parseAmount(raw);
+    if (Number.isNaN(amt)) { setState((s) => ({ ...s, [k]: 'error' })); if (!quiet) toast(`“${raw}” is not a number. Type an amount like 12000.`, 'bad'); return false; }
+    if (ex && Number(ex.amount) === amt) return true;
+    if (!ex && !amt) return true;
+    setState((s) => ({ ...s, [k]: 'saving' }));
+    try {
+      if (ex) await db.update('targets', ex.id, { amount: amt });
+      else await db.insert('targets', { user_id: uid, year, month: +m, amount: amt });
+      setState((s) => ({ ...s, [k]: 'saved' }));
+      return true;
+    } catch (e: any) {
+      setState((s) => ({ ...s, [k]: 'error' }));
+      if (!quiet) toast('Could not save target: ' + (e.message || e), 'bad');
+      return false;
     }
-    await audit('edit', 'targets', undefined, String(year)); setTargets(await db.list('targets')); toast('Saved');
   }
+  async function saveAll() {
+    let ok = true;
+    for (const k of Object.keys(vals)) ok = (await saveCell(k, true)) && ok;
+    await load();
+    if (ok) { await audit('edit', 'targets', undefined, String(year)); toast(`Targets for ${year} saved`); }
+    else toast('Some targets were not saved. Boxes marked in red need a plain number.', 'bad');
+  }
+  const total = (uid: string) => MONTHS.reduce((a, _, i) => a + (parseAmount(vals[`${uid}|${i + 1}`] || '0') || 0), 0);
+
   return (
-    <Card title={<span className="flex gap-2 items-center">Monthly sales targets (USD) <Select value={year} onChange={(e) => setYear(+e.target.value)}>{[year - 1, year, year + 1].map((y) => <option key={y}>{y}</option>)}</Select></span>} actions={<Btn variant="primary" onClick={save}>Save</Btn>} bodyClass="p-0">
-      <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Sales person</th>{MONTHS.map((m) => <th key={m}>{m}</th>)}</tr></thead>
-        <tbody>{users.map((u) => <tr key={u.id}><td className="whitespace-nowrap">{u.name}</td>{MONTHS.map((_, i) => <td key={i} className="p-1"><input className="w-20 bg-transparent border border-line rounded px-1 h-7 text-right text-sm" value={vals[`${u.id}|${i + 1}`] || ''} onChange={(e) => setVals({ ...vals, [`${u.id}|${i + 1}`]: e.target.value })} /></td>)}</tr>)}</tbody></table></div>
+    <Card title={<span className="flex gap-2 items-center">Monthly sales targets (USD) <Select value={year} onChange={(e) => setYear(+e.target.value)}>{[new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1].map((y) => <option key={y}>{y}</option>)}</Select></span>}
+      actions={<Btn variant="primary" onClick={saveAll}>Save all</Btn>} bodyClass="p-0">
+      <p className="px-5 pt-4 text-xs text-muted">Type an amount in USD, e.g. 12000. Each box saves by itself when you move to the next one.</p>
+      <div className="overflow-x-auto"><table className="tbl"><thead><tr><th>Sales person</th>{MONTHS.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Year</th></tr></thead>
+        <tbody>{users.map((u) => <tr key={u.id}><td className="whitespace-nowrap">{u.name}</td>{MONTHS.map((_, i) => {
+          const k = `${u.id}|${i + 1}`; const st = state[k];
+          return <td key={i} className="p-1"><input inputMode="decimal" aria-label={`${u.name} ${MONTHS[i]} ${year}`}
+            className={`w-20 bg-bg border rounded px-1 h-7 text-right text-sm outline-none focus:border-fg ${st === 'error' ? 'border-bad' : st === 'saved' ? 'border-ok' : 'border-line'}`}
+            value={vals[k] || ''} onChange={(e) => { setVals({ ...vals, [k]: e.target.value }); setState((s) => ({ ...s, [k]: undefined as any })); }}
+            onBlur={async () => { if (await saveCell(k)) load(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></td>;
+        })}<td className="num font-medium">${total(u.id).toLocaleString()}</td></tr>)}</tbody></table></div>
     </Card>
   );
 }

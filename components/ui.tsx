@@ -174,6 +174,15 @@ export function PageSkeleton({ rows = 6, kpis = false }: { rows?: number; kpis?:
   );
 }
 
+/** Growth from `prev` to `cur`: arrow + %, "New" when there was nothing before, "—" when both are zero. */
+export function Growth({ cur, prev }: { cur: number; prev: number }) {
+  if (!prev && !cur) return <span className="text-muted">—</span>;
+  if (!prev) return <span className="text-ok text-xs font-medium">New</span>;
+  const g = ((cur - prev) / Math.abs(prev)) * 100;
+  if (Math.abs(g) < 0.05) return <span className="text-muted">0.0%</span>;
+  return <span className={g > 0 ? 'text-ok' : 'text-bad'}>{g > 0 ? '▲' : '▼'} {g > 0 ? '+' : ''}{g.toFixed(1)}%</span>;
+}
+
 export function Arrow({ v }: { v: number | null }) {
   if (v === null || !isFinite(v) || v === 0) return <span className="text-muted">–</span>;
   return v > 0 ? <span className="text-ok">▲</span> : <span className="text-bad">▼</span>;

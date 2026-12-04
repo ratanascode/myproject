@@ -14,6 +14,8 @@ export interface GridMeta {
   itemStart: number; itemEnd: number;
   col: { no: number; sku: number; name: number; unit: number; qty: number; price: number; amount: number };
   totalCell?: string; // "r,c"
+  discountCell?: string;
+  paidCell?: string;
 }
 export interface Grid { cols: number[]; rows: number[]; cells: Record<string, Cell>; merges: Merge[]; margin: number; meta: GridMeta }
 
@@ -143,7 +145,9 @@ export function deleteRow(g: Grid, at: number): Grid {
   for (const [k, cell] of Object.entries(g.cells)) {
     const [r, c] = k.split(',').map(Number);
     if (r === at) continue;
-    const nc = cell.v.startsWith('=') ? { ...cell, v: shiftRefs(cell.v, 'r', at + 1, -1) } : cell;
+    // a range that ends on the deleted row now ends on the row above it, e.g. SUM(G12:G25) without row 25 → SUM(G12:G24)
+    const trimmed = cell.v.startsWith('=') ? cell.v.replace(/([A-Z]+)(\d+):([A-Z]+)(\d+)/g, (m, c1, r1, c2, r2) => (+r2 - 1 === at && +r1 - 1 < at ? `${c1}${r1}:${c2}${at}` : m)) : cell.v;
+    const nc = trimmed.startsWith('=') ? { ...cell, v: shiftRefs(trimmed, 'r', at + 1, -1) } : cell;
     cells[key(r > at ? r - 1 : r, c)] = nc;
   }
   const rows = [...g.rows]; rows.splice(at, 1);
@@ -218,6 +222,16 @@ export interface TemplateInfo {
   footer: string;
   vatPct: number;
   itemRows?: number;
+  /** document title, e.g. INVOICE (default QUOTATION) */
+  title?: string; kmTitle?: string;
+  /** reference lines under No./Date, e.g. [['Due date', '2026-12-31'], ['Order No.', 'SO-…']] */
+  refs?: [string, string][];
+  /** false = delivery note (quantities only, no prices) */
+  prices?: boolean;
+  discount?: number;
+  /** invoice: amount already paid → adds Paid and Balance due rows */
+  paid?: number;
+  signLeft?: string; signRight?: string;
 }
 
 export function buildTemplate(t: TemplateInfo): Grid {
@@ -232,16 +246,19 @@ export function buildTemplate(t: TemplateInfo): Grid {
 
   // header
   set(0, t.company.name, { b: true, size: 16, va: 'bottom' }); merge(0, 4);
-  set(4, 'QUOTATION', { b: true, size: 18, ha: 'right', va: 'bottom' }); merge(4, 3); row(11);
+  set(4, t.title || 'QUOTATION', { b: true, size: 18, ha: 'right', va: 'bottom' }); merge(4, 3); row(11);
   set(0, t.company.tagline || '', { size: 8, i: true }); merge(0, 4);
-  set(4, 'សម្រង់តម្លៃ', { size: 10, ha: 'right' }); merge(4, 3); row(6);
+  set(4, t.kmTitle ?? 'សម្រង់តម្លៃ', { size: 10, ha: 'right' }); merge(4, 3); row(6);
   set(0, t.company.address, { size: 8, wrap: true }); merge(0, 3);
   set(3, 'No.', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.number, { size: 9, b: true, ha: 'right' }); merge(5, 2); row(6);
   set(0, `Tel: ${t.company.phone}   Email: ${t.company.email}`, { size: 8 }); merge(0, 3);
   set(3, 'Date', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.date, { size: 9, ha: 'right', fmt: 'date' }); merge(5, 2); row(6);
-  set(3, 'Valid until', { size: 9, ha: 'right' }); merge(3, 2); set(5, t.validUntil, { size: 9, ha: 'right', fmt: 'date' }); merge(5, 2);
-  for (let c = 0; c < 7; c++) cells[key(r, c)] = { ...(cells[key(r, c)] || { v: '' }), s: { ...(cells[key(r, c)]?.s || {}), bb: 2 } };
-  merge(0, 3); row(6);
+  const refs = t.refs ?? [['Valid until', t.validUntil]];
+  refs.forEach(([label, value], i) => {
+    set(3, label, { size: 9, ha: 'right' }); merge(3, 2); set(5, value, { size: 9, ha: 'right', fmt: 'date' }); merge(5, 2);
+    if (i === refs.length - 1) for (let c = 0; c < 7; c++) cells[key(r, c)] = { ...(cells[key(r, c)] || { v: '' }), s: { ...(cells[key(r, c)]?.s || {}), bb: 2 } };
+    merge(0, 3); row(6);
+  });
   row(4);
   // bill to
   set(0, 'BILL TO / ជូនចំពោះ', { b: true, size: 8, shade: '#e5e5e5', bt: 1, bb: 1, bl: 1, br: 1 }); merge(0, 4);
@@ -252,6 +269,7 @@ export function buildTemplate(t: TemplateInfo): Grid {
   set(0, t.customer?.phone ? 'Tel: ' + t.customer.phone : '', { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
   set(0, t.customer?.address || '', { size: 9, wrap: true, bl: 1, br: 1, bb: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1, bb: 1 }); merge(4, 3); row(9);
   row(4);
+  if (t.prices === false) return finishDeliveryNote(t, { cols, rows, cells, merges, r });
   // table header
   const hdr = ['No.', 'Code', 'Description / ការពិពណ៌នា', 'Unit', 'Qty', 'Unit Price', 'Amount (USD)'];
   hdr.forEach((h, c) => set(c, h, { b: true, size: 8, ha: c === 2 ? 'left' : 'center', va: 'middle', shade: '#d4d4d4', bt: 1, bb: 1, bl: 1, br: 1, wrap: true }));
@@ -273,11 +291,16 @@ export function buildTemplate(t: TemplateInfo): Grid {
   const lab = (text: string, s: CellStyle = {}) => { set(3, text, { ha: 'right', size: 9, ...s }); merge(3, 3); };
   lab('Subtotal / សរុបរង'); set(6, `=SUM(${ref(itemStart, 6)}:${ref(itemEnd, 6)})`, { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 });
   const sub = r; row(6.5);
-  lab('Discount / បញ្ចុះតម្លៃ'); set(6, '0', { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); const disc = r; row(6.5);
+  lab('Discount / បញ្ចុះតម្លៃ'); set(6, String(t.discount ?? 0), { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); const disc = r; row(6.5);
   lab(`VAT ${t.vatPct}% / អាករ`); set(6, `=(${ref(sub, 6)}-${ref(disc, 6)})*${t.vatPct}%`, { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); const vat = r; row(6.5);
   lab('TOTAL (USD) / សរុប', { b: true, size: 10 }); set(6, `=${ref(sub, 6)}-${ref(disc, 6)}+${ref(vat, 6)}`, { b: true, ha: 'right', fmt: 'usd', size: 10, shade: '#e5e5e5', bt: 2, bb: 2, bl: 2, br: 2 });
   const tot = r; row(7.5);
   lab('TOTAL (KHR) / សរុបជារៀល', { size: 9 }); set(6, `=${ref(tot, 6)}*RATE`, { ha: 'right', fmt: 'khr', size: 9, bl: 1, br: 1, bb: 1 }); row(6.5);
+  let paidCell: string | undefined;
+  if (t.paid !== undefined) {
+    lab('Paid / បានបង់'); set(6, String(t.paid), { ha: 'right', fmt: 'usd', size: 9, bl: 1, br: 1, bb: 1 }); paidCell = key(r, 6); const pr = r; row(6.5);
+    lab('BALANCE DUE / នៅខ្វះ', { b: true, size: 10 }); set(6, `=${ref(tot, 6)}-${ref(pr, 6)}`, { b: true, ha: 'right', fmt: 'usd', size: 10, bt: 2, bb: 2, bl: 2, br: 2 }); row(7.5);
+  }
   set(3, '', {}); merge(3, 3); set(6, '', { size: 7, ha: 'right', i: true });
   cells[key(r, 3)] = { v: 'Exchange rate: 1 USD = ', s: { size: 7, ha: 'right', i: true } };
   cells[key(r, 6)] = { v: '=RATE', s: { size: 7, ha: 'right', i: true, fmt: 'khr' } }; row(5);
@@ -285,8 +308,8 @@ export function buildTemplate(t: TemplateInfo): Grid {
   set(0, 'TERMS & CONDITIONS / លក្ខខណ្ឌ', { b: true, size: 8, bb: 1 }); merge(0, 7); row(6);
   t.terms.forEach((line) => { set(0, line, { size: 8, wrap: true }); merge(0, 7); row(5); });
   row(8);
-  set(0, 'Prepared by / រៀបចំដោយ', { size: 8, ha: 'center' }); merge(0, 3);
-  set(4, 'Customer acceptance / ការយល់ព្រម', { size: 8, ha: 'center' }); merge(4, 3); row(6);
+  set(0, t.signLeft || 'Prepared by / រៀបចំដោយ', { size: 8, ha: 'center' }); merge(0, 3);
+  set(4, t.signRight || 'Customer acceptance / ការយល់ព្រម', { size: 8, ha: 'center' }); merge(4, 3); row(6);
   row(14);
   set(0, '________________________', { size: 8, ha: 'center' }); merge(0, 3);
   set(4, '________________________', { size: 8, ha: 'center' }); merge(4, 3); row(6);
@@ -296,7 +319,7 @@ export function buildTemplate(t: TemplateInfo): Grid {
 
   return {
     cols, rows, cells, merges, margin: 10,
-    meta: { itemStart, itemEnd, col: { no: 0, sku: 1, name: 2, unit: 3, qty: 4, price: 5, amount: 6 }, totalCell: key(tot, 6) },
+    meta: { itemStart, itemEnd, col: { no: 0, sku: 1, name: 2, unit: 3, qty: 4, price: 5, amount: 6 }, totalCell: key(tot, 6), discountCell: key(disc, 6), paidCell },
   };
 }
 
@@ -311,7 +334,7 @@ export function fillItems(g: Grid, items: { sku: string; name: string; unit: str
     cells[key(r, g.meta.col.name)] = { v: it.name, s: st(g.meta.col.name) };
     cells[key(r, g.meta.col.unit)] = { v: it.unit, s: st(g.meta.col.unit) };
     cells[key(r, g.meta.col.qty)] = { v: String(it.qty), s: st(g.meta.col.qty) };
-    cells[key(r, g.meta.col.price)] = { v: String(it.price), s: st(g.meta.col.price) };
+    if (g.meta.col.price >= 0) cells[key(r, g.meta.col.price)] = { v: String(it.price), s: st(g.meta.col.price) };
   });
   return { ...g, cells };
 }
@@ -322,12 +345,120 @@ export function readItems(g: Grid, rate: number) {
   for (let r = g.meta.itemStart; r <= g.meta.itemEnd; r++) {
     const v = (c: number) => g.cells[key(r, c)]?.v || '';
     const name = v(g.meta.col.name), sku = v(g.meta.col.sku);
-    const qty = get(r, g.meta.col.qty), price = get(r, g.meta.col.price);
+    const qty = get(r, g.meta.col.qty), price = g.meta.col.price >= 0 ? get(r, g.meta.col.price) : 0;
     if (!name && !sku) continue;
-    items.push({ sku, name, unit: v(g.meta.col.unit), qty, price, amount: get(r, g.meta.col.amount) || qty * price });
+    items.push({ sku, name, unit: v(g.meta.col.unit), qty, price, amount: (g.meta.col.amount >= 0 ? get(r, g.meta.col.amount) : 0) || qty * price });
   }
   let total = 0;
   if (g.meta.totalCell) { const [r, c] = g.meta.totalCell.split(',').map(Number); total = get(r, c); }
   else total = items.reduce((a, b) => a + b.amount, 0);
   return { items, total };
+}
+
+
+// ---------- delivery note (quantities, no prices) ----------
+function finishDeliveryNote(t: TemplateInfo, b: { cols: number[]; rows: number[]; cells: Record<string, Cell>; merges: Merge[]; r: number }): Grid {
+  // same 7 columns so the header above lines up: No | Code | Description | Unit | Qty | Received | Remark
+  const { cols, rows, cells, merges } = b; let r = b.r;
+  const set = (c: number, v: string, s: CellStyle = {}) => (cells[key(r, c)] = { v, s });
+  const merge = (c: number, cs: number, rs = 1) => merges.push({ r, c, rs, cs });
+  const row = (h = 6.5) => { rows.push(h); r++; };
+  const hdr = ['No.', 'Code', 'Description / ការពិពណ៌នា', 'Unit', 'Qty', 'Received', 'Remark / ផ្សេងៗ'];
+  hdr.forEach((h, c) => set(c, h, { b: true, size: 8, ha: c === 2 ? 'left' : 'center', va: 'middle', shade: '#d4d4d4', bt: 1, bb: 1, bl: 1, br: 1, wrap: true }));
+  row(8);
+  const itemStart = r;
+  for (let i = 0; i < (t.itemRows ?? 12); i++) {
+    const bd = { bl: 1, br: 1, bb: 1 } as CellStyle;
+    set(0, '', { ...bd, ha: 'center', size: 9 }); set(1, '', { ...bd, size: 8 }); set(2, '', { ...bd, size: 9, wrap: true });
+    set(3, '', { ...bd, ha: 'center', size: 9 }); set(4, '', { ...bd, ha: 'right', size: 9, fmt: 'num' });
+    set(5, '', { ...bd, ha: 'right', size: 9 }); set(6, '', { ...bd, size: 8 });
+    row(6.5);
+  }
+  const itemEnd = r - 1;
+  set(0, 'Total quantity / បរិមាណសរុប', { ha: 'right', size: 9, b: true }); merge(0, 4);
+  set(4, `=SUM(${ref(itemStart, 4)}:${ref(itemEnd, 4)})`, { b: true, ha: 'right', fmt: 'num', size: 9, bt: 2, bb: 2, bl: 2, br: 2 }); row(7.5);
+  row(4);
+  set(0, 'Please check the goods on delivery. Report missing or damaged items within 24 hours. / សូមពិនិត្យទំនិញពេលទទួល', { size: 8, wrap: true, i: true }); merge(0, 7); row(9);
+  row(6);
+  set(0, t.signLeft || 'Delivered by / អ្នកដឹកជញ្ជូន', { size: 8, ha: 'center' }); merge(0, 3);
+  set(4, t.signRight || 'Received by / អ្នកទទួល', { size: 8, ha: 'center' }); merge(4, 3); row(6);
+  row(16);
+  set(0, '________________________', { size: 8, ha: 'center' }); merge(0, 3); set(4, '________________________', { size: 8, ha: 'center' }); merge(4, 3); row(6);
+  set(0, 'Name / Date', { size: 7, ha: 'center' }); merge(0, 3); set(4, 'Name / Signature / Date', { size: 7, ha: 'center' }); merge(4, 3); row(5);
+  row(4);
+  set(0, t.footer, { size: 8, ha: 'center', i: true, bt: 1 }); merge(0, 7); row(7);
+  return { cols, rows, cells, merges, margin: 10, meta: { itemStart, itemEnd, col: { no: 0, sku: 1, name: 2, unit: 3, qty: 4, price: -1, amount: -1 } } };
+}
+
+// ---------- receipt ----------
+export interface ReceiptInfo {
+  company: TemplateInfo['company']; number: string; date: string;
+  customer?: TemplateInfo['customer']; amount: number; method: string; forDoc: string;
+  invoiceTotal: number; paidBefore: number; footer: string;
+}
+export function buildReceipt(t: ReceiptInfo): Grid {
+  const cols = [45, 50, 45, 50]; // 190mm
+  const rows: number[] = []; const cells: Record<string, Cell> = {}; const merges: Merge[] = [];
+  let r = 0;
+  const set = (c: number, v: string, s: CellStyle = {}) => (cells[key(r, c)] = { v, s });
+  const merge = (c: number, cs: number) => merges.push({ r, c, rs: 1, cs });
+  const row = (h = 7) => { rows.push(h); r++; };
+  const line = (label: string, value: string, s: CellStyle = {}) => { set(0, label, { size: 9, va: 'middle' }); set(1, value, { size: 10, bb: 1, ...s }); merge(1, 3); row(8); };
+  set(0, t.company.name, { b: true, size: 16, va: 'bottom' }); merge(0, 2); set(2, 'RECEIPT', { b: true, size: 18, ha: 'right', va: 'bottom' }); merge(2, 2); row(11);
+  set(0, t.company.address, { size: 8, wrap: true }); merge(0, 2); set(2, 'បង្កាន់ដៃទទួលប្រាក់', { size: 10, ha: 'right' }); merge(2, 2); row(7);
+  set(0, `Tel: ${t.company.phone}   Email: ${t.company.email}`, { size: 8 }); merge(0, 2);
+  set(2, 'No.', { size: 9, ha: 'right' }); set(3, t.number, { size: 9, b: true, ha: 'right' }); row(6);
+  for (let c = 0; c < 4; c++) cells[key(r, c)] = { v: '', s: { bb: 2 } };
+  set(2, 'Date', { size: 9, ha: 'right', bb: 2 }); set(3, t.date, { size: 9, ha: 'right', fmt: 'date', bb: 2 }); merge(0, 2); row(6);
+  row(8);
+  line('Received from / ទទួលពី', t.customer?.name || '', { b: true });
+  line('Company / ក្រុមហ៊ុន', t.customer?.company || '');
+  line('For / សម្រាប់', t.forDoc);
+  line('Payment method / វិធីបង់', t.method);
+  row(6);
+  set(0, 'AMOUNT RECEIVED (USD) / ចំនួនទឹកប្រាក់', { b: true, size: 10, va: 'middle' }); merge(0, 2);
+  set(2, String(t.amount), { b: true, size: 16, ha: 'right', fmt: 'usd', shade: '#e5e5e5', bt: 2, bb: 2, bl: 2, br: 2 }); merge(2, 2); const amt = r; row(13);
+  set(0, 'In riel / ជាប្រាក់រៀល', { size: 9 }); merge(0, 2); set(2, `=${ref(amt, 2)}*RATE`, { size: 10, ha: 'right', fmt: 'khr' }); merge(2, 2); row(8);
+  set(0, 'Exchange rate: 1 USD =', { size: 7, i: true }); merge(0, 2); set(2, '=RATE', { size: 7, i: true, ha: 'right', fmt: 'khr' }); merge(2, 2); row(6);
+  row(6);
+  set(0, 'Invoice total / សរុបវិក្កយបត្រ', { size: 9 }); merge(0, 2); set(2, String(t.invoiceTotal), { size: 9, ha: 'right', fmt: 'usd' }); merge(2, 2); const it = r; row(7);
+  set(0, 'Paid before / បានបង់មុន', { size: 9 }); merge(0, 2); set(2, String(t.paidBefore), { size: 9, ha: 'right', fmt: 'usd' }); merge(2, 2); const pb = r; row(7);
+  set(0, 'This payment / ការបង់លើកនេះ', { size: 9 }); merge(0, 2); set(2, `=${ref(amt, 2)}`, { size: 9, ha: 'right', fmt: 'usd' }); merge(2, 2); row(7);
+  set(0, 'Balance remaining / នៅខ្វះ', { b: true, size: 10 }); merge(0, 2); set(2, `=${ref(it, 2)}-${ref(pb, 2)}-${ref(amt, 2)}`, { b: true, size: 10, ha: 'right', fmt: 'usd', bt: 1 }); merge(2, 2); row(8);
+  row(20);
+  set(0, 'Paid by / អ្នកបង់', { size: 8, ha: 'center' }); merge(0, 2); set(2, 'Received by / អ្នកទទួល', { size: 8, ha: 'center' }); merge(2, 2); row(6);
+  row(16);
+  set(0, '________________________', { size: 8, ha: 'center' }); merge(0, 2); set(2, '________________________', { size: 8, ha: 'center' }); merge(2, 2); row(6);
+  row(10);
+  set(0, t.footer, { size: 8, ha: 'center', i: true, bt: 1 }); merge(0, 4); row(7);
+  return { cols, rows, cells, merges, margin: 10, meta: { itemStart: r + 100, itemEnd: r + 99, col: { no: -1, sku: -1, name: -1, unit: -1, qty: -1, price: -1, amount: -1 }, totalCell: key(amt, 2) } };
+}
+
+// ---------- saved layouts ----------
+// A layout is a document grid with its details swapped for {{tokens}} and the item rows emptied.
+export type LayoutValues = Record<string, string>;
+const TOKENS = ['number', 'date', 'ref1', 'ref2', 'customer.name', 'customer.company', 'customer.address', 'sales_person'];
+
+export function toLayout(g: Grid, v: LayoutValues): Grid {
+  const cells: Record<string, Cell> = {};
+  for (const [k, c] of Object.entries(g.cells)) {
+    let val = c.v;
+    if (val && !val.startsWith('=')) {
+      for (const t of TOKENS) if (v[t] && val === v[t]) { val = `{{${t}}}`; break; }
+      if (v['customer.phone'] && val === 'Tel: ' + v['customer.phone']) val = 'Tel: {{customer.phone}}';
+    }
+    cells[k] = { ...c, v: val };
+  }
+  const { itemStart, itemEnd, col } = g.meta;
+  for (let r = itemStart; r <= itemEnd; r++) for (const c of [col.no, col.sku, col.name, col.unit, col.qty, col.price])
+    if (c >= 0 && cells[key(r, c)]) cells[key(r, c)] = { ...cells[key(r, c)], v: '' };
+  if (g.meta.discountCell && cells[g.meta.discountCell]) cells[g.meta.discountCell] = { ...cells[g.meta.discountCell], v: '{{discount}}' };
+  if (g.meta.paidCell && cells[g.meta.paidCell]) cells[g.meta.paidCell] = { ...cells[g.meta.paidCell], v: '{{paid}}' };
+  return { ...g, cells };
+}
+
+export function fromLayout(layout: Grid, v: LayoutValues): Grid {
+  const cells: Record<string, Cell> = {};
+  for (const [k, c] of Object.entries(layout.cells)) cells[k] = { ...c, v: c.v.replace(/\{\{([\w.]+)\}\}/g, (_m, t) => v[t] ?? '') };
+  return JSON.parse(JSON.stringify({ ...layout, cells }));
 }

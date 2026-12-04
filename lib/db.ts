@@ -88,6 +88,19 @@ export const db = {
     writeLocal(t, readLocal(t).map((r) => (r.id === id ? (out = { ...r, ...patch }) : r)));
     return out;
   },
+  /** Update every row matching the filter (e.g. rename a brand everywhere). Returns rows changed (demo mode) or -1. */
+  async updateWhere(t: string, f: Filter, patch: any): Promise<number> {
+    if (supabase) {
+      let q: any = supabase.from(t).update(patch);
+      for (const [k, v] of Object.entries(f)) q = q.eq(k, v);
+      const { error } = await q;
+      if (error) throw error;
+      return -1;
+    }
+    let n = 0;
+    writeLocal(t, readLocal(t).map((r) => (match(r, f) ? (n++, { ...r, ...patch }) : r)));
+    return n;
+  },
   async upsert(t: string, rows: any[]) {
     if (supabase) {
       const { error } = await supabase.from(t).upsert(rows);

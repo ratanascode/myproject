@@ -93,6 +93,13 @@ export const DICT: Record<string, { en: string; km: string }> = {
   general: { en: 'General', km: 'ទូទៅ' },
   security: { en: 'Security', km: 'សុវត្ថិភាព' },
   targets: { en: 'Sales targets', km: 'គោលដៅលក់' },
+  appearance: { en: 'Appearance', km: 'រូបរាង' },
+  layouts: { en: 'Layouts', km: 'ប្លង់ឯកសារ' },
+  backup: { en: 'Backup', km: 'ការបម្រុងទុក' },
+  documents: { en: 'Documents', km: 'ឯកសារ' },
+  invoice: { en: 'Invoice', km: 'វិក្កយបត្រ' },
+  receipt: { en: 'Receipt', km: 'បង្កាន់ដៃ' },
+  delivery_note: { en: 'Delivery note', km: 'លិខិតដឹកជញ្ជូន' },
 };
 
 export function translate(key: string, lang: Lang, overrides?: Record<string, { en?: string; km?: string }>) {

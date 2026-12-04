@@ -7,6 +7,8 @@ import { DEMO } from '@/lib/db';
 import { cls } from '@/lib/utils';
 import { PageSkeleton } from './ui';
 import { CommandPalette } from './CommandPalette';
+import { Backdrop } from './Backdrop';
+import { useInstall } from '@/lib/pwa';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: string }[] = [
@@ -17,6 +19,7 @@ const NAV: { href: string; key: string; mod: Module; icon: string }[] = [
   { href: '/products', key: 'products', mod: 'products', icon: '▤' },
   { href: '/quotations', key: 'quotations', mod: 'quotations', icon: '▯' },
   { href: '/orders', key: 'orders', mod: 'orders', icon: '⇢' },
+  { href: '/documents', key: 'documents', mod: 'orders', icon: '▦' },
   { href: '/import', key: 'import', mod: 'import', icon: '⤓' },
   { href: '/audit', key: 'audit', mod: 'audit', icon: '≡' },
   { href: '/settings', key: 'settings', mod: 'settings', icon: '⚙' },
@@ -50,6 +53,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const install = useInstall();
 
   useEffect(() => { if (ready && !me) router.replace('/login'); }, [ready, me, router]);
   useEffect(() => setOpen(false), [path]);
@@ -90,7 +94,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg p-3 gap-4 sticky top-0 h-screen overflow-hidden', collapsed ? 'w-[60px]' : 'w-56')}>
+      <Backdrop />
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md p-3 gap-4 sticky top-0 h-screen overflow-hidden', collapsed ? 'w-[60px]' : 'w-56')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <div className="min-w-0"><div className="font-semibold tracking-tight truncate">{t('app_name')}</div>
             {DEMO && <div className="text-[11px] text-muted">Demo mode · browser storage</div>}</div>}
@@ -127,6 +132,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
             </div>
             {nav(false)}
+            {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install Sales CRM on this phone</Link>}
             <Toggles />
           </div>
         </div>
