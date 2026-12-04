@@ -26,6 +26,7 @@ const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: strin
   customers: [
     { k: 'name', label: 'Name', req: true, syn: ['name', 'customer', 'customer name', 'shop'] },
     { k: 'company', label: 'Company', syn: ['company', 'business'] },
+    { k: 'contact_person', label: 'Contact person', syn: ['contact person', 'contact', 'contact name', 'attn', 'person in charge'] },
     { k: 'phone', label: 'Phone', syn: ['phone', 'tel', 'mobile'] },
     { k: 'telegram', label: 'Telegram', syn: ['telegram', 'tg'] },
     { k: 'email', label: 'Email', syn: ['email', 'e-mail'] },
@@ -159,7 +160,7 @@ export default function ImportPage() {
         const ins: any[] = [];
         for (const r of todo) {
           const d = r.data;
-          const row = { name: d.name, company: d.company || '', phone: String(d.phone || ''), telegram: d.telegram || '', email: d.email || '', address: d.address || '', group_name: d.group_name || '', payment_terms: d.payment_terms || '', credit_limit: d.credit_limit || 0, assigned_to: findPerson(d.sales_person) || me.id, tags: d.tags ? String(d.tags).split(',').map((x) => x.trim()) : [], notes: d.notes || '' };
+          const row = { name: d.name, company: d.company || '', contact_person: d.contact_person || '', phone: String(d.phone || ''), telegram: d.telegram || '', email: d.email || '', address: d.address || '', group_name: d.group_name || '', payment_terms: d.payment_terms || '', credit_limit: d.credit_limit || 0, assigned_to: findPerson(d.sales_person) || me.id, tags: d.tags ? String(d.tags).split(',').map((x) => x.trim()) : [], notes: d.notes || '' };
           const ex = r.dup && (r.action || dupAction) === 'overwrite' ? customers.find((c) => norm(c.name) === norm(d.name)) : null;
           if (ex) { backup.push({ table: 'customers', row: ex }); await db.update('customers', ex.id, row); }
           else ins.push(row);
@@ -210,7 +211,7 @@ export default function ImportPage() {
   function sample(k: Kind) {
     const ws = k === 'sales'
       ? XLSX.utils.aoa_to_sheet([['Invoice No.', 'Date', 'Customer', 'Brand', 'Product', 'SKU', 'Quantity', 'Unit Price', 'Amount', 'Sales Person'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Angkor Foods', 'Fish Sauce 700ml', 'AF-101', 20, 1.1, 22, 'Dara'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Sun Paper', 'Toilet Roll 10-pack', 'SP-602', 10, 3.9, 39, 'Dara']])
-      : XLSX.utils.aoa_to_sheet([['Name', 'Company', 'Phone', 'Telegram', 'Email', 'Address', 'Group', 'Payment Terms', 'Credit Limit', 'Sales Person', 'Tags', 'Notes'], ['Sokha Mini Mart', 'Sokha Co., Ltd.', '012 345 678', '@sokhamart', '', 'Phnom Penh', 'Mini Mart', 'Net 15', 1000, 'Dara', 'VIP', '']]);
+      : XLSX.utils.aoa_to_sheet([['Name', 'Company', 'Contact Person', 'Phone', 'Telegram', 'Email', 'Address', 'Group', 'Payment Terms', 'Credit Limit', 'Sales Person', 'Tags', 'Notes'], ['Sokha Mini Mart', 'Sokha Co., Ltd.', 'Ms. Sokha', '012 345 678', '@sokhamart', '', 'Phnom Penh', 'Mini Mart', 'Net 15', 1000, 'Dara', 'VIP', '']]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, k); XLSX.writeFile(wb, `sample_${k}.xlsx`);
   }
 

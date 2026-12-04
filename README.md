@@ -26,6 +26,7 @@ Settings → General → *Reset demo data* starts the demo over.
 ## Database updates
 When the app gets new features that need new tables, run the matching file from `supabase/migrations/` once in Supabase → SQL Editor:
 - `002_documents_layouts.sql` — invoices, receipts, delivery notes and saved layouts.
+- `004_customer_contact.sql` — contact person on customers.
 - `003_public_branding.sql` — company name/look on the login screen and installed app; staff logins.
 
 ## Where things are

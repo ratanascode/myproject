@@ -25,7 +25,7 @@ create table if not exists exchange_rates (id text primary key default gen_rando
 
 create table if not exists customers (
   id text primary key default gen_random_uuid()::text,
-  name text not null, company text, phone text, telegram text, email text, address text,
+  name text not null, company text, contact_person text, phone text, telegram text, email text, address text,
   lat double precision, lng double precision, group_name text, assigned_to text references profiles(id) on delete set null,
   payment_terms text, credit_limit numeric default 0, notes text, tags text[] default '{}', created_at timestamptz default now()
 );

@@ -42,6 +42,7 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label={t('name') + ' *'}><Input value={c.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
         <Field label={t('company')}><Input value={c.company || ''} onChange={(e) => set('company', e.target.value)} /></Field>
+        <Field label={t('contact_person')}><Input value={c.contact_person || ''} placeholder="Who you deal with, e.g. Mr. Dara" onChange={(e) => set('contact_person', e.target.value)} /></Field>
         <Field label={t('phone')}><Input value={c.phone || ''} onChange={(e) => set('phone', e.target.value)} /></Field>
         <Field label={t('telegram')}><Input value={c.telegram || ''} placeholder="@username or phone" onChange={(e) => set('telegram', e.target.value)} /></Field>
         <Field label={t('email')}><Input type="email" value={c.email || ''} onChange={(e) => set('email', e.target.value)} /></Field>

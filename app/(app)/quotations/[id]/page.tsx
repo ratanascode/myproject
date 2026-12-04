@@ -9,7 +9,9 @@ import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } 
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { Grid, buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid';
 import { layoutValues } from '@/lib/documents';
+import { fillBillTo, missingDetails } from '@/lib/billTo';
 import { SaveLayoutModal } from '@/components/LayoutModal';
+import { CustomerForm } from '@/components/CustomerForm';
 import { addDays, rateOn, today } from '@/lib/utils';
 import { nodesToPdf } from '@/lib/exporter';
 import type { GroupPrice, Layout, Quotation } from '@/lib/types';
@@ -21,7 +23,8 @@ export default function QuotationEditor() {
   const sp = useSearchParams();
   const router = useRouter();
   const { t, can, me, settings, rates, money, audit } = useApp();
-  const { customers, products, profiles, quotations, loading } = useData(['customers', 'products', 'profiles', 'quotations']);
+  const { customers, products, profiles, quotations, loading, reload } = useData(['customers', 'products', 'profiles', 'quotations']);
+  const [editCust, setEditCust] = useState(false);
   const [q, setQ] = useState<Quotation | null>(null);
   const [grid, setGrid] = useState<Grid | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -56,10 +59,10 @@ export default function QuotationEditor() {
 
   function newGrid(layout: Layout | null, o: { number: string; date: string; c?: any }) {
     const validUntil = addDays(o.date, settings.quote.validity_days);
-    if (layout) return fromLayout(layout.grid, layoutValues({ number: o.number, date: o.date, ref1: validUntil, customer: o.c, salesPerson: me?.name }));
+    if (layout) { const g = fromLayout(layout.grid, layoutValues({ number: o.number, date: o.date, ref1: validUntil, customer: o.c, salesPerson: me?.name })); return (o.c && fillBillTo(g, o.c)) || g; }
     return buildTemplate({
       company: settings.company, number: o.number, date: o.date, validUntil,
-      customer: o.c ? { name: o.c.name, company: o.c.company, phone: o.c.phone, address: o.c.address } : undefined,
+      customer: o.c ? { name: o.c.name, company: o.c.company, contact_person: o.c.contact_person, phone: o.c.phone, address: o.c.address } : undefined,
       salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows: settings.quote.item_rows,
     });
   }
@@ -97,15 +100,11 @@ export default function QuotationEditor() {
     const c = customers.find((x) => x.id === cid);
     upd({ customer_id: cid || null, sales_person: c?.assigned_to || q!.sales_person });
     if (!c || !grid) return;
-    // find "BILL TO" block and fill the 4 lines under it
-    const hit = Object.entries(grid.cells).find(([, cell]) => /BILL TO/i.test(cell.v));
-    if (!hit) return;
-    const [r, col] = hit[0].split(',').map(Number);
-    const cells = { ...grid.cells };
-    [c.name, c.company || '', c.phone ? 'Tel: ' + c.phone : '', c.address || ''].forEach((v, i) => {
-      const k = key(r + 1 + i, col); cells[k] = { v, s: cells[k]?.s };
-    });
-    setGrid({ ...grid, cells });
+    const g = fillBillTo(grid, c);
+    if (g) setGrid(g);
+    else toast('Could not find a “Bill to” box on this page. Type the customer details into the page, or switch to the built-in layout.', 'info');
+    const miss = missingDetails(c);
+    if (miss.length) toast(`${c.name} has no ${miss.join(', ')} saved. Add them on the customer's page (Customers → ${c.name} → Edit) and they will fill in next time.`, 'info');
   }
 
   function addProduct(pid: string) {
@@ -167,9 +166,12 @@ export default function QuotationEditor() {
       </div>
       <div className="no-print grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
         <Field label={t('customer')} className="col-span-2">
-          <Select className="w-full" disabled={!canEdit} value={q.customer_id || ''} onChange={(e) => fillCustomer(e.target.value)}>
-            <option value="">—</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
+          <span className="flex gap-2">
+            <Select className="w-full" disabled={!canEdit} value={q.customer_id || ''} onChange={(e) => fillCustomer(e.target.value)}>
+              <option value="">—</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            {canEdit && q.customer_id && can('customers', 'edit') && <Btn onClick={() => setEditCust(true)} title="Add or change this customer's contact person, phone and address">Edit details</Btn>}
+          </span>
         </Field>
         <Field label={t('status')}><Select className="w-full" disabled={locked || !canEdit} value={q.status} onChange={(e) => upd({ status: e.target.value as any })}>{['draft', 'sent', 'accepted', 'rejected', ...(locked ? ['converted'] : [])].map((s) => <option key={s}>{s}</option>)}</Select></Field>
         <Field label={t('date')}><Input type="date" disabled={!canEdit} value={q.date} onChange={(e) => upd({ date: e.target.value })} /></Field>
@@ -182,6 +184,9 @@ export default function QuotationEditor() {
         onChange={(g) => { setGrid(g); setDirty(true); }}
         toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button>} />
 
+      {editCust && customer && <CustomerForm open initial={customer} profiles={profiles} groups={Array.from(new Set(customers.map((x) => x.group_name || '').filter(Boolean)))}
+        onClose={() => setEditCust(false)}
+        onSaved={(c) => { reload(); const g = fillBillTo(grid, c); if (g) { setGrid(g); setDirty(true); toast('Customer details updated on this quotation'); } }} />}
       {saveLayout && <SaveLayoutModal kind="quotation" grid={grid} values={layoutValues({ number: q.number, date: q.date, ref1: q.valid_until, customer, salesPerson: profiles.find((p) => p.id === q.sales_person)?.name || me?.name })}
         onClose={() => { setSaveLayout(false); db.list<Layout>('layouts', { kind: 'quotation' }).then(setLayouts); }} />}
       {picker && <ProductPicker products={products} onPick={(id) => addProduct(id)} onClose={() => { setPicker(false); editor.current?.focus(); }} groupName={customer?.group_name} groupPrices={groupPrices} />}

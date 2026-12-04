@@ -28,6 +28,8 @@ export function layoutValues(o: { number: string; date: string; ref1?: string; r
   return {
     number: o.number, date: o.date, ref1: o.ref1 || '', ref2: o.ref2 || '',
     'customer.name': o.customer?.name || '', 'customer.company': o.customer?.company || '', 'customer.phone': o.customer?.phone || '', 'customer.address': o.customer?.address || '',
+    'customer.contact': o.customer?.contact_person || '',
+    'customer.line2': [o.customer?.company && o.customer.company !== o.customer.name ? o.customer.company : '', o.customer?.contact_person ? `Attn: ${o.customer.contact_person}` : ''].filter(Boolean).join(' · '),
     sales_person: o.salesPerson || '', discount: String(o.discount ?? 0), paid: String(o.paid ?? 0),
   };
 }
@@ -62,7 +64,7 @@ export async function buildDocForOrder(kind: Exclude<DocKind, 'quotation'>, orde
   const rows = Math.max(S.quote.item_rows, order.items.length);
   let g: Grid = ctx.layout ? fromLayout(ctx.layout.grid, vals) : buildTemplate({
     company, number: ctx.number, date, validUntil: '',
-    customer: c ? { name: c.name, company: c.company, phone: c.phone, address: c.address } : undefined,
+    customer: c ? { name: c.name, company: c.company, contact_person: c.contact_person, phone: c.phone, address: c.address } : undefined,
     salesPerson: ctx.salesPerson?.name, terms: kind === 'invoice' ? (S.quote as any).invoice_terms || S.quote.terms : [], footer: S.quote.footer, vatPct: vat, itemRows: rows,
     title: DOC_INFO[kind].title, kmTitle: DOC_INFO[kind].km,
     refs: kind === 'invoice' ? [['Due date', ref1], ['Order No.', ref2]] : [['Order No.', ref1], ['Delivery date', ref2]],

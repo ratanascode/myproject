@@ -9,7 +9,7 @@ import { CustomerForm } from '@/components/CustomerForm';
 import { MergeCustomersModal, findDuplicateGroups } from '@/components/CustomerMerge';
 import { daysBetween, download, toCSV, today } from '@/lib/utils';
 
-const COLS = ['name', 'company', 'phone', 'telegram', 'group', 'sales_person', 'payment_terms', 'credit_limit', 'tags', 'ytd', 'last_order'] as const;
+const COLS = ['name', 'company', 'contact_person', 'phone', 'telegram', 'group', 'sales_person', 'payment_terms', 'credit_limit', 'tags', 'ytd', 'last_order'] as const;
 type Col = typeof COLS[number];
 const DEFAULT_COLS: Col[] = ['name', 'phone', 'group', 'sales_person', 'ytd', 'last_order'];
 
@@ -50,7 +50,7 @@ export default function Customers() {
 
   const rows = customers
     .filter((c) => !dupView || dupIndex.has(c.id))
-    .filter((c) => (!q || [c.name, c.company, c.phone, c.telegram, c.email, ...(c.tags || [])].join(' ').toLowerCase().includes(q.toLowerCase()))
+    .filter((c) => (!q || [c.name, c.company, c.contact_person, c.phone, c.telegram, c.email, ...(c.tags || [])].join(' ').toLowerCase().includes(q.toLowerCase()))
       && (!groups.length || groups.includes(c.group_name || '')) && (!people.length || people.includes(c.assigned_to || ''))
       && (!onlyInactive || isInactive(c.id)))
     .map((c) => ({ c, ytd: stats.get(c.id)?.ytd || 0, last: stats.get(c.id)?.last || '' }))
@@ -78,7 +78,7 @@ export default function Customers() {
   const label = (col: Col) => col === 'ytd' ? `${t('total_sales')} YTD` : col === 'last_order' ? 'Last order' : t(col);
 
   async function exportCsv() {
-    download('customers.csv', toCSV(rows.map((r) => ({ name: r.c.name, company: r.c.company, phone: r.c.phone, telegram: r.c.telegram, email: r.c.email, address: r.c.address, group: r.c.group_name, sales_person: pname.get(r.c.assigned_to || ''), payment_terms: r.c.payment_terms, credit_limit: r.c.credit_limit, ytd_sales: r.ytd.toFixed(2), last_order: r.last }))), 'text/csv');
+    download('customers.csv', toCSV(rows.map((r) => ({ name: r.c.name, company: r.c.company, contact_person: r.c.contact_person, phone: r.c.phone, telegram: r.c.telegram, email: r.c.email, address: r.c.address, group: r.c.group_name, sales_person: pname.get(r.c.assigned_to || ''), payment_terms: r.c.payment_terms, credit_limit: r.c.credit_limit, ytd_sales: r.ytd.toFixed(2), last_order: r.last }))), 'text/csv');
     await audit('export', 'customers', undefined, `${rows.length} rows`);
   }
 

@@ -272,7 +272,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
           display: 'flex', alignItems: s.va === 'top' ? 'flex-start' : s.va === 'bottom' ? 'flex-end' : 'center',
           justifyContent: s.ha === 'center' ? 'center' : s.ha === 'right' ? 'flex-end' : 'flex-start',
           textAlign: s.ha || 'left', padding: '0 1.2mm', overflow: 'hidden', position: 'relative', lineHeight: 1.2,
-          whiteSpace: s.wrap ? 'normal' : 'nowrap', wordBreak: s.wrap ? 'break-word' : undefined, minWidth: 0, minHeight: 0,
+          whiteSpace: s.wrap ? 'pre-wrap' : 'pre', wordBreak: s.wrap ? 'break-word' : undefined, minWidth: 0, minHeight: 0,
         }}>
         <span style={{ overflow: 'hidden', textOverflow: s.wrap ? undefined : 'clip', maxWidth: '100%' }}>{shown}</span>
         {isEdit && (

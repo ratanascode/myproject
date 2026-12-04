@@ -41,6 +41,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   print: { en: 'Print', km: 'បោះពុម្ព' },
   name: { en: 'Name', km: 'ឈ្មោះ' },
   company: { en: 'Company', km: 'ក្រុមហ៊ុន' },
+  contact_person: { en: 'Contact person', km: 'អ្នកទំនាក់ទំនង' },
   phone: { en: 'Phone', km: 'ទូរស័ព្ទ' },
   telegram: { en: 'Telegram', km: 'តេឡេក្រាម' },
   address: { en: 'Address', km: 'អាសយដ្ឋាន' },

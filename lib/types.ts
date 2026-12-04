@@ -37,6 +37,7 @@ export interface Customer {
   id: string;
   name: string;
   company?: string;
+  contact_person?: string;
   phone?: string;
   telegram?: string;
   email?: string;

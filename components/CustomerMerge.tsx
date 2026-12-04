@@ -33,7 +33,7 @@ export function findDuplicateGroups(list: Customer[]): Customer[][] {
 
 // ---------- merge window ----------
 const FIELDS: { k: keyof Customer; label: string }[] = [
-  { k: 'name', label: 'Name' }, { k: 'company', label: 'Company' }, { k: 'phone', label: 'Phone' }, { k: 'telegram', label: 'Telegram' },
+  { k: 'name', label: 'Name' }, { k: 'company', label: 'Company' }, { k: 'contact_person', label: 'Contact person' }, { k: 'phone', label: 'Phone' }, { k: 'telegram', label: 'Telegram' },
   { k: 'email', label: 'Email' }, { k: 'address', label: 'Address' }, { k: 'group_name', label: 'Group / type' },
   { k: 'assigned_to', label: 'Sales person' }, { k: 'payment_terms', label: 'Payment terms' }, { k: 'credit_limit', label: 'Credit limit' },
 ];

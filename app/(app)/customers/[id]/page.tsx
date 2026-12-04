@@ -84,6 +84,7 @@ export default function CustomerPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="space-y-4 lg:col-span-1">
           <Card title="Profile">
+            <Info k="contact_person" v={c.contact_person} />
             <Info k="phone" v={c.phone && <a className="underline" href={`tel:${c.phone}`}>{c.phone}</a>} />
             <Info k="telegram" v={c.telegram && <a className="underline" target="_blank" href={tg}>{c.telegram}</a>} />
             <Info k="email" v={c.email && <a className="underline" href={`mailto:${c.email}`}>{c.email}</a>} />

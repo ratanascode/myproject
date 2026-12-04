@@ -32,7 +32,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
       const cname = new Map<string, string>(cs.map((c) => [c.id, c.name] as [string, string]));
       const items: PaletteItem[] = [];
       if (can('quotations', 'create')) vc.slice(0, 500).forEach((c) => items.push({ kind: 'Action', label: `New quotation for ${c.name}`, href: `/quotations/new?customer=${c.id}`, keywords: 'create quote' }));
-      vc.forEach((c) => items.push({ kind: 'Customer', label: c.name, hint: [c.phone, c.group_name].filter(Boolean).join(' · '), href: `/customers/${c.id}`, keywords: `${c.company || ''} ${c.telegram || ''} ${(c.tags || []).join(' ')}` }));
+      vc.forEach((c) => items.push({ kind: 'Customer', label: c.name, hint: [c.phone, c.group_name].filter(Boolean).join(' · '), href: `/customers/${c.id}`, keywords: `${c.company || ''} ${c.contact_person || ''} ${c.telegram || ''} ${(c.tags || []).join(' ')}` }));
       qs.filter((x) => !x.customer_id || ok.has(x.customer_id)).forEach((x) => items.push({ kind: 'Quotation', label: `${x.number} · ${cname.get(x.customer_id || '') || '—'}`, hint: x.status, href: `/quotations/${x.id}` }));
       os.filter((o) => ok.has(o.customer_id)).forEach((o) => items.push({ kind: 'Order', label: `${o.number} · ${cname.get(o.customer_id) || ''}`, hint: o.delivery_status.replace('_', ' '), href: `/orders?highlight=${o.id}` }));
       ps.filter((p) => brandVisible(p.brand, me) && p.active !== false).forEach((p) => items.push({ kind: 'Product', label: `${p.sku} · ${p.name}`, hint: p.brand, href: `/products?q=${encodeURIComponent(p.sku)}` }));

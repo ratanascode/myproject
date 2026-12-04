@@ -216,7 +216,7 @@ export function mergeAt(g: Grid, r: number, c: number) {
 export interface TemplateInfo {
   company: { name: string; address: string; phone: string; email: string; tagline?: string };
   number: string; date: string; validUntil: string;
-  customer?: { name: string; company?: string; phone?: string; address?: string };
+  customer?: { name: string; company?: string; contact_person?: string; phone?: string; address?: string };
   salesPerson?: string;
   terms: string[];
   footer: string;
@@ -265,7 +265,7 @@ export function buildTemplate(t: TemplateInfo): Grid {
   set(4, 'SALES PERSON / អ្នកលក់', { b: true, size: 8, shade: '#e5e5e5', bt: 1, bb: 1, bl: 1, br: 1 }); merge(4, 3); row(6);
   set(0, t.customer?.name || '', { b: true, size: 10, bl: 1, br: 1 }); merge(0, 4);
   set(4, t.salesPerson || '', { size: 9, bl: 1, br: 1 }); merge(4, 3); row(6);
-  set(0, t.customer?.company || '', { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
+  set(0, [t.customer?.company && t.customer.company !== t.customer.name ? t.customer.company : '', t.customer?.contact_person ? `Attn: ${t.customer.contact_person}` : ''].filter(Boolean).join(' · '), { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
   set(0, t.customer?.phone ? 'Tel: ' + t.customer.phone : '', { size: 9, bl: 1, br: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1 }); merge(4, 3); row(5.5);
   set(0, t.customer?.address || '', { size: 9, wrap: true, bl: 1, br: 1, bb: 1 }); merge(0, 4); set(4, '', { bl: 1, br: 1, bb: 1 }); merge(4, 3); row(9);
   row(4);
@@ -437,7 +437,7 @@ export function buildReceipt(t: ReceiptInfo): Grid {
 // ---------- saved layouts ----------
 // A layout is a document grid with its details swapped for {{tokens}} and the item rows emptied.
 export type LayoutValues = Record<string, string>;
-const TOKENS = ['number', 'date', 'ref1', 'ref2', 'customer.name', 'customer.company', 'customer.address', 'sales_person'];
+const TOKENS = ['number', 'date', 'ref1', 'ref2', 'customer.name', 'customer.line2', 'customer.company', 'customer.contact', 'customer.address', 'sales_person'];
 
 export function toLayout(g: Grid, v: LayoutValues): Grid {
   const cells: Record<string, Cell> = {};
