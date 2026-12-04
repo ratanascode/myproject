@@ -55,6 +55,10 @@ input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 /* page titles sit on the photo, so give them a soft halo for readability */
 main h1 { text-shadow: 0 1px 12px rgb(var(--canvas) / .9); }
 
+/* street map in soft grey to match the black & white design */
+.map-grey { filter: grayscale(1) contrast(.92) brightness(1.04); }
+.dark .map-grey { filter: grayscale(1) invert(.92) contrast(.85) brightness(.9); }
+
 /* ---------- Motion (balanced) ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pagein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

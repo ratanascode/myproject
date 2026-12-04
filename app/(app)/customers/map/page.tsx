@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Badge, Crumbs, Denied, MultiSelect, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Crumbs, Denied, Modal, MultiSelect, PageHeader, Select } from '@/components/ui';
+import { db } from '@/lib/db';
+import { toast } from '@/components/Toast';
+import type { Customer } from '@/lib/types';
 import { daysBetween, today } from '@/lib/utils';
 
 const PEOPLE_COLORS = ['#111111', '#2563eb', '#9333ea', '#0e7490', '#b45309', '#be185d', '#4d7c0f', '#475569'];
@@ -15,6 +18,7 @@ export default function CustomerMap() {
   const { customers, sales, profiles } = useData(['customers', 'sales', 'profiles']);
   const [mode, setMode] = useState<'person' | 'status'>('status');
   const [groups, setGroups] = useState<string[]>([]);
+  const [geo, setGeo] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const layer = useRef<any>(null);
@@ -38,8 +42,9 @@ export default function CustomerMap() {
       if (!alive || !box.current) return;
       if (!map.current) {
         map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([12.5, 104.9], 7);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19, subdomains: 'abcd', attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+        // OpenStreetMap's free street map, shown in soft grey to match the app (see .map-grey in globals.css)
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', className: 'map-grey',
         }).addTo(map.current);
       }
       layer.current?.remove();
@@ -78,11 +83,80 @@ export default function CustomerMap() {
       </div>
       <div ref={box} className="surface overflow-hidden h-[calc(100vh-260px)] min-h-[380px] z-0" role="application" aria-label="Map of customers" />
       {missing > 0 && (
-        <p className="text-sm text-muted mt-3">
-          <Badge tone="warn">{missing}</Badge> customers have no location yet. Open a customer, click <b>Edit</b> and paste their Google Maps link (or tap 📍 GPS while you are at their shop).{' '}
-          <Link className="underline" href="/customers">Go to customers</Link>
-        </p>
+        <div className="surface p-4 mt-3 text-sm flex flex-wrap items-center gap-3">
+          <Badge tone="warn">{missing}</Badge>
+          <span className="flex-1 min-w-[240px]">customers have no location yet. Find them from their saved addresses, or open a customer, click <b>Edit</b> and paste their Google Maps link (or tap 📍 GPS at their shop).</span>
+          {can('customers', 'edit') && <Btn variant="primary" onClick={() => setGeo(true)}>Find locations from addresses</Btn>}
+          <Link href="/customers"><Btn>Go to customers</Btn></Link>
+        </div>
       )}
+      {geo && <Geocode list={shown.filter((c) => !(c.lat && c.lng))} onClose={() => setGeo(false)} />}
     </div>
+  );
+}
+
+interface Hit { c: Customer; q: string; lat?: number; lng?: number; place?: string; status: 'waiting' | 'found' | 'none' | 'error'; use: boolean }
+
+/** Look up customers' saved addresses on OpenStreetMap (one per second, as their free service asks), then save the ones you tick. */
+function Geocode({ list, onClose }: { list: Customer[]; onClose: () => void }) {
+  const { audit } = useApp();
+  const withAddr = list.filter((c) => (c.address || '').trim().length > 3);
+  const [hits, setHits] = useState<Hit[]>(() => withAddr.map((c) => ({ c, q: c.address!.trim(), status: 'waiting', use: false })));
+  const [running, setRunning] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const stop = useRef(false);
+  async function run() {
+    setRunning(true); stop.current = false;
+    for (let i = 0; i < hits.length; i++) {
+      if (stop.current) break;
+      if (hits[i].status !== 'waiting') continue;
+      const q = /cambodia|កម្ពុជា/i.test(hits[i].q) ? hits[i].q : `${hits[i].q}, Cambodia`;
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=kh&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+        const j = await r.json();
+        setHits((h) => h.map((x, k) => (k === i ? (j[0] ? { ...x, status: 'found', lat: +j[0].lat, lng: +j[0].lon, place: j[0].display_name, use: true } : { ...x, status: 'none' }) : x)));
+      } catch { setHits((h) => h.map((x, k) => (k === i ? { ...x, status: 'error' } : x))); }
+      await new Promise((res) => setTimeout(res, 1100));
+    }
+    setRunning(false);
+  }
+  async function save() {
+    setSaving(true);
+    const pick = hits.filter((h) => h.status === 'found' && h.use);
+    try {
+      for (const h of pick) await db.update('customers', h.c.id, { lat: +h.lat!.toFixed(6), lng: +h.lng!.toFixed(6) });
+      await audit('edit', 'customer', undefined, `Locations found for ${pick.length} customers`);
+      toast(`Saved locations for ${pick.length} customers`); onClose();
+    } catch (e: any) { toast('Could not save: ' + (e.message || e), 'bad'); setSaving(false); }
+  }
+  const found = hits.filter((h) => h.status === 'found').length;
+  const done = hits.filter((h) => h.status !== 'waiting').length;
+  return (
+    <Modal open wide onClose={() => { stop.current = true; onClose(); }} title="Find locations from addresses"
+      footer={<><Btn onClick={() => { stop.current = true; onClose(); }}>Close</Btn>
+        {!running && done < hits.length && <Btn onClick={run}>{done ? 'Continue' : 'Start looking up'}</Btn>}
+        {running && <Btn onClick={() => { stop.current = true; }}>Pause</Btn>}
+        <Btn variant="primary" disabled={!found || running || saving} onClick={save}>Save {hits.filter((h) => h.status === 'found' && h.use).length} locations</Btn></>}>
+      <div className="space-y-3 text-sm">
+        <p className="text-muted">Looks up each saved address on OpenStreetMap, one per second. Matches are often only the street, district or city, so <b>check each one</b> and untick any that look wrong. For an exact pin, paste the shop’s Google Maps link in the customer’s details instead.</p>
+        <p>{withAddr.length} of {list.length} customers without a location have an address. {done > 0 && <>Checked {done}, found {found}.</>}</p>
+        {running && <div className="h-1.5 rounded-full bg-panel overflow-hidden"><div className="h-full bg-brand transition-all" style={{ width: `${(done / Math.max(1, hits.length)) * 100}%` }} /></div>}
+        <div className="max-h-[50vh] overflow-y-auto divide-y divide-line border border-line rounded-lg">
+          {hits.map((h, i) => (
+            <label key={h.c.id} className="flex items-start gap-3 px-3 py-2">
+              <input type="checkbox" className="mt-1" disabled={h.status !== 'found'} checked={h.use} onChange={(e) => setHits(hits.map((x, k) => (k === i ? { ...x, use: e.target.checked } : x)))} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium truncate">{h.c.name}</span>
+                <span className="block text-xs text-muted truncate">Address: {h.q}</span>
+                {h.status === 'found' && <span className="block text-xs truncate">→ {h.place}</span>}
+                {h.status === 'none' && <span className="block text-xs text-warn">Not found. Add a Google Maps link instead.</span>}
+                {h.status === 'error' && <span className="block text-xs text-bad">Could not look this up. Try again later.</span>}
+              </span>
+            </label>
+          ))}
+          {!hits.length && <p className="p-4 text-muted">None of these customers has an address saved yet.</p>}
+        </div>
+      </div>
+    </Modal>
   );
 }
