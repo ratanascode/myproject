@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Arrow, Growth, Btn, Denied, MultiSelect, PageHeader, Select, Tabs, TableSkeleton } from '@/components/ui';
+import { Arrow, Crumbs, Growth, Btn, Denied, MultiSelect, PageHeader, Select, Tabs, TableSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, cls, download, fmtPct, pct, toCSV, today } from '@/lib/utils';
 
 export default function Compare() {
@@ -53,6 +53,7 @@ export default function Compare() {
 
   return (
     <div>
+      <Crumbs items={[{ label: t('customers'), href: '/customers' }, { label: t('compare') }]} />
       <PageHeader title={t('compare')} subtitle={`${ya} vs ${yb}`}
         actions={can('customers', 'export') && <Btn onClick={async () => {
           download(`yoy-${view}-${ya}-${yb}.csv`, toCSV(rows.map((r) => ({ [view]: r.label, [ya]: r.a.toFixed(2), [yb]: r.b.toFixed(2), difference: r.diff.toFixed(2), growth_pct: r.g === null ? '' : r.g.toFixed(1) }))), 'text/csv');

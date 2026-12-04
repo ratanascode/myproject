@@ -1,47 +1,66 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { db } from './db';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { cache, db } from './db';
 import { useApp } from './store';
 import { visibleCustomers, visibleSales, brandVisible } from './utils';
 import type { Customer, Order, Product, Profile, Quotation, Sale } from './types';
 
 type Need = 'customers' | 'sales' | 'products' | 'profiles' | 'quotations' | 'orders';
+type State = { loading: boolean; customers: Customer[]; sales: Sale[]; products: Product[]; profiles: Profile[]; quotations: Quotation[]; orders: Order[] };
 
-/** Loads tables and applies the current user's visibility rules. */
+/** Data younger than this is shown without asking the server again; older data is shown at once and refreshed quietly. */
+const FRESH_MS = 15_000;
+
+function derive(me: Profile, want: Set<string>): State | null {
+  const get = (t: string) => (want.has(t) ? cache.get(t) : []);
+  const raw = { customers: get('customers'), sales: get('sales'), products: get('products'), profiles: get('profiles'), quotations: get('quotations'), orders: get('orders') };
+  if (Object.values(raw).some((r) => r === null)) return null;
+  const customers = raw.customers as Customer[];
+  const visC = visibleCustomers(customers, me);
+  const ok = new Set(visC.map((c) => c.id));
+  const showCost = me.role === 'admin' || me.visibility?.show_cost;
+  return {
+    loading: false,
+    customers: visC,
+    sales: visibleSales(raw.sales as Sale[], customers, me).map((s) => (showCost ? s : { ...s, cost: null })),
+    products: (raw.products as Product[]).filter((p) => brandVisible(p.brand, me)).map((p) => (showCost ? p : { ...p, cost: null })),
+    profiles: raw.profiles as Profile[],
+    quotations: (raw.quotations as Quotation[]).filter((q) => !q.customer_id || ok.has(q.customer_id)),
+    orders: (raw.orders as Order[]).filter((o) => ok.has(o.customer_id)),
+  };
+}
+
+const EMPTY: State = { loading: true, customers: [], sales: [], products: [], profiles: [], quotations: [], orders: [] };
+
+/** Loads tables (shared across pages) and applies the current user's visibility rules. */
 export function useData(need: Need[]) {
   const { me } = useApp();
-  const [state, setState] = useState<{
-    loading: boolean; customers: Customer[]; sales: Sale[]; products: Product[]; profiles: Profile[]; quotations: Quotation[]; orders: Order[];
-  }>({ loading: true, customers: [], sales: [], products: [], profiles: [], quotations: [], orders: [] });
   const key = need.join(',');
-
-  const load = useCallback(async () => {
-    if (!me) return;
-    const want = new Set(need);
-    if (want.has('sales') || want.has('quotations') || want.has('orders')) want.add('customers');
-    const [customers, sales, products, profiles, quotations, orders] = await Promise.all([
-      want.has('customers') ? db.list<Customer>('customers') : [],
-      want.has('sales') ? db.list<Sale>('sales') : [],
-      want.has('products') ? db.list<Product>('products') : [],
-      want.has('profiles') ? db.list<Profile>('profiles') : [],
-      want.has('quotations') ? db.list<Quotation>('quotations') : [],
-      want.has('orders') ? db.list<Order>('orders') : [],
-    ]);
-    const visC = visibleCustomers(customers, me);
-    const ok = new Set(visC.map((c) => c.id));
-    const showCost = me.role === 'admin' || me.visibility?.show_cost;
-    setState({
-      loading: false,
-      customers: visC,
-      sales: visibleSales(sales, customers, me).map((s) => (showCost ? s : { ...s, cost: null })),
-      products: products.filter((p) => brandVisible(p.brand, me)).map((p) => (showCost ? p : { ...p, cost: null })),
-      profiles,
-      quotations: quotations.filter((q) => !q.customer_id || ok.has(q.customer_id)),
-      orders: orders.filter((o) => ok.has(o.customer_id)),
-    });
+  const want = useMemo(() => {
+    const w = new Set<string>(need);
+    if (w.has('sales') || w.has('quotations') || w.has('orders')) w.add('customers');
+    return w;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me?.id, key]);
+  }, [key]);
+  const [state, setState] = useState<State>(() => (me && derive(me, want)) || EMPTY);
 
-  useEffect(() => { load(); }, [load]);
-  return { ...state, reload: load };
+  const recompute = useCallback(() => { if (me) { const d = derive(me, want); if (d) setState(d); } }, [me, want]);
+
+  const fetchAll = useCallback(async (maxAge: number) => {
+    await Promise.all(Array.from(want).map((t) => db.all(t, maxAge).catch(() => [])));
+    recompute();
+  }, [want, recompute]);
+
+  useEffect(() => {
+    if (!me) return;
+    recompute();
+    // show what we have, then refresh anything older than FRESH_MS
+    fetchAll(FRESH_MS);
+    const off = cache.subscribe((t) => { if (want.has(t)) { if (cache.get(t) === null) db.all(t).catch(() => {}); else recompute(); } });
+    return off;
+  }, [me, want, recompute, fetchAll]);
+
+  /** Refresh from the server in the background; the page keeps showing its data meanwhile. */
+  const reload = useCallback(() => fetchAll(0), [fetchAll]);
+  return { ...state, reload };
 }

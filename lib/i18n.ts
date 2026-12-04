@@ -98,6 +98,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   layouts: { en: 'Layouts', km: 'ប្លង់ឯកសារ' },
   backup: { en: 'Backup', km: 'ការបម្រុងទុក' },
   documents: { en: 'Documents', km: 'ឯកសារ' },
+  today: { en: 'Today', km: 'ថ្ងៃនេះ' },
   invoice: { en: 'Invoice', km: 'វិក្កយបត្រ' },
   receipt: { en: 'Receipt', km: 'បង្កាន់ដៃ' },
   delivery_note: { en: 'Delivery note', km: 'លិខិតដឹកជញ្ជូន' },

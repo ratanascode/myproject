@@ -1,10 +1,13 @@
 'use client';
+import { toast } from '@/components/Toast';
+import { confirmDialog } from '@/components/Confirm';
 import Link from 'next/link';
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, TableSkeleton } from '@/components/ui';
+import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, Select } from '@/components/ui';
+import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { CustomerForm } from '@/components/CustomerForm';
 import { MergeCustomersModal, findDuplicateGroups } from '@/components/CustomerMerge';
 import { daysBetween, download, toCSV, today } from '@/lib/utils';
@@ -21,8 +24,7 @@ export default function Customers() {
   const [people, setPeople] = useState<string[]>([]);
   const [onlyInactive, setOnlyInactive] = useState(false);
   const [form, setForm] = useState(false);
-  const [sort, setSort] = useState<{ k: string; d: 1 | -1 }>({ k: 'name', d: 1 });
-  const [sel, setSel] = useState<string[]>([]);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('new')) setForm(true); }, []);
   const [merging, setMerging] = useState<string[] | null>(null);
   const [dupView, setDupView] = useState(false);
   const cols: Col[] = me?.prefs?.customerCols || DEFAULT_COLS;
@@ -54,39 +56,35 @@ export default function Customers() {
       && (!groups.length || groups.includes(c.group_name || '')) && (!people.length || people.includes(c.assigned_to || ''))
       && (!onlyInactive || isInactive(c.id)))
     .map((c) => ({ c, ytd: stats.get(c.id)?.ytd || 0, last: stats.get(c.id)?.last || '' }))
-    .sort((a, b) => {
-      if (dupView) { const d = dupIndex.get(a.c.id)! - dupIndex.get(b.c.id)!; if (d) return d; }
-      const v = (r: typeof a) => sort.k === 'ytd' ? r.ytd : sort.k === 'last_order' ? r.last : String((r.c as any)[sort.k === 'group' ? 'group_name' : sort.k] || '').toLowerCase();
-      return v(a) > v(b) ? sort.d : v(a) < v(b) ? -sort.d : 0;
-    });
+    .sort((a, b) => (dupView ? dupIndex.get(a.c.id)! - dupIndex.get(b.c.id)! : 0));
 
   if (!can('customers')) return <Denied />;
 
   const cell = (col: Col, r: typeof rows[number]) => {
     const c = r.c;
     switch (col) {
-      case 'name': return <Link href={`/customers/${c.id}`} className="font-medium hover:underline">{c.name}</Link>;
+      case 'name': return <span className="flex items-center gap-2">{c.logo && <img src={c.logo} alt="" className="w-6 h-6 rounded object-contain bg-white border border-line" />}<Link href={`/customers/${c.id}`} className="font-medium hover:underline">{c.name}</Link></span>;
       case 'group': return c.group_name;
       case 'sales_person': return pname.get(c.assigned_to || '') || '—';
-      case 'credit_limit': return <span className="num">{c.credit_limit ? money(c.credit_limit) : ''}</span>;
+      case 'credit_limit': return c.credit_limit ? money(c.credit_limit) : '';
       case 'tags': return (c.tags || []).map((x) => <Badge key={x}>{x}</Badge>);
-      case 'ytd': return <span className="num">{money(r.ytd)}</span>;
+      case 'ytd': return money(r.ytd);
       case 'last_order': return <span className="flex items-center gap-2 whitespace-nowrap">{r.last || '—'} {isInactive(c.id) && <Badge tone="warn">{t('inactive')}</Badge>}</span>;
       default: return (c as any)[col] || '';
     }
   };
   const label = (col: Col) => col === 'ytd' ? `${t('total_sales')} YTD` : col === 'last_order' ? 'Last order' : t(col);
 
-  async function exportCsv() {
-    download('customers.csv', toCSV(rows.map((r) => ({ name: r.c.name, company: r.c.company, contact_person: r.c.contact_person, phone: r.c.phone, telegram: r.c.telegram, email: r.c.email, address: r.c.address, group: r.c.group_name, sales_person: pname.get(r.c.assigned_to || ''), payment_terms: r.c.payment_terms, credit_limit: r.c.credit_limit, ytd_sales: r.ytd.toFixed(2), last_order: r.last }))), 'text/csv');
-    await audit('export', 'customers', undefined, `${rows.length} rows`);
+  async function exportCsv(list = rows) {
+    download('customers.csv', toCSV(list.map((r) => ({ name: r.c.name, company: r.c.company, contact_person: r.c.contact_person, phone: r.c.phone, telegram: r.c.telegram, email: r.c.email, address: r.c.address, group: r.c.group_name, sales_person: pname.get(r.c.assigned_to || ''), payment_terms: r.c.payment_terms, credit_limit: r.c.credit_limit, ytd_sales: r.ytd.toFixed(2), last_order: r.last }))), 'text/csv');
+    await audit('export', 'customers', undefined, `${list.length} rows`);
   }
 
   return (
     <div>
       <PageHeader title={t('customers')} subtitle={`${rows.length} / ${customers.length}`}
         actions={<>
-          {can('customers', 'export') && <Btn onClick={exportCsv}>{t('export')} CSV</Btn>}
+          {can('customers', 'export') && <Btn onClick={() => exportCsv()}>{t('export')} CSV</Btn>}
           {can('customers', 'create') && <Btn variant="primary" onClick={() => setForm(true)}>+ {t('new')}</Btn>}
         </>} />
       <div className="flex flex-wrap gap-2 mb-4 items-center">
@@ -94,54 +92,45 @@ export default function Customers() {
         <MultiSelect label={t('group')} options={allGroups.map((g) => ({ value: g, label: g }))} value={groups} onChange={setGroups} />
         {me?.role === 'admin' && <MultiSelect label={t('sales_person')} options={profiles.map((p) => ({ value: p.id, label: p.name }))} value={people} onChange={setPeople} />}
         <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={onlyInactive} onChange={(e) => setOnlyInactive(e.target.checked)} /> {t('inactive')} &gt; {inactiveDays}d</label>
-        <div className="ml-auto"><MultiSelect label="Columns" options={COLS.map((c) => ({ value: c, label: label(c) }))} value={cols} onChange={(v) => savePrefs({ customerCols: v.length ? COLS.filter((c) => v.includes(c)) : DEFAULT_COLS })} /></div>
+        <div className="md:ml-auto flex flex-wrap gap-2 items-center"><SavedViews page="customers" state={{ q, groups, people, onlyInactive }} apply={(v) => { setQ(v.q); setGroups(v.groups); setPeople(v.people); setOnlyInactive(v.onlyInactive); }} /><MultiSelect label="Columns" options={COLS.map((c) => ({ value: c, label: label(c) }))} value={cols} onChange={(v) => savePrefs({ customerCols: v.length ? COLS.filter((c) => v.includes(c)) : DEFAULT_COLS })} /></div>
       </div>
       {canMerge && dupGroups.length > 0 && (
         <div className="surface px-4 py-3 mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2"><Badge tone="warn">{dupGroups.length}</Badge>{dupGroups.length === 1 ? 'group of customers looks' : 'groups of customers look'} like duplicates (same name or phone).</span>
-          <Btn onClick={() => { setDupView(!dupView); setSel([]); }}>{dupView ? 'Show all customers' : 'Review duplicates'}</Btn>
+          <Btn onClick={() => setDupView(!dupView)}>{dupView ? 'Show all customers' : 'Review duplicates'}</Btn>
         </div>
       )}
-      {canMerge && sel.length > 0 && (
-        <div className="surface px-4 py-2.5 mb-3 flex flex-wrap items-center gap-2 text-sm sticky top-14 md:top-2 z-20">
-          <span><b>{sel.length}</b> selected</span>
-          <Btn variant="primary" disabled={sel.length < 2} title={sel.length < 2 ? 'Tick at least 2 customers' : ''} onClick={() => setMerging(sel)}>Merge selected</Btn>
-          <Btn onClick={() => setSel([])}>Clear</Btn>
-          {sel.length < 2 && <span className="text-xs text-muted">Tick one more customer to merge.</span>}
-        </div>
-      )}
-      <div className="overflow-x-auto surface">
-        <table className="tbl">
-          <thead><tr>{canMerge && <th className="w-8"><input type="checkbox" aria-label="Select all shown" checked={rows.length > 0 && rows.every((r) => sel.includes(r.c.id))} onChange={(e) => setSel(e.target.checked ? rows.map((r) => r.c.id) : [])} /></th>}{cols.map((c) => (
-            <th key={c} className="cursor-pointer select-none" onClick={() => setSort({ k: c, d: sort.k === c ? (-sort.d as 1 | -1) : 1 })}>
-              {label(c)} {sort.k === c ? (sort.d === 1 ? '↑' : '↓') : ''}
-            </th>))}{can('customers', 'delete') && <th />}</tr></thead>
-          <tbody>
-            {rows.map((r, i) => {
-              const g = dupView ? dupIndex.get(r.c.id) : undefined;
-              const firstOfGroup = dupView && (i === 0 || dupIndex.get(rows[i - 1].c.id) !== g);
-              return (<Fragment key={r.c.id}>
-              {firstOfGroup && <tr className="!animate-none"><td colSpan={cols.length + 2} className="bg-panel/60 py-1.5">
-                <span className="flex items-center justify-between gap-2 text-xs"><span className="text-muted">Possible duplicates · {dupGroups[g!].length} customers</span>
-                  <Btn className="h-7 text-xs" variant="primary" onClick={() => setMerging(dupGroups[g!].map((c) => c.id))}>Merge these</Btn></span></td></tr>}
-              <tr className={sel.includes(r.c.id) ? 'bg-panel' : ''}>
-                {canMerge && <td><input type="checkbox" aria-label={`Select ${r.c.name}`} checked={sel.includes(r.c.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.c.id] : sel.filter((x) => x !== r.c.id))} /></td>}
-                {cols.map((c) => <td key={c}>{cell(c, r)}</td>)}
-                {can('customers', 'delete') && <td className="text-right"><button className="text-xs text-muted hover:text-bad" onClick={async () => {
-                  if (!confirm(`Delete ${r.c.name}?`)) return;
-                  await db.remove('customers', r.c.id); await audit('delete', 'customer', r.c.id, r.c.name); reload();
-                }}>{t('delete')}</button></td>}
-              </tr></Fragment>);
-            })}
-          </tbody>
-        </table>
-        {loading && <TableSkeleton />}
-        {!loading && !rows.length && <Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
+      <FilterChips onClearAll={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); }} chips={[
+        ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
+        ...groups.map((g) => ({ label: g, onRemove: () => setGroups(groups.filter((x) => x !== g)) })),
+        ...people.map((pid) => ({ label: pname.get(pid) || 'Sales person', onRemove: () => setPeople(people.filter((x) => x !== pid)) })),
+        ...(onlyInactive ? [{ label: `${t('inactive')} > ${inactiveDays}d`, onRemove: () => setOnlyInactive(false) }] : []),
+      ]} />
+      <DataList rows={rows} rowKey={(r) => r.c.id} loading={loading} href={(r) => `/customers/${r.c.id}`} initialSort={dupView ? undefined : { key: 'name', dir: 1 }}
+        rowClass={(r) => dupView && dupIndex.get(r.c.id)! % 2 === 1 && 'bg-panel/60'}
+        columns={[
+          ...cols.map((col) => ({
+            key: col, label: label(col), num: ['ytd', 'credit_limit'].includes(col),
+            sort: (r: typeof rows[number]) => col === 'ytd' ? r.ytd : col === 'last_order' ? r.last : col === 'credit_limit' ? (r.c.credit_limit || 0) : col === 'sales_person' ? (pname.get(r.c.assigned_to || '') || '') : String((r.c as any)[col === 'group' ? 'group_name' : col] || '').toLowerCase(),
+            render: (r: typeof rows[number]) => cell(col, r),
+          })),
+          ...(dupView && canMerge ? [{ key: 'merge', label: '', card: false, render: (r: typeof rows[number]) => {
+            const g = dupIndex.get(r.c.id)!; const first = dupGroups[g][0].id === r.c.id || rows.find((x) => dupIndex.get(x.c.id) === g)?.c.id === r.c.id;
+            return first ? <Btn className="h-7 text-xs" variant="primary" onClick={() => setMerging(dupGroups[g].map((c) => c.id))}>Merge these {dupGroups[g].length}</Btn> : null;
+          } }] : []),
+        ]}
+        bulk={canMerge || can('customers', 'export') || me?.role === 'admin' ? (selected, clear) => <>
+          {canMerge && <Btn variant="primary" disabled={selected.length < 2} title={selected.length < 2 ? 'Tick at least 2 customers' : ''} onClick={() => { setMerging(selected.map((r) => r.c.id)); clear(); }}>Merge</Btn>}
+          {me?.role === 'admin' && <Select value="" aria-label="Assign sales person" onChange={async (e) => { const pid = e.target.value; if (!pid) return; for (const r of selected) await db.update('customers', r.c.id, { assigned_to: pid }); await audit('edit', 'customer', undefined, `${selected.length} assigned to ${pname.get(pid)}`); toast(`${selected.length} customers assigned to ${pname.get(pid)}`); clear(); }}>
+            <option value="">Assign to…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>}
+          {can('customers', 'export') && <Btn onClick={() => exportCsv(selected)}>Export selected</Btn>}
+        </> : undefined}
+        empty={<Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); setDupView(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
           {customers.length ? 'No customers match your search or filters.' : 'No customers yet. Add your first one, or import a list from Excel.'}
-        </Empty>}
-      </div>
+        </Empty>} />
       {merging && <MergeCustomersModal list={customers.filter((c) => merging.includes(c.id))} profiles={profiles} onClose={() => setMerging(null)}
-        onDone={() => { setMerging(null); setSel([]); reload(); }} />}
+        onDone={() => { setMerging(null); reload(); }} />}
       {form && <CustomerForm open onClose={() => setForm(false)} profiles={profiles} groups={allGroups} onSaved={() => reload()} />}
     </div>
   );

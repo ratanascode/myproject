@@ -1,11 +1,13 @@
 'use client';
+import { deleteWithUndo } from '@/lib/undo';
+import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
+import { Badge, Btn, Crumbs, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { Grid, buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid';
 import { layoutValues } from '@/lib/documents';
@@ -121,13 +123,13 @@ export default function QuotationEditor() {
   }
 
   async function del() {
-    if (!q!.id || !confirm(`Delete ${q!.number}?`)) return;
-    await db.remove('quotations', q!.id); await audit('delete', 'quotation', q!.id, q!.number);
-    router.push('/quotations');
+    if (!q!.id) return;
+    const row = { ...q!, grid };
+    if (await deleteWithUndo({ table: 'quotations', rows: [row], label: q!.number, audit, onUndone: () => router.push(`/quotations/${row.id}`) })) router.push('/quotations');
   }
 
-  function applyLayout(lid: string) {
-    if (dirty && !window.confirm('Switch to this layout? The page design changes; customer details and item lines are kept.')) return;
+  async function applyLayout(lid: string) {
+    if (dirty && !(await confirmDialog({ title: 'Switch layout?', message: 'The page design changes. Customer details and item lines are kept.', confirmLabel: 'Switch layout' }))) return;
     const layout = lid === 'builtin' ? null : (layouts || []).find((l) => l.id === lid) || null;
     const items = readItems(grid!, q!.rate).items;
     let g = newGrid(layout, { number: q!.number, date: q!.date, c: customer });
@@ -147,6 +149,7 @@ export default function QuotationEditor() {
 
   return (
     <div>
+      <Crumbs items={[{ label: t('quotations'), href: '/quotations' }, ...(customer ? [{ label: customer.name, href: `/customers/${customer.id}` }] : []), { label: q.number }]} />
       <div className="no-print flex flex-wrap items-end gap-2 mb-3">
         <div className="mr-auto">
           <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>

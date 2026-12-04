@@ -1,4 +1,5 @@
 'use client';
+import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -198,7 +199,7 @@ export default function ImportPage() {
   }
 
   async function undo(h: ImportRecord) {
-    if (!confirm(`Undo import “${h.filename}”? This removes ${h.row_count} rows and restores overwritten data.`)) return;
+    if (!(await confirmDialog({ title: `Undo import “${h.filename}”?`, message: `This removes the ${h.row_count} rows it added and puts back any rows it overwrote.`, confirmLabel: 'Undo import', danger: true }))) return;
     const by: Record<string, string[]> = {};
     h.created_ids.forEach((x) => { const [tb, id] = x.split(':'); (by[tb] ||= []).push(id); });
     for (const [tb, ids] of Object.entries(by)) await db.remove(tb, ids);

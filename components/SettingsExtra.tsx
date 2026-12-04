@@ -1,4 +1,5 @@
 'use client';
+import { deleteWithUndo } from '@/lib/undo';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -11,6 +12,8 @@ import { cls, download, today } from '@/lib/utils';
 import type { DocKind, Layout } from '@/lib/types';
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Select } from './ui';
 import { toast } from './Toast';
+import { BRAND_PRESETS } from '@/lib/brand';
+import { LogoUpload } from './LogoUpload';
 
 // ---------------------------------------------------------------- Appearance
 export function AppearanceSettings() {
@@ -55,8 +58,43 @@ export function AppearanceSettings() {
           </div>
         )}
       </Card>
-      <InstallCard />
+      <div className="space-y-4">
+        {me?.role === 'admin' && <BrandCard />}
+        <InstallCard />
+      </div>
     </div>
+  );
+}
+
+function BrandCard() {
+  const { settings, saveSettings, audit } = useApp();
+  const cur = settings.brand_color || '';
+  const logo = (settings.company as any).logo as string | undefined;
+  const timer = useRef<any>(null);
+  const save = async (patch: any, what: string) => { await saveSettings({ ...settings, ...patch }); await audit('edit', 'settings', 'app', what); toast('Saved for everyone'); };
+  return (
+    <Card title="Your brand">
+      <div className="space-y-4 text-sm">
+        <div>
+          <div className="text-xs text-muted mb-2">Logo (menu, login screen, browser tab, postcards)</div>
+          <LogoUpload size="sm" value={logo} onChange={(v) => save({ company: { ...settings.company, logo: v } }, v ? 'Company logo' : 'Company logo removed')} />
+        </div>
+        <div>
+          <div className="text-xs text-muted mb-2">Brand colour (buttons, selected menu item)</div>
+          <div className="flex flex-wrap gap-2">
+            {BRAND_PRESETS.map((p) => (
+              <button key={p.name} title={p.name} aria-label={p.name} aria-pressed={cur === p.hex} onClick={() => save({ brand_color: p.hex }, `Brand colour ${p.name}`)}
+                className={cls('btn-fx h-8 w-8 rounded-full border-2', cur === p.hex ? 'border-fg ring-2 ring-offset-2 ring-offset-bg ring-fg' : 'border-line')}
+                style={{ background: p.hex || 'rgb(var(--fg))' }} />
+            ))}
+            <label className="h-8 px-2 rounded-full border border-line flex items-center gap-1.5 text-xs cursor-pointer" title="Pick any colour">
+              <input type="color" className="w-5 h-5 border-0 bg-transparent p-0" value={cur || '#111111'} onChange={(e) => { const v = e.target.value; clearTimeout(timer.current); timer.current = setTimeout(() => save({ brand_color: v }, 'Brand colour'), 600); }} />Custom
+            </label>
+          </div>
+          <div className="mt-3 flex items-center gap-2"><Btn variant="primary" type="button">Example button</Btn><span className="text-xs text-muted">Status colours (green, amber, red) don't change.</span></div>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -211,7 +249,7 @@ export function LayoutSettings() {
                 <span className="flex gap-2">
                   <Link href={`/layouts/${l.id}`}><Btn className="h-7 text-xs">Edit</Btn></Link>
                   <Btn className="h-7 text-xs" onClick={() => setDefault(l, !l.is_default)}>{l.is_default ? 'Stop using as default' : 'Make default'}</Btn>
-                  <Btn variant="danger" className="h-7 text-xs" onClick={async () => { if (!window.confirm(`Delete layout “${l.name}”? Documents already made are not changed.`)) return; await db.remove('layouts', l.id); await audit('delete', 'layout', l.id, l.name); load(); }}>Delete</Btn>
+                  <Btn variant="danger" className="h-7 text-xs" onClick={async () => { await deleteWithUndo({ table: 'layouts', rows: [l], label: `Layout “${l.name}”`, audit, onUndone: load }); load(); }}>Delete</Btn>
                 </span>
               </li>))}</ul>
               : <p className="px-5 py-4 text-sm text-muted">Using the built-in {DOC_INFO[kind].label.toLowerCase()} design.</p>}

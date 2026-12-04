@@ -7,7 +7,10 @@ import { DOC_INFO, createDoc } from '@/lib/documents';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select, TableSkeleton } from '@/components/ui';
+import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
+import { DataList, FilterChips, SavedViews } from '@/components/DataList';
+
+const FILTER_LABEL: Record<string, string> = { open: 'Open deliveries', late: 'Overdue deliveries', unpaid: 'Unpaid', all: 'All' };
 import { cls, daysBetween, download, toCSV, today } from '@/lib/utils';
 import type { Doc, Order } from '@/lib/types';
 
@@ -16,8 +19,9 @@ export default function Page() { return <Suspense><Orders /></Suspense>; }
 function Orders() {
   const { t, can, money, settings, audit, me } = useApp();
   const { orders, customers, quotations, reload, loading } = useData(['orders', 'customers', 'quotations']);
-  const hl = useSearchParams().get('highlight');
-  const [filter, setFilter] = useState('open');
+  const sp = useSearchParams();
+  const hl = sp.get('highlight');
+  const [filter, setFilter] = useState(sp.get('filter') || (hl ? 'all' : 'open'));
   const [q, setQ] = useState('');
   const [pay, setPay] = useState<Order | null>(null);
   const [view, setView] = useState<Order | null>(null);
@@ -37,8 +41,12 @@ function Orders() {
     .filter((o) => !mineOnly || o.sales_person === me?.id)
     .filter((o) => filter === 'all' || (filter === 'open' && !['delivered', 'cancelled'].includes(o.delivery_status)) || (filter === 'late' && delivTone(o) === 'bad') || (filter === 'unpaid' && bal(o) > 0.009 && o.delivery_status !== 'cancelled'))
     .filter((o) => !q || `${o.number} ${cname.get(o.customer_id)}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
 
+
+  async function exportCsv(list: Order[]) {
+    download('orders.csv', toCSV(list.map((o) => ({ number: o.number, date: o.date, customer: cname.get(o.customer_id), total: o.total, paid: o.paid_amount, balance: bal(o), delivery_status: o.delivery_status, delivery_due: o.delivery_due, payment_due: o.payment_due }))), 'text/csv');
+    await audit('export', 'orders', undefined, `${list.length} rows`);
+  }
   async function setStatus(o: Order, s: Order['delivery_status']) {
     await db.update('orders', o.id, { delivery_status: s, delivered_at: s === 'delivered' ? td : null });
     await audit('edit', 'order', o.id, `${o.number} delivery → ${s}`); reload();
@@ -47,40 +55,46 @@ function Orders() {
   return (
     <div>
       <PageHeader title={t('orders')} subtitle={`${rows.length} orders`}
-        actions={can('orders', 'export') && <Btn onClick={async () => { download('orders.csv', toCSV(rows.map((o) => ({ number: o.number, date: o.date, customer: cname.get(o.customer_id), total: o.total, paid: o.paid_amount, balance: bal(o), delivery_status: o.delivery_status, delivery_due: o.delivery_due, payment_due: o.payment_due }))), 'text/csv'); await audit('export', 'orders', undefined, `${rows.length} rows`); }}>{t('export')} CSV</Btn>} />
-      <div className="flex flex-wrap gap-2 mb-3">
+        actions={can('orders', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>} />
+      <div className="flex flex-wrap gap-2 mb-3 items-center">
         <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="open">Open deliveries</option><option value="late">Overdue deliveries</option><option value="unpaid">Unpaid</option><option value="all">All</option>
+          <option value="open">Open deliveries</option><option value="late">Overdue deliveries</option><option value="unpaid">Unpaid</option><option value="all">All orders</option>
         </Select>
-        <span className="text-xs text-muted self-center flex gap-2"><Badge tone="ok">{t('on_time')}</Badge><Badge tone="warn">{t('due_soon')} ≤{soon}d</Badge><Badge tone="bad">{t('overdue')}</Badge></span>
+        <span className="text-xs text-muted flex gap-2"><Badge tone="ok">{t('on_time')}</Badge><Badge tone="warn">{t('due_soon')} ≤{soon}d</Badge><Badge tone="bad">{t('overdue')}</Badge></span>
+        <div className="md:ml-auto"><SavedViews page="orders" state={{ filter, q }} apply={(v) => { setFilter(v.filter); setQ(v.q); }} /></div>
       </div>
-      <div className="overflow-x-auto surface">
-        <table className="tbl">
-          <thead><tr><th>No.</th><th>{t('date')}</th><th>{t('customer')}</th><th>Quote</th><th className="num">{t('total')}</th><th className="num">{t('balance')}</th><th>Delivery</th><th>Payment</th><th /></tr></thead>
-          <tbody>{rows.map((o) => (
-            <tr key={o.id} className={cls(hl === o.id && 'bg-panel')}>
-              <td><button className="font-medium hover:underline" onClick={() => setView(o)}>{o.number}</button></td>
-              <td className="whitespace-nowrap">{o.date}</td>
-              <td><Link className="hover:underline" href={`/customers/${o.customer_id}`}>{cname.get(o.customer_id)}</Link></td>
-              <td>{o.quotation_id ? <Link className="underline text-xs" href={`/quotations/${o.quotation_id}`}>{quotations.find((x) => x.id === o.quotation_id)?.number || 'view'}</Link> : ''}</td>
-              <td className="num">{money(o.total, o.rate)}</td>
-              <td className="num">{bal(o) > 0.009 ? money(bal(o), o.rate) : '—'}</td>
-              <td><span className="flex items-center gap-1.5 whitespace-nowrap"><Badge tone={delivTone(o) as any} pulse={delivTone(o) === 'bad'}>{delivText(o)}</Badge>
-                {can('orders', 'edit') && <select className="text-xs bg-bg border border-line rounded h-6" value={o.delivery_status} onChange={(e) => setStatus(o, e.target.value as any)}>
-                  <option value="pending">pending</option><option value="in_transit">in transit</option><option value="delivered">delivered</option><option value="cancelled">cancelled</option></select>}</span></td>
-              <td><Badge tone={payTone(o) as any} pulse={payTone(o) === 'bad'}>{bal(o) <= 0.009 ? t('paid') : o.payment_due ? (o.payment_due < td ? `${t('overdue')} · ${o.payment_due}` : `due ${o.payment_due}`) : 'unpaid'}</Badge></td>
-              <td className="text-right whitespace-nowrap"><span className="inline-flex gap-1.5">
-                <Btn className="h-6 text-xs" onClick={() => setDocsFor(o)}>Documents</Btn>
-                {can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-6 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}
-              </span></td>
-            </tr>))}</tbody>
-        </table>
-        {loading && <TableSkeleton />}
-        {!loading && !rows.length && <Empty icon="box" action={filter !== 'all' && orders.length ? <Btn onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn>Go to quotations</Btn></Link> : null}>
+      <FilterChips onClearAll={() => { setFilter('all'); setQ(''); }} chips={[
+        ...(filter !== 'all' ? [{ label: FILTER_LABEL[filter], onRemove: () => setFilter('all') }] : []),
+        ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
+      ]} />
+      <DataList rows={rows} rowKey={(o) => o.id} loading={loading} onRowClick={(o) => setView(o)} initialSort={{ key: 'date', dir: -1 }}
+        rowClass={(o) => hl === o.id && 'bg-panel'}
+        columns={[
+          { key: 'number', label: 'No.', sort: (o) => o.number, render: (o) => <span className="font-medium">{o.number}</span> },
+          { key: 'date', label: t('date'), sort: (o) => o.date, render: (o) => <span className="whitespace-nowrap">{o.date}</span> },
+          { key: 'customer', label: t('customer'), sort: (o) => cname.get(o.customer_id) || '', render: (o) => <Link className="hover:underline" href={`/customers/${o.customer_id}`}>{cname.get(o.customer_id)}</Link> },
+          { key: 'quote', label: 'Quote', card: false, render: (o) => o.quotation_id ? <Link className="underline text-xs" href={`/quotations/${o.quotation_id}`}>{quotations.find((x) => x.id === o.quotation_id)?.number || 'view'}</Link> : '' },
+          { key: 'total', label: t('total'), num: true, sort: (o) => o.total, render: (o) => money(o.total, o.rate) },
+          { key: 'balance', label: t('balance'), num: true, sort: (o) => bal(o), render: (o) => (bal(o) > 0.009 ? money(bal(o), o.rate) : '—') },
+          { key: 'delivery', label: 'Delivery', sort: (o) => o.delivery_due || '', render: (o) => <span className="flex flex-wrap items-center gap-1.5"><Badge tone={delivTone(o) as any} pulse={delivTone(o) === 'bad'}>{delivText(o)}</Badge>
+            {can('orders', 'edit') && <select aria-label="Delivery status" className="text-xs bg-bg border border-line rounded h-6" value={o.delivery_status} onChange={(e) => setStatus(o, e.target.value as any)}>
+              <option value="pending">pending</option><option value="in_transit">in transit</option><option value="delivered">delivered</option><option value="cancelled">cancelled</option></select>}</span> },
+          { key: 'payment', label: 'Payment', sort: (o) => o.payment_due || '', render: (o) => <Badge tone={payTone(o) as any} pulse={payTone(o) === 'bad'}>{bal(o) <= 0.009 ? t('paid') : o.payment_due ? (o.payment_due < td ? `${t('overdue')} · ${o.payment_due}` : `due ${o.payment_due}`) : 'unpaid'}</Badge> },
+          { key: 'actions', label: '', card: false, className: 'text-right whitespace-nowrap', render: (o) => <span className="inline-flex gap-1.5">
+            <Btn className="h-6 text-xs" onClick={() => setDocsFor(o)}>Documents</Btn>
+            {can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-6 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}
+          </span> },
+        ]}
+        cardFooter={(o) => <span className="flex gap-2"><Btn className="h-7 text-xs" onClick={() => setDocsFor(o)}>Documents</Btn>{can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-7 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}</span>}
+        bulk={can('orders', 'edit') || can('orders', 'export') ? (selected, clear) => <>
+          {can('orders', 'edit') && <Btn onClick={async () => { for (const o of selected) await db.update('orders', o.id, { delivery_status: 'in_transit', delivered_at: null }); await audit('edit', 'order', undefined, `${selected.length} orders → in transit`); toast(`${selected.length} orders marked in transit`); clear(); }}>Mark in transit</Btn>}
+          {can('orders', 'edit') && <Btn variant="primary" onClick={async () => { for (const o of selected) await db.update('orders', o.id, { delivery_status: 'delivered', delivered_at: td }); await audit('edit', 'order', undefined, `${selected.length} orders → delivered`); toast(`${selected.length} orders marked delivered`); clear(); }}>Mark delivered</Btn>}
+          {can('orders', 'export') && <Btn onClick={() => exportCsv(selected)}>Export selected</Btn>}
+        </> : undefined}
+        empty={<Empty icon="box" action={filter !== 'all' && orders.length ? <Btn onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn>Go to quotations</Btn></Link> : null}>
           {orders.length ? 'Nothing here right now. All clear.' : 'No orders yet. Open a quotation and choose “Convert to order”.'}
-        </Empty>}
-      </div>
+        </Empty>} />
 
       {pay && <PaymentModal o={pay} onClose={() => setPay(null)} onSaved={reload} />}
       {docsFor && <DocsModal o={docsFor} onClose={() => setDocsFor(null)} />}

@@ -1,11 +1,13 @@
 'use client';
+import { deleteWithUndo } from '@/lib/undo';
+import { confirmDialog } from '@/components/Confirm';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageSkeleton, Select } from '@/components/ui';
+import { Badge, Btn, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { SaveLayoutModal } from '@/components/LayoutModal';
 import { toast } from '@/components/Toast';
@@ -62,7 +64,7 @@ export default function DocumentEditor() {
   }
   async function applyLayout(lid: string) {
     if (!order) return;
-    if (dirty && !window.confirm('Replace this page with the chosen layout? Unsaved changes will be lost.')) return;
+    if (dirty && !(await confirmDialog({ title: 'Replace this page?', message: 'The page is rebuilt with the chosen layout. Unsaved changes are lost.', confirmLabel: 'Replace', danger: true }))) return;
     const layout = lid === 'builtin' ? null : layouts.find((l) => l.id === lid) || null;
     let g: Grid;
     if (d!.kind === 'receipt' || !layout) g = await buildDocForOrder(d!.kind, order, { settings, rates, customer, salesPerson, number: d!.number, layout });
@@ -70,13 +72,13 @@ export default function DocumentEditor() {
     setGrid(g); setDirty(true);
   }
   async function del() {
-    if (!window.confirm(`Delete ${d!.number}?`)) return;
-    await db.remove('documents', d!.id); await audit('delete', d!.kind, d!.id, d!.number);
-    toast(`${d!.number} deleted`); router.push('/documents');
+    const row = { ...d!, grid };
+    if (await deleteWithUndo({ table: 'documents', rows: [row], label: d!.number, audit, onUndone: () => router.push(`/documents/${row.id}`) })) router.push('/documents');
   }
 
   return (
     <div>
+      <Crumbs items={[{ label: 'Documents', href: '/documents' }, ...(order ? [{ label: order.number, href: `/orders?highlight=${order.id}` }] : []), { label: d.number }]} />
       <div className="no-print flex flex-wrap items-end gap-2 mb-3">
         <div className="mr-auto min-w-0">
           <h1 className="text-xl font-semibold flex items-center gap-2 flex-wrap">{d.number} <Badge tone={info.tone}>{info.label}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>

@@ -3,7 +3,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
-import { Badge, Btn, Card, Denied, Empty, Field, Input, PageSkeleton } from '@/components/ui';
+import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, PageSkeleton } from '@/components/ui';
 import { GridEditor } from '@/components/GridEditor';
 import { toast } from '@/components/Toast';
 import { DOC_INFO } from '@/lib/documents';
@@ -32,6 +32,7 @@ export default function LayoutEditor() {
   }
   return (
     <div className="space-y-3">
+      <Crumbs items={[{ label: 'Settings', href: '/settings?tab=layouts' }, { label: 'Layouts', href: '/settings?tab=layouts' }, { label: l.name }]} />
       <div className="no-print flex flex-wrap items-end gap-2">
         <div className="mr-auto">
           <h1 className="text-xl font-semibold flex items-center gap-2">Edit layout <Badge>{DOC_INFO[l.kind].label}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}</h1>

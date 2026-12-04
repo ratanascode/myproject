@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { cls } from '@/lib/utils';
 
 type Tone = 'ok' | 'bad' | 'info';
-interface T { id: number; text: string; tone: Tone; leaving?: boolean }
+interface T { id: number; text: string; tone: Tone; leaving?: boolean; action?: { label: string; onClick: () => void }; life?: number }
 let push: ((t: T) => void) | null = null;
 let n = 0;
 
@@ -11,13 +11,13 @@ let n = 0;
 const COLUMN_MIGRATION: Record<string, string> = { contact_person: '004_customer_contact.sql', logo: '005_customer_logo.sql' };
 const MIGRATION: Record<string, string> = { documents: '002_documents_layouts.sql', layouts: '002_documents_layouts.sql' };
 
-export function toast(text: string, tone: Tone = 'ok') {
+export function toast(text: string, tone: Tone = 'ok', opts?: { action?: { label: string; onClick: () => void }; life?: number }) {
   // a missing table means a database update (supabase/migrations) has not been run yet
   const m = text.match(/table '?public\.(\w+)'? (in the schema cache|does not exist)/i) || text.match(/relation "public\.(\w+)" does not exist/i);
   const col = text.match(/Could not find the '(\w+)' column of '(\w+)'/i);
   if (col && COLUMN_MIGRATION[col[1]]) text = `This needs a small database update. In Supabase → SQL Editor, run supabase/migrations/${COLUMN_MIGRATION[col[1]]} from your GitHub repository, then try again.`;
   if (m) text = `This feature needs a database update. In Supabase → SQL Editor, run supabase/migrations/${MIGRATION[m[1]] || 'the newest file'} from your GitHub repository, then reload this page.`;
-  if (push) push({ id: ++n, text, tone });
+  if (push) push({ id: ++n, text, tone, action: opts?.action, life: opts?.life });
 }
 
 export function Toaster() {
@@ -25,7 +25,7 @@ export function Toaster() {
   useEffect(() => {
     push = (t) => {
       setList((l) => [...l, t]);
-      const life = t.tone === 'bad' ? 6000 : 3000;
+      const life = t.life ?? (t.action ? 6000 : t.tone === 'bad' ? 6000 : 3000);
       setTimeout(() => setList((l) => l.map((x) => (x.id === t.id ? { ...x, leaving: true } : x))), life);
       setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), life + 260);
     };
@@ -38,7 +38,8 @@ export function Toaster() {
           className={cls('pointer-events-auto max-w-sm rounded-xl px-4 py-2.5 text-sm shadow-xl flex items-start gap-2', t.leaving ? 'toast-out' : 'toast-in',
             t.tone === 'bad' ? 'bg-bad text-white' : 'bg-fg text-bg')}>
           <span aria-hidden="true">{t.tone === 'bad' ? '!' : t.tone === 'info' ? 'i' : '✓'}</span>
-          <span>{t.text}</span>
+          <span className="flex-1">{t.text}</span>
+          {t.action && <button className="ml-2 font-semibold underline underline-offset-2 shrink-0" onClick={() => { t.action!.onClick(); setList((l) => l.filter((x) => x.id !== t.id)); }}>{t.action.label}</button>}
         </div>
       ))}
     </div>

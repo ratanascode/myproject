@@ -1,4 +1,5 @@
 'use client';
+import { deleteWithUndo } from '@/lib/undo';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
@@ -18,6 +19,7 @@ export default function Products() {
   const [editing, setEditing] = useState<Record<string, Partial<Product>>>({});
   const [hist, setHist] = useState<PriceHistory[]>([]);
   const [gp, setGp] = useState<Product | null>(null);
+  const [limit, setLimit] = useState(100);
   const showCost = me?.role === 'admin' || me?.visibility?.show_cost;
   const showMargin = me?.role === 'admin' || me?.visibility?.show_margin;
   const canEdit = can('products', 'edit');
@@ -77,11 +79,11 @@ export default function Products() {
               {dirty && <><Btn onClick={() => setEditing({})}>{t('cancel')}</Btn><Btn variant="primary" onClick={saveAll}>{t('save')} ({Object.keys(editing).length})</Btn></>}
             </div>
           </div>
-          <div className="overflow-x-auto surface">
+          <div className="hidden md:block overflow-x-auto surface">
             <table className="tbl">
               <thead><tr><th>{t('brand')}</th><th>{t('sku')}</th><th>{t('name')}</th><th>{t('description')}</th><th>{t('unit')}</th><th className="num">{t('price')} (USD)</th>{showCost && <th className="num">{t('cost')}</th>}{showMargin && <th className="num">{t('margin')}</th>}<th /></tr></thead>
               <tbody>
-                {[...newRows, ...rows].map((p) => {
+                {[...newRows, ...rows.slice(0, limit)].map((p) => {
                   const price = +val(p, 'price'), cost = val(p, 'cost');
                   return (
                     <tr key={p.id} className={editing[p.id] ? 'bg-panel' : ''}>
@@ -95,7 +97,7 @@ export default function Products() {
                       {showMargin && <td className="num text-muted">{cost !== '' && cost != null && price ? (((price - +cost) / price) * 100).toFixed(1) + '%' : ''}</td>}
                       <td className="whitespace-nowrap text-right">
                         {!p.id.startsWith('new-') && <button className="text-xs underline text-muted mr-2" onClick={() => setGp(p)}>Group prices</button>}
-                        {can('products', 'delete') && !p.id.startsWith('new-') && <button className="text-xs text-muted hover:text-bad" onClick={async () => { if (!confirm(`Delete ${p.sku}?`)) return; await db.remove('products', p.id); await audit('delete', 'product', p.id, p.sku); reload(); }}>{t('delete')}</button>}
+                        {can('products', 'delete') && !p.id.startsWith('new-') && <button className="text-xs text-muted hover:text-bad" onClick={async () => { const [ph, gp] = await Promise.all([db.list('price_history', { product_id: p.id }), db.list('group_prices', { product_id: p.id })]); const orig = products.find((x) => x.id === p.id) || p; await deleteWithUndo({ table: 'products', rows: [orig], also: [{ table: 'price_history', rows: ph }, { table: 'group_prices', rows: gp }], label: `${p.sku} ${p.name}`, audit, onUndone: reload }); }}>{t('delete')}</button>}
                       </td>
                     </tr>
                   );
@@ -106,6 +108,18 @@ export default function Products() {
               {products.length ? 'No products match your search.' : 'No products yet. Upload your PDF price list to fill this table.'}
             </Empty>}
           </div>
+          {/* phones: product cards (edit prices on a computer or tablet) */}
+          <div className="md:hidden space-y-2">
+            {rows.slice(0, limit).map((p) => (
+              <div key={p.id} className="surface p-3.5">
+                <div className="flex justify-between gap-3"><span className="font-medium min-w-0">{p.name}</span><span className="font-semibold tabular-nums shrink-0">{money(p.price)}</span></div>
+                <div className="text-xs text-muted mt-0.5">{p.brand} · <span className="font-mono">{p.sku}</span>{p.unit ? ` · ${p.unit}` : ''}{p.active === false ? ' · removed' : ''}</div>
+                {showCost && p.cost != null && <div className="text-xs text-muted mt-1">{t('cost')}: {money(+p.cost)}{showMargin && p.price ? ` · ${t('margin')} ${(((p.price - +p.cost) / p.price) * 100).toFixed(1)}%` : ''}</div>}
+              </div>
+            ))}
+            {!rows.length && <div className="surface"><Empty icon={products.length ? 'search' : 'box'}>{products.length ? 'No products match your search.' : 'No products yet.'}</Empty></div>}
+          </div>
+          {rows.length > limit && <div className="text-center mt-3"><Btn onClick={() => setLimit(limit + 100)}>Show more ({rows.length - limit} more)</Btn></div>}
         </>
       )}
 

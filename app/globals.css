@@ -15,6 +15,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 6px 20px rgb(0 0 0 / .06);
   --shadow-up: 0 2px 4px rgb(0 0 0 / .05), 0 14px 32px rgb(0 0 0 / .10);
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --brand: var(--fg); --brand-fg: var(--bg);
 }
 .dark {
   --bg: 22 22 22; --fg: 237 237 237; --muted: 150 150 150; --line: 44 44 44; --panel: 34 34 34; --canvas: 9 9 9;

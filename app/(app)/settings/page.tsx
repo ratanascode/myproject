@@ -1,4 +1,6 @@
 'use client';
+import { deleteWithUndo } from '@/lib/undo';
+import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
@@ -77,7 +79,7 @@ function General() {
         </div>
       </Card>
       <div className="lg:col-span-2 flex justify-between items-center">
-        {DEMO ? <Btn variant="danger" onClick={() => { if (confirm('Reset all demo data in this browser?')) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn> : <span />}
+        {DEMO ? <Btn variant="danger" onClick={async () => { if (await confirmDialog({ title: 'Reset all demo data?', message: 'Everything in this browser goes back to the sample data.', danger: true, confirmLabel: 'Reset', typeToConfirm: 'RESET' })) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn> : <span />}
         <Btn variant="primary" onClick={async () => { await saveSettings(s); await audit('edit', 'settings', 'app', 'General settings'); toast('Saved'); }}>Save settings</Btn>
       </div>
     </div>
@@ -107,7 +109,7 @@ function Rates() {
       <Card title="Rate history" bodyClass="p-0">
         <table className="tbl"><thead><tr><th>Effective</th><th className="num">Rate</th><th>Note</th><th /></tr></thead>
           <tbody>{sorted.map((x: ExchangeRate) => <tr key={x.id}><td>{x.effective_date}</td><td className="num">{x.rate.toLocaleString()}</td><td className="text-muted">{x.note}</td>
-            <td className="text-right"><button className="text-xs text-muted hover:text-bad" onClick={async () => { if (confirm('Delete this rate?')) { await db.remove('exchange_rates', x.id); await audit('delete', 'exchange_rate', x.id, `${x.effective_date}: ${x.rate}`); reloadRates(); } }}>delete</button></td></tr>)}</tbody></table>
+            <td className="text-right"><button className="text-xs text-muted hover:text-bad" onClick={async () => { await deleteWithUndo({ table: 'exchange_rates', rows: [x], label: `Rate ${x.rate.toLocaleString()} from ${x.effective_date}`, audit, onUndone: reloadRates }); reloadRates(); }}>delete</button></td></tr>)}</tbody></table>
       </Card>
     </div>
   );
@@ -327,7 +329,7 @@ function Security() {
     await audit('enable_2fa', 'user', me!.id); setSecret(''); setQr(''); setCode('');
   }
   async function disable() {
-    if (!confirm('Turn off 2-factor login?')) return;
+    if (!(await confirmDialog({ title: 'Turn off 2-factor login?', message: 'Your account will only need your password to log in.', confirmLabel: 'Turn off', danger: true }))) return;
     if (supabase) { for (const f of factors) await supabase.auth.mfa.unenroll({ factorId: f.id }); setFactors([]); }
     else { await db.update('profiles', me!.id, { mfa_secret: null }); setMe({ ...me!, mfa_secret: null }); }
     await audit('disable_2fa', 'user', me!.id);

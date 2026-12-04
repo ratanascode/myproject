@@ -1,14 +1,16 @@
 'use client';
+import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { cls } from '@/lib/utils';
 
-export function Btn({ variant = 'default', className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' }) {
+export const Btn = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' }>(function Btn({ variant = 'default', className, ...p }, ref) {
   return (
     <button
+      ref={ref}
       {...p}
       className={cls(
         'btn-fx inline-flex items-center justify-center gap-1.5 rounded-lg px-3 h-8 text-sm whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed',
-        variant === 'primary' && 'bg-fg text-bg hover:opacity-90',
+        variant === 'primary' && 'bg-brand text-brandfg hover:opacity-90',
         variant === 'default' && 'border border-line bg-bg hover:bg-panel',
         variant === 'ghost' && 'hover:bg-panel',
         variant === 'danger' && 'border border-bad/50 text-bad hover:bg-bad/10',
@@ -16,7 +18,7 @@ export function Btn({ variant = 'default', className, ...p }: React.ButtonHTMLAt
       )}
     />
   );
-}
+});
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
   return <input ref={ref} {...p} className={cls('h-8 rounded-lg border border-line bg-bg px-2.5 text-sm outline-none focus:border-fg w-full min-w-0', className)} />;
@@ -62,6 +64,23 @@ export function PageHeader({ title, subtitle, actions }: { title: React.ReactNod
       </div>
       <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </div>
+  );
+}
+
+/** Breadcrumb path, e.g. Customers › Sokha Mini Mart */
+export function Crumbs({ items }: { items: { label: React.ReactNode; href?: string }[] }) {
+  return (
+    <nav aria-label="Breadcrumb" className="no-print mb-2 text-xs text-muted">
+      <ol className="flex flex-wrap items-center gap-1">
+        {items.map((it, i) => (
+          <li key={i} className="flex items-center gap-1 min-w-0">
+            {i > 0 && <span aria-hidden="true">›</span>}
+            {it.href ? <Link href={it.href} className="hover:text-fg hover:underline truncate">{it.label}</Link>
+              : <span className="text-fg truncate" aria-current="page">{it.label}</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }
 
@@ -190,10 +209,10 @@ export function Arrow({ v }: { v: number | null }) {
 
 export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: React.ReactNode }[]; value: string; onChange: (id: string) => void }) {
   return (
-    <div className="flex gap-1 border-b border-line mb-4 overflow-x-auto">
+    <div role="tablist" className="no-print mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-line/70 bg-bg/85 backdrop-blur p-1 shadow-sm">
       {tabs.map((t) => (
-        <button key={t.id} onClick={() => onChange(t.id)}
-          className={cls('px-3 py-2 text-sm -mb-px border-b-2 whitespace-nowrap', value === t.id ? 'border-fg font-medium' : 'border-transparent text-muted hover:text-fg')}>{t.label}</button>
+        <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
+          className={cls('btn-fx px-3 h-8 rounded-lg text-sm whitespace-nowrap', value === t.id ? 'bg-brand text-brandfg font-medium shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>{t.label}</button>
       ))}
     </div>
   );

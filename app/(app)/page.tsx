@@ -3,19 +3,21 @@ import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
 import { BackupReminder } from '@/components/SettingsExtra';
+import { toast } from '@/components/Toast';
+import { cache } from '@/lib/db';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Input, MultiSelect, PageHeader, Select, PageSkeleton } from '@/components/ui';
 import { MONTHS, MONTHS_KM, addDays, cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import { db } from '@/lib/db';
-import type { Target } from '@/lib/types';
+import type { Target, Task } from '@/lib/types';
 import { useEffect } from 'react';
 
-const WIDGETS = ['kpis', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
+const WIDGETS = ['kpis', 'today', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
 type W = typeof WIDGETS[number];
 const WIDGET_LABEL: Record<W, string> = {
-  kpis: 'KPI cards', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
+  kpis: 'KPI cards', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
   deliveries: 'overdue_deliveries', invoices: 'unpaid_invoices', targets: 'target_vs_actual',
 };
 
@@ -24,6 +26,11 @@ export default function Dashboard() {
   const { loading, sales, customers, quotations, orders, profiles } = useData(['sales', 'customers', 'quotations', 'orders', 'profiles']);
   const [targets, setTargets] = useState<Target[]>([]);
   useEffect(() => { db.list<Target>('targets').then(setTargets); }, []);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  useEffect(() => {
+    db.all<Task>('tasks', 15_000).then(setTasks).catch(() => {});
+    return cache.subscribe((tb) => { if (tb === 'tasks') setTasks(cache.get('tasks') || []); });
+  }, []);
 
   const y = new Date().getFullYear();
   const [from, setFrom] = useState(`${y}-01-01`);
@@ -122,7 +129,19 @@ export default function Dashboard() {
     ) : <p className="text-sm text-muted">No data</p>;
   };
 
+  const cnameT = new Map(customers.map((c) => [c.id, c.name]));
+  const myTasks = tasks.filter((x) => !x.done && (!x.assigned_to || x.assigned_to === me?.id) && x.due <= addDays(td, 1) && cnameT.has(x.customer_id)).sort((a, b) => (a.due < b.due ? -1 : 1));
   const widget: Record<W, JSX.Element> = {
+    today: (
+      <Card title={<span className="flex items-center gap-2">{t('today')}{myTasks.length > 0 && <Badge tone={myTasks.some((x) => x.due < td) ? 'bad' : 'warn'}>{myTasks.length}</Badge>}</span>}>
+        {myTasks.length ? <ul className="divide-y divide-line">{myTasks.slice(0, 8).map((x) => (
+          <li key={x.id} className="py-1.5 flex items-center gap-2 text-sm">
+            <input type="checkbox" aria-label={`Done: ${x.title}`} onChange={async () => { await db.update('tasks', x.id, { done: true }); toast('Task done', 'ok', { action: { label: 'Undo', onClick: () => db.update('tasks', x.id, { done: false }) } }); }} />
+            <span className="flex-1 min-w-0 truncate">{x.title} · <Link className="text-muted hover:underline" href={`/customers/${x.customer_id}`}>{cnameT.get(x.customer_id)}</Link></span>
+            <Badge tone={x.due < td ? 'bad' : x.due === td ? 'warn' : 'gray'}>{x.due < td ? `${t('overdue')} ${daysBetween(x.due, td)}d` : x.due === td ? t('today') : 'tomorrow'}</Badge>
+          </li>))}</ul> : <p className="text-sm text-muted">✓ No follow-ups due. Add reminders on a customer’s page.</p>}
+      </Card>
+    ),
     kpis: (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} />
@@ -202,8 +221,19 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title={t('dashboard')} subtitle={mine ? 'Showing your own sales' : undefined}
-        actions={<Btn onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>} />
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-muted">{new Date().toLocaleDateString(lang === 'km' ? 'km-KH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{greeting(lang)}, {(me?.name || '').split(/[\s(]/)[0]}</h1>
+          {mine && <p className="text-xs text-muted mt-0.5">Showing your own sales</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {can('quotations', 'create') && <Link href="/quotations/new"><Btn variant="primary">+ {t('quotation')}</Btn></Link>}
+          {can('orders', 'edit') && <Link href="/orders?filter=unpaid"><Btn>Record payment</Btn></Link>}
+          {can('customers', 'create') && <Link href="/customers?new=1"><Btn>+ {t('customer')}</Btn></Link>}
+          <Btn variant="ghost" onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>
+        </div>
+      </header>
 
       <BackupReminder />
       <div className="flex flex-wrap items-center gap-2 mb-5">
@@ -256,4 +286,10 @@ function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub
       {sub && <div className="text-xs text-muted mt-1">{sub}</div>}
     </div>
   );
+}
+
+function greeting(lang: string) {
+  const h = new Date().getHours();
+  if (lang === 'km') return h < 12 ? 'អរុណសួស្តី' : h < 17 ? 'ទិវាសួស្តី' : 'សាយ័ណ្ហសួស្តី';
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }

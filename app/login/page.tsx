@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
-import { DEMO, db, supabase } from '@/lib/db';
+import { DEMO, cache, db, supabase } from '@/lib/db';
 import { verifyTotp } from '@/lib/totp';
 import { Btn, Input, Field } from '@/components/ui';
 import { Toggles } from '@/components/Shell';
@@ -27,6 +27,7 @@ export default function Login() {
   useEffect(() => { if (ready && me) router.replace('/'); }, [ready, me, router]);
 
   async function finish(p: Profile) {
+    cache.clear();
     if (!supabase) localStorage.setItem('crm:session', p.id);
     await db.insert('audit_log', { user_id: p.id, user_name: p.name, action: 'login', entity: 'session', at: new Date().toISOString() });
     setMe(p);

@@ -6,9 +6,11 @@ import type { ExchangeRate, Level, Module, Profile } from './types';
 import { DEFAULT_SETTINGS, seedDemo } from './seed';
 import { fmtKHR, fmtUSD, rateOn, today } from './utils';
 import { Appearance, DEFAULT_APPEARANCE } from './backgrounds';
+import { applyBrand, applyFavicon } from './brand';
+import { cache } from './db';
 
 export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
-type Settings = typeof DEFAULT_SETTINGS & { appearance?: Appearance; last_backup?: string };
+type Settings = typeof DEFAULT_SETTINGS & { appearance?: Appearance; last_backup?: string; brand_color?: string };
 
 interface Ctx {
   ready: boolean;
@@ -78,13 +80,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [s] = await db.list('settings', { id: 'app' }).catch(() => []);
     if (s?.value && Object.keys(s.value).length) {
       applySettings(s.value);
-      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance })); } catch {}
+      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline, logo: s.value.company?.logo }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance, brand_color: s.value.brand_color })); } catch {}
       return;
     }
     if (!loggedIn && supabase) {
       const { data } = await supabase.rpc('public_branding').then((r) => r, () => ({ data: null } as any));
       if (data && typeof data === 'object') {
-        applySettings({ company: data.company || {}, labels: data.labels?.app_name ? { app_name: data.labels.app_name } : {}, appearance: data.appearance || undefined });
+        applySettings({ company: data.company || {}, labels: data.labels?.app_name ? { app_name: data.labels.app_name } : {}, appearance: data.appearance || undefined, brand_color: data.brand_color || undefined });
         try { localStorage.setItem('crm:branding', JSON.stringify(data)); } catch {}
       }
     }
@@ -92,7 +94,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   async function loadSession() {
     // show the last known company name instantly while the real settings load
-    try { const b = JSON.parse(localStorage.getItem('crm:branding') || 'null'); if (b) applySettings({ company: b.company || {}, labels: b.labels?.app_name ? { app_name: b.labels.app_name } : {}, appearance: b.appearance || undefined }); } catch {}
+    try { const b = JSON.parse(localStorage.getItem('crm:branding') || 'null'); if (b) applySettings({ company: b.company || {}, labels: b.labels?.app_name ? { app_name: b.labels.app_name } : {}, appearance: b.appearance || undefined, brand_color: b.brand_color || undefined }); } catch {}
     let pid: string | null = null;
     if (supabase) {
       const { data } = await supabase.auth.getSession();
@@ -121,6 +123,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     db.list<ExchangeRate>('exchange_rates').then(setRates).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meId]);
+
+  useEffect(() => { applyBrand(settings.brand_color, theme === 'dark'); }, [settings.brand_color, theme]);
+  useEffect(() => { applyFavicon((settings.company as any)?.logo); }, [(settings.company as any)?.logo]); // eslint-disable-line
 
   useEffect(() => {
     const n = settings.company?.name;
@@ -170,6 +175,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     signOut: async () => {
       if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
       if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
+      cache.clear();
       setMe(null);
     },
   };

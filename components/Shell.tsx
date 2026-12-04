@@ -9,6 +9,9 @@ import { PageSkeleton } from './ui';
 import { CommandPalette } from './CommandPalette';
 import { Backdrop } from './Backdrop';
 import { useInstall } from '@/lib/pwa';
+import { NotificationBell } from './Notifications';
+import { SaveStatus } from './SaveStatus';
+import { ConfirmHost } from './Confirm';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: string }[] = [
@@ -47,7 +50,8 @@ export function Toggles({ compact }: { compact?: boolean }) {
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
-  const { ready, me, t, can, signOut, theme, setTheme } = useApp();
+  const { ready, me, t, can, signOut, theme, setTheme, settings } = useApp();
+  const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -76,7 +80,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <nav className="flex flex-col gap-0.5">
       {items.map((n) => (
         <Link key={n.href} href={n.href} title={mini ? t(n.key) : undefined}
-          className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-fg text-bg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
+          className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-brand text-brandfg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
           <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{t(n.key)}</span>}
           {mini && <span className="sr-only">{t(n.key)}</span>}
         </Link>
@@ -97,13 +101,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <Backdrop />
       <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md p-3 gap-4 sticky top-0 h-screen overflow-hidden', collapsed ? 'w-[60px]' : 'w-56')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
-          {!collapsed && <div className="min-w-0"><div className="font-semibold tracking-tight truncate">{t('app_name')}</div>
-            {DEMO && <div className="text-[11px] text-muted">Demo mode · browser storage</div>}</div>}
+          {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
+            {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
+            <span className="min-w-0"><span className="block font-semibold tracking-tight truncate leading-tight">{settings.company?.name || t('app_name')}</span>
+            <span className="block text-[11px] text-muted truncate">{DEMO ? 'Demo mode · browser storage' : t('app_name')}</span></span></Link>}
           <button onClick={toggleCollapsed} className="btn-fx h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
             {collapsed ? '»' : '«'}
           </button>
         </div>
-        {searchBtn(collapsed)}
+        <div className={cls('flex gap-1.5', collapsed ? 'flex-col items-center' : 'items-center')}>
+          <div className="flex-1 min-w-0 w-full">{searchBtn(collapsed)}</div>
+          <NotificationBell />
+        </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed)}</div>
         <div className="border-t border-line pt-3 space-y-3">
           {collapsed ? (
@@ -112,7 +121,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
             {!collapsed && <div className="min-w-0">
               <div className="text-sm truncate">{me.name}</div>
-              <div className="text-[11px] text-muted truncate">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}</div>
+              <div className="text-[11px] text-muted truncate flex gap-2">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}<SaveStatus /></div>
             </div>}
             <button onClick={signOut} className="text-xs text-muted hover:text-fg underline" title={t('logout')}>{collapsed ? '⎋' : t('logout')}</button>
           </div>
@@ -120,8 +129,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg/90 backdrop-blur px-4 h-12">
-        <span className="font-semibold truncate">{t('app_name')}</span>
-        <button onClick={() => setSearch(true)} className="btn-fx h-8 px-3 rounded-lg border border-line bg-canvas text-sm text-muted flex items-center gap-1.5" aria-label="Search"><span aria-hidden="true">⌕</span>{t('search')}</button>
+        <Link href="/" className="flex items-center gap-2 min-w-0">{logo && <img src={logo} alt="" className="h-7 max-w-[40px] object-contain" />}<span className="font-semibold truncate">{settings.company?.name || t('app_name')}</span></Link>
+        <span className="flex items-center gap-1 shrink-0"><SaveStatus />
+          <button onClick={() => setSearch(true)} className="btn-fx h-8 w-8 grid place-items-center rounded-lg hover:bg-panel text-lg" aria-label="Search" title="Search">⌕</button>
+          <NotificationBell align="right" /></span>
       </header>
 
       {open && (
@@ -153,6 +164,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <CommandPalette open={search} onClose={() => setSearch(false)} pages={pages} />
+      <ConfirmHost />
     </div>
   );
 }
