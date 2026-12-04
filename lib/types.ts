@@ -38,6 +38,7 @@ export interface Customer {
   name: string;
   company?: string;
   contact_person?: string;
+  logo?: string | null; // small data URL
   phone?: string;
   telegram?: string;
   email?: string;

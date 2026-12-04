@@ -8,6 +8,7 @@ import { DICT } from '@/lib/i18n';
 import { Badge, Btn, Card, Denied, Field, Input, MultiSelect, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
 import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
 import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
+import { LogoUpload } from '@/components/LogoUpload';
 import { AppearanceSettings, BackupSettings, BrandSettings, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 
@@ -52,6 +53,7 @@ function General() {
     <div className="grid lg:grid-cols-2 gap-4">
       <Card title="Company (used on quotations & postcards)">
         <div className="space-y-3">
+          <Field label="Company logo"><LogoUpload value={(s.company as any).logo} onChange={(v) => setS({ ...s, company: { ...s.company, logo: v } as any })} hint="PNG with a transparent background looks best. Shown on postcards. Click Save settings below to keep it." /></Field>
           {(['name', 'tagline', 'address', 'phone', 'email'] as const).map((k) => <Field key={k} label={k}><Input value={(s.company as any)[k] || ''} onChange={(e) => co(k, e.target.value)} /></Field>)}
         </div>
       </Card>

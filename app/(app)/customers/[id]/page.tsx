@@ -73,7 +73,7 @@ export default function CustomerPage() {
 
   return (
     <div>
-      <PageHeader title={<span className="flex items-center gap-2">{c.name} {inactive && <Badge tone="warn">{t('inactive')} {last ? daysBetween(last, today()) + 'd' : ''}</Badge>}</span>}
+      <PageHeader title={<span className="flex items-center gap-2">{c.logo && <img src={c.logo} alt="" className="w-9 h-9 rounded-lg object-contain bg-white border border-line" />}{c.name} {inactive && <Badge tone="warn">{t('inactive')} {last ? daysBetween(last, today()) + 'd' : ''}</Badge>}</span>}
         subtitle={[c.company, c.group_name].filter(Boolean).join(' · ')}
         actions={<>
           {can('postcards') && <Link href={`/postcards?c=${c.id}`}><Btn>Postcard</Btn></Link>}

@@ -5,6 +5,7 @@ import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
 import type { Customer, Profile } from '@/lib/types';
 import { Btn, Field, Input, Modal, Select, Textarea } from './ui';
+import { LogoUpload } from './LogoUpload';
 
 export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved }: {
   open: boolean; onClose: () => void; initial?: Partial<Customer>; profiles: Profile[]; groups: string[]; onSaved: (c: Customer) => void;
@@ -69,6 +70,7 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
         </Field>
         <Field label={t('credit_limit') + ' (USD)'}><Input type="number" value={c.credit_limit ?? ''} onChange={(e) => set('credit_limit', e.target.value)} /></Field>
         <Field label={t('tags') + ' (comma separated)'}><Input value={(c.tags || []).join(', ')} onChange={(e) => set('tags', e.target.value.split(',').map((x) => x.trim()).filter(Boolean))} /></Field>
+        <Field label="Customer logo (optional, for postcards)" className="sm:col-span-2"><LogoUpload size="sm" value={c.logo} onChange={(v) => set('logo', v)} /></Field>
         <Field label={t('notes')} className="sm:col-span-2"><Textarea rows={3} value={c.notes || ''} onChange={(e) => set('notes', e.target.value)} /></Field>
       </div>
     </Modal>
