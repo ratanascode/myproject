@@ -6,7 +6,7 @@ import { useApp } from '@/lib/store';
 import { brandVisible, cls, visibleCustomers } from '@/lib/utils';
 import type { Customer, Order, Product, Quotation } from '@/lib/types';
 
-export interface PaletteItem { kind: string; label: string; hint?: string; href: string; keywords?: string }
+export interface PaletteItem { kind: string; label: string; hint?: string; href: string; keywords?: string; run?: () => void }
 
 /** Ctrl+K / Cmd+K quick search across pages, customers, quotations, orders and products. */
 export function CommandPalette({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: PaletteItem[] }) {
@@ -44,7 +44,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
   const results = useMemo(() => {
     const all = [...pages, ...data];
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return [...pages, ...(can('quotations', 'create') ? [{ kind: 'Action', label: 'New quotation', href: '/quotations/new' }] : [])];
+    if (!terms.length) return [...pages.filter((p) => !p.run), ...(can('quotations', 'create') ? [{ kind: 'Action', label: 'New quotation', href: '/quotations/new' }] : [])];
     const hit = all.filter((i) => { const h = `${i.label} ${i.hint || ''} ${i.keywords || ''} ${i.kind}`.toLowerCase(); return terms.every((t) => h.includes(t)); });
     // "New quotation for X" only when the user typed something that looks like a customer search
     const rank = (i: PaletteItem) => (i.label.toLowerCase().startsWith(terms[0]) ? 0 : 1) + (i.kind === 'Action' ? 0.5 : 0);
@@ -56,7 +56,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
   useEffect(() => { listRef.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: 'nearest' }); }, [sel]);
 
   if (!open) return null;
-  const go = (i?: PaletteItem) => { if (!i) return; onClose(); router.push(i.href); };
+  const go = (i?: PaletteItem) => { if (!i) return; onClose(); if (i.run) i.run(); else router.push(i.href); };
 
   return (
     <div className="backdrop-in no-print fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px] flex items-start justify-center p-3 pt-[12vh]" onMouseDown={onClose}>

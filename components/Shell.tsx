@@ -39,29 +39,22 @@ const NAV: { href: string; key: string; mod: Module; icon: string; group: string
 ];
 const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
 
+/** Language switch (EN / ខ្មែរ). Currency and dark mode live in Settings → Appearance (or Ctrl+K). */
 export function Toggles({ compact }: { compact?: boolean }) {
-  const { theme, setTheme, lang, setLang, currency, setCurrency } = useApp();
-  const seg = 'h-7 px-2 text-xs';
+  const { lang, setLang } = useApp();
+  const seg = 'h-7 px-2.5 text-xs';
   return (
-    <div className={cls('flex flex-wrap items-center gap-2', compact && 'justify-center')}>
-      <div className="flex rounded-md border border-line overflow-hidden" title="Currency">
-        {(['USD', 'KHR', 'BOTH'] as const).map((c) => (
-          <button key={c} onClick={() => setCurrency(c)} className={cls(seg, currency === c ? 'bg-fg text-bg' : 'hover:bg-panel')}>{c === 'BOTH' ? '$+៛' : c}</button>
-        ))}
-      </div>
+    <div className={cls('flex items-center gap-2', compact && 'justify-center')}>
       <div className="flex rounded-md border border-line overflow-hidden" title="Language">
         <button onClick={() => setLang('en')} className={cls(seg, lang === 'en' ? 'bg-fg text-bg' : 'hover:bg-panel')}>EN</button>
         <button onClick={() => setLang('km')} className={cls(seg, lang === 'km' ? 'bg-fg text-bg' : 'hover:bg-panel')}>ខ្មែរ</button>
       </div>
-      <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className={cls(seg, 'rounded-md border border-line hover:bg-panel')} title="Dark / light mode">
-        {theme === 'dark' ? '☀ Light' : '☾ Dark'}
-      </button>
     </div>
   );
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
-  const { ready, me, t, can, signOut, theme, setTheme, settings } = useApp();
+  const { ready, me, t, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
   const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
   const router = useRouter();
@@ -87,7 +80,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const items = NAV.filter((n) => n.key === 'settings' || can(n.mod, 'view'));
   const active = (h: string) => (h === '/' ? path === '/' : path === h || (path.startsWith(h + '/') && !items.some((i) => i.href !== h && i.href.startsWith(h) && path.startsWith(i.href))));
   const tabs = items.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
-  const pages = items.map((n) => ({ kind: 'Page', label: t(n.key), href: n.href }));
+  const pages = [
+    ...items.map((n) => ({ kind: 'Page', label: t(n.key), href: n.href })),
+    // quick switches (they also live in Settings → Appearance)
+    { kind: 'Setting', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', href: '', keywords: 'theme dark light night', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+    ...(['USD', 'KHR', 'BOTH'] as const).filter((c) => c !== currency).map((c) => ({ kind: 'Setting', label: c === 'USD' ? 'Show money in US dollars' : c === 'KHR' ? 'Show money in riel (៛)' : 'Show money in dollars and riel', href: '', keywords: 'currency usd khr riel dollar', run: () => setCurrency(c) })),
+    { kind: 'Setting', label: 'Display settings', href: '/settings?tab=appearance', keywords: 'appearance currency theme dark background' },
+  ];
 
   const nav = (mini: boolean) => (
     <nav className="flex flex-col gap-0.5">
@@ -130,9 +129,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed)}</div>
         <div className="border-t border-line pt-3 space-y-3">
-          {collapsed ? (
-            <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="btn-fx w-full h-8 rounded-lg border border-line text-xs" title="Dark / light mode">{theme === 'dark' ? '☀' : '☾'}</button>
-          ) : <Toggles />}
+          {!collapsed && <Toggles />}
           <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
             {collapsed && <Link href="/settings?tab=security" title="My profile"><Avatar p={me} size={30} /></Link>}
             {!collapsed && <Link href="/settings?tab=security" title="My profile" className="shrink-0 mr-2"><Avatar p={me} size={32} /></Link>}
