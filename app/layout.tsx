@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('pref:theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('pref:theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark');var k=localStorage.getItem('pref:skin')||localStorage.getItem('crm:skin-default');if(k)document.documentElement.dataset.skin=k}catch(e){}` }} />
       </head>
       <body><AppProvider>{children}<Toaster /><PwaSetup /><AutoTranslate /></AppProvider></body>
     </html>

@@ -34,13 +34,13 @@ export function GoalCard({ sales, targets, quotations, orders, activities, profi
     <Card title={team ? `Team goal · ${MONTHS[m - 1]}` : `My goal · ${MONTHS[m - 1]}`}>
       <div className="flex flex-wrap items-center gap-5">
         <Ring value={shown}>
-          <div><div className="text-2xl font-semibold tabular-nums">{target ? <CountUp value={r * 100} format={(n) => Math.round(n) + '%'} /> : '—'}</div><div className="text-[10px] text-muted">of target</div></div>
+          <div><div className="text-2xl font-semibold tabular-nums display">{target ? <CountUp value={r * 100} format={(n) => Math.round(n) + '%'} /> : '—'}</div><div className="text-[10px] text-muted">of target</div></div>
         </Ring>
         <div className="min-w-0 flex-1 space-y-2">
-          <div><div className="text-xl font-semibold tabular-nums">{money(actual, undefined, 'USD')}</div><div className="text-xs text-muted">{target ? `of ${money(target, undefined, 'USD')} · ${left} day${left === 1 ? '' : 's'} left` : me?.role === 'admin' ? <Link className="underline" href="/settings?tab=targets">Set monthly targets</Link> : 'No target set for this month'}</div></div>
+          <div><div className="text-xl font-semibold tabular-nums display">{money(actual, undefined, 'USD')}</div><div className="text-xs text-muted">{target ? `of ${money(target, undefined, 'USD')} · ${left} day${left === 1 ? '' : 's'} left` : me?.role === 'admin' ? <Link className="underline" href="/settings?tab=targets">Set monthly targets</Link> : 'No target set for this month'}</div></div>
           {target > 0 && (r >= 1 ? <Badge tone="ok">🎉 Reached · {money(actual - target, undefined, 'USD')} above</Badge> : <p className="text-xs text-muted">About <b className="text-fg">{money(perDay, undefined, 'USD')}</b> a day to reach it</p>)}
           {st && <div>
-            <div className="flex gap-[3px]" aria-label={`Active on ${st.last14.filter(Boolean).length} of the last 14 days`}>{st.last14.map((on, i) => <span key={i} className={cls('h-3.5 w-3.5 rounded-[4px]', on ? 'bg-fg' : 'bg-line')} style={{ animation: `rise .4s var(--ease) ${i * 30}ms backwards` }} />)}</div>
+            <div className="flex gap-[3px]" aria-label={`Active on ${st.last14.filter(Boolean).length} of the last 14 days`}>{st.last14.map((on, i) => <span key={i} className={cls('h-3.5 w-3.5 rounded-[4px]', on ? 'bg-chart' : 'bg-line')} style={{ animation: `rise .4s var(--ease) ${i * 30}ms backwards` }} />)}</div>
             <p className="text-xs mt-1.5">{st.days >= 2 ? <><span aria-hidden="true">🔥</span> <b>{st.days}-day streak</b> <span className="text-muted">· sales, quotes or calls every working day</span></> : <span className="text-muted">Log a sale, quote or call today to start a streak</span>}</p>
           </div>}
         </div>
@@ -83,7 +83,7 @@ export function LeaderboardCard({ profiles, sales, targets }: { profiles: Profil
               <Avatar p={r.p} size={26} />
               <span className="truncate">{r.p.name}{r.p.id === me?.id && <span className="text-muted font-normal"> · you</span>}</span>
               <span className="tabular-nums text-xs">{byPct ? (r.pct === null ? '—' : Math.round(r.pct * 100) + '%') : money(r.amount, undefined, 'USD')}</span>
-              <span className="col-start-3 col-span-2 h-1.5 rounded-full bg-panel overflow-hidden -mt-1"><span className={cls('block h-full rounded-full bar-grow', (r.pct || 0) >= 1 ? 'bg-ok' : 'bg-fg')} style={{ width: `${Math.max(2, (v / max) * 100)}%`, transition: 'width .8s var(--ease)' }} /></span>
+              <span className="col-start-3 col-span-2 h-1.5 rounded-full bg-panel overflow-hidden -mt-1"><span className={cls('block h-full rounded-full bar-grow', (r.pct || 0) >= 1 ? 'bg-ok' : 'bg-chart')} style={{ width: `${Math.max(2, (v / max) * 100)}%`, transition: 'width .8s var(--ease)' }} /></span>
             </li>
           );
         })}
@@ -136,21 +136,21 @@ export function ForecastCard({ quotations, sales, targets }: { quotations: Quota
   const sold = sales.filter((s) => s.date.startsWith(ym) && (!mine || s.sales_person === me?.id)).reduce((a, s) => a + s.amount, 0);
   const target = targets.filter((x) => x.year === +td.slice(0, 4) && x.month === +td.slice(5, 7) && (!mine || x.user_id === me?.id)).reduce((a, x) => a + (+x.amount || 0), 0);
   const total = sold + f.likely;
-  const shade = { draft: 'bg-fg/25', sent: 'bg-fg/55', accepted: 'bg-fg' };
+  const shade = { draft: 'bg-chart2', sent: 'bg-chart', accepted: 'bg-chart3' };
   const label = { draft: 'Draft', sent: 'Sent', accepted: 'Accepted' };
   return (
     <Card title="Pipeline forecast" actions={<Link className="text-xs underline" href="/quotations">Quotations</Link>}>
       {f.open > 0 ? <>
         <div className="flex h-9 rounded-lg overflow-hidden gap-0.5" role="img" aria-label={f.stages.map((s) => `${label[s.stage]} ${money(s.value, undefined, 'USD')}`).join(', ')}>
           {f.stages.filter((s) => s.value > 0).map((s) => (
-            <Link key={s.stage} href={`/quotations?status=${s.stage}`} className={cls('grid place-items-center text-[11px] min-w-[44px] transition-[flex-grow] duration-700', shade[s.stage], s.stage === 'accepted' ? 'text-bg' : 'text-fg')} style={{ flexGrow: s.value }} title={`${s.count} ${label[s.stage].toLowerCase()} · ${money(s.value, undefined, 'USD')} · ${Math.round(s.p * 100)}% likely`}>
+            <Link key={s.stage} href={`/quotations?status=${s.stage}`} className={cls('grid place-items-center text-[11px] min-w-[44px] transition-[flex-grow] duration-700', shade[s.stage], s.stage === 'draft' ? 'text-fg' : 'text-bg')} style={{ flexGrow: s.value }} title={`${s.count} ${label[s.stage].toLowerCase()} · ${money(s.value, undefined, 'USD')} · ${Math.round(s.p * 100)}% likely`}>
               <span className="truncate px-1">{label[s.stage]} {s.count}</span>
             </Link>))}
         </div>
         <dl className="grid grid-cols-3 gap-3 mt-4 text-sm">
-          <div><dt className="text-xs text-muted">Sold this month</dt><dd className="font-semibold tabular-nums">{money(sold, undefined, 'USD')}</dd></div>
-          <div><dt className="text-xs text-muted">Likely from quotes</dt><dd className="font-semibold tabular-nums">+{money(f.likely, undefined, 'USD')}</dd></div>
-          <div><dt className="text-xs text-muted">Forecast</dt><dd className="font-semibold tabular-nums">{money(total, undefined, 'USD')}{target > 0 && <span className={cls('block text-xs font-normal', total >= target ? 'text-ok' : 'text-muted')}>{total >= target ? '✓ on track for target' : `${Math.round((total / target) * 100)}% of target`}</span>}</dd></div>
+          <div><dt className="text-xs text-muted">Sold this month</dt><dd className="font-semibold tabular-nums display">{money(sold, undefined, 'USD')}</dd></div>
+          <div><dt className="text-xs text-muted">Likely from quotes</dt><dd className="font-semibold tabular-nums display">+{money(f.likely, undefined, 'USD')}</dd></div>
+          <div><dt className="text-xs text-muted">Forecast</dt><dd className="font-semibold tabular-nums display">{money(total, undefined, 'USD')}{target > 0 && <span className={cls('block text-xs font-normal', total >= target ? 'text-ok' : 'text-muted')}>{total >= target ? '✓ on track for target' : `${Math.round((total / target) * 100)}% of target`}</span>}</dd></div>
         </dl>
         <p className="text-[11px] text-muted mt-3">Open quotes are worth {money(f.open, undefined, 'USD')}. Based on your last {f.decided || 'few'} decided quotes, about {Math.round(f.rate * 100)}% are won.</p>
       </> : <p className="text-sm text-muted">No open quotations. Quotes in draft, sent or accepted show up here with how much they are likely to bring in.</p>}

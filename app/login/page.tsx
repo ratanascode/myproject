@@ -6,14 +6,12 @@ import { DEMO, cache, db, supabase } from '@/lib/db';
 import { verifyTotp } from '@/lib/totp';
 import { Btn, Input, Field } from '@/components/ui';
 import { Toggles } from '@/components/Shell';
-import { BACKGROUNDS, bgUrl } from '@/lib/backgrounds';
+import { loginSlides, smallOf } from '@/lib/slides';
+import { Slider } from '@/components/Slider';
 import type { Profile } from '@/lib/types';
 
 export default function Login() {
   const { ready, me, setMe, t, settings } = useApp();
-  const [pi, setPi] = useState(0);
-  useEffect(() => { setPi(Math.floor(Date.now() / 864e5) % BACKGROUNDS.length); }, []);
-  const photo = BACKGROUNDS[pi];
   const router = useRouter();
   const [email, setEmail] = useState(DEMO ? 'admin@demo.com' : '');
   const [password, setPassword] = useState(DEMO ? 'demo1234' : '');
@@ -30,6 +28,7 @@ export default function Login() {
     cache.clear();
     if (!supabase) localStorage.setItem('crm:session', p.id);
     await db.insert('audit_log', { user_id: p.id, user_name: p.name, action: 'login', entity: 'session', at: new Date().toISOString() });
+    try { sessionStorage.setItem('crm:justLoggedIn', '1'); } catch {}
     setMe(p);
     router.replace('/');
   }
@@ -67,22 +66,38 @@ export default function Login() {
     } catch (e: any) { setErr(e.message || String(e)); } finally { setBusy(false); }
   }
 
+  const slides = loginSlides(settings);
+  const logo = (settings.company as any)?.logo as string | undefined;
+  const slideNodes = slides.map((x, k) => (
+    <figure key={x.id} className="relative h-full w-full m-0 overflow-hidden bg-neutral-800">
+      <picture>
+        {smallOf(x.image) && <source media="(max-width: 1023px)" srcSet={smallOf(x.image)!} />}
+        <img src={x.image} alt="" className="slide-kenburns absolute inset-0 h-full w-full object-cover" loading={k ? 'lazy' : 'eager'} />
+      </picture>
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/10" />
+      <figcaption className="absolute left-6 right-6 bottom-12 lg:left-10 lg:right-10 lg:bottom-14 text-white">
+        <div className="text-2xl lg:text-4xl font-semibold tracking-tight display drop-shadow-sm text-balance">{x.title}</div>
+        {x.text && <div className="text-sm lg:text-base opacity-90 mt-1 max-w-md">{x.text}</div>}
+      </figcaption>
+    </figure>
+  ));
+
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[1.15fr_1fr]">
-      {/* photo side (full-screen background on phones) */}
-      <div className="fixed inset-0 lg:sticky lg:top-0 lg:h-screen -z-10 lg:z-0 overflow-hidden">
-        <div className="absolute inset-0 bg-cover bg-center login-photo" style={{ ['--bg-sm' as any]: `url(${bgUrl(photo.id, 'sm')})`, ['--bg-lg' as any]: `url(${bgUrl(photo.id, 'lg')})` }} />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent lg:from-black/45" />
-        <div className="hidden lg:block absolute left-10 bottom-10 right-10 text-white">
-          <div className="text-3xl font-semibold tracking-tight drop-shadow">{settings.company.name}</div>
-          <div className="text-sm opacity-85 mt-1">{settings.company.tagline}</div>
+    <div className="min-h-screen lg:grid lg:grid-cols-[1.2fr_1fr] bg-canvas">
+      {/* slides: a band on top on phones, the left half on computers */}
+      <div className="relative h-[44vh] min-h-[260px] lg:h-screen lg:sticky lg:top-0 overflow-hidden">
+        <Slider slides={slideNodes} label="Our collections" dark className="h-full" interval={5500} />
+        <div className="absolute left-5 top-5 lg:left-10 lg:top-8 z-[3] flex items-center gap-3 text-white pointer-events-none">
+          {logo && <img src={logo} alt="" className="h-10 max-w-[90px] object-contain rounded-lg bg-white/90 p-1.5" />}
+          <div className="min-w-0"><div className="font-semibold tracking-tight display drop-shadow">{settings.company.name}</div>
+            {settings.company.tagline && <div className="text-xs opacity-80 hidden sm:block">{settings.company.tagline}</div>}</div>
         </div>
       </div>
-      <div className="min-h-screen grid place-items-center p-4 lg:bg-canvas">
+      <div className="relative -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none bg-canvas grid place-items-center px-4 py-8 lg:p-10">
       <div className="w-full max-w-sm space-y-6">
-        <div className="text-center text-white lg:text-fg drop-shadow lg:drop-shadow-none">
-          <div className="text-2xl font-semibold tracking-tight text-balance">{settings.company.name || t('app_name')}</div>
-          <div className="text-sm opacity-80 lg:text-muted mt-1">{t('app_name')}</div>
+        <div className="text-center">
+          <div className="text-2xl font-semibold tracking-tight text-balance display">Welcome back</div>
+          <div className="text-sm text-muted mt-1">Log in to {settings.company.name || t('app_name')}</div>
         </div>
         <form onSubmit={submit} className="surface p-6 space-y-4">
           {step === 'pw' ? (
@@ -106,7 +121,7 @@ export default function Login() {
             <div>Sales Executive: <button className="underline" onClick={() => { setEmail('sales@demo.com'); setPassword('demo1234'); }}>sales@demo.com</button> / demo1234</div>
           </div>
         )}
-        <div className="surface !rounded-xl p-2 bg-bg/90"><Toggles compact /></div>
+        <Toggles compact />
       </div>
       </div>
     </div>

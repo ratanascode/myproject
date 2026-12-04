@@ -9,7 +9,7 @@ export function Spark({ data, className, tone = 'fg', area = true, label }: { da
   const span = max - min || 1;
   const pts = data.map((v, i) => [pad + (i / Math.max(1, data.length - 1)) * (w - pad * 2), h - pad - ((v - min) / span) * (h - pad * 2)] as const);
   const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const color = { fg: 'rgb(var(--fg))', ok: 'rgb(var(--ok))', warn: 'rgb(var(--warn))', bad: 'rgb(var(--bad))', muted: 'rgb(var(--muted))' }[tone];
+  const color = { fg: 'rgb(var(--chart))', ok: 'rgb(var(--ok))', warn: 'rgb(var(--warn))', bad: 'rgb(var(--bad))', muted: 'rgb(var(--muted))' }[tone];
   return (
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={cls('spark block', className || 'w-24 h-7')} role="img" aria-label={label || `Trend: ${data.map((v) => Math.round(v)).join(', ')}`}>
       {area && <polygon points={`${pad},${h} ${line} ${w - pad},${h}`} fill={color} opacity=".08" />}
@@ -25,8 +25,8 @@ export function Ring({ value, size = 120, stroke = 11, children, tone }: { value
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} className="w-full h-full -rotate-90" aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--line))" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone === 'ok' || v >= 1 ? 'rgb(var(--ok))' : 'rgb(var(--fg))'} strokeWidth={stroke} strokeLinecap="round"
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--soft))" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone === 'ok' || v >= 1 ? 'rgb(var(--ok))' : 'rgb(var(--chart))'} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} className="ring-fill" style={{ ['--ring-c' as any]: c, strokeDashoffset: c * (1 - v) }} />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>

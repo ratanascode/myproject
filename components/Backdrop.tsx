@@ -4,7 +4,9 @@ import { TINT, bgUrl, photoFor } from '@/lib/backgrounds';
 
 /** Fixed photo + tint + fabric-weave texture behind the app. Not printed. */
 export function Backdrop({ salt = 0, strengthOverride }: { salt?: number; strengthOverride?: 'subtle' | 'medium' | 'strong' }) {
-  const { appearance, theme } = useApp();
+  const { appearance, theme, skin } = useApp();
+  // Lavender theme: plain soft lavender, like the reference design
+  if (skin === 'lavender') return <div aria-hidden="true" className="no-print fixed inset-0 -z-10 pointer-events-none lavender-ground" />;
   const photo = photoFor(appearance, salt);
   const tint = TINT[strengthOverride || appearance.strength][theme === 'dark' ? 'dark' : 'light'];
   return (

@@ -10,7 +10,8 @@ import { applyBrand, applyFavicon } from './brand';
 import { cache } from './db';
 
 export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
-type Settings = typeof DEFAULT_SETTINGS & { appearance?: Appearance; last_backup?: string; brand_color?: string };
+export type Skin = 'mono' | 'lavender';
+type Settings = typeof DEFAULT_SETTINGS & { appearance?: Appearance; last_backup?: string; brand_color?: string; skin?: Skin; slides?: any; layouts?: any; rules?: any };
 
 interface Ctx {
   ready: boolean;
@@ -23,6 +24,10 @@ interface Ctx {
   currency: CurrencyMode;
   appearance: Appearance;
   setAppearance: (a: Appearance) => void;
+  /** colour theme: personal choice, else the company default */
+  skin: Skin;
+  mySkin: Skin | null;
+  setSkin: (s: Skin | null) => void;
   setTheme: (t: 'light' | 'dark') => void;
   setLang: (l: Lang) => void;
   setCurrency: (c: CurrencyMode) => void;
@@ -51,12 +56,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangS] = useState<Lang>('en');
   const [currency, setCurrencyS] = useState<CurrencyMode>('USD');
   const [myLook, setMyLook] = useState<Appearance | null>(null);
+  const [mySkin, setMySkinS] = useState<Skin | null>(null);
 
   useEffect(() => {
     setThemeS(ls('pref:theme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') as any);
     setLangS(ls('pref:lang', 'en') as Lang);
     setCurrencyS(ls('pref:currency', 'USD') as CurrencyMode);
     try { const a = localStorage.getItem('pref:appearance'); if (a) setMyLook(JSON.parse(a)); } catch {}
+    try { const k = localStorage.getItem('pref:skin'); if (k === 'mono' || k === 'lavender') setMySkinS(k); } catch {}
     (async () => {
       if (DEMO && !localStorage.getItem('crm:seeded')) await seedDemo();
       await loadSession();
@@ -80,13 +87,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [s] = await db.list('settings', { id: 'app' }).catch(() => []);
     if (s?.value && Object.keys(s.value).length) {
       applySettings(s.value);
-      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline, logo: s.value.company?.logo }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance, brand_color: s.value.brand_color })); } catch {}
+      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline, logo: s.value.company?.logo }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance, brand_color: s.value.brand_color, skin: s.value.skin, login_slides: s.value.slides?.login })); } catch {}
       return;
     }
     if (!loggedIn && supabase) {
       const { data } = await supabase.rpc('public_branding').then((r) => r, () => ({ data: null } as any));
       if (data && typeof data === 'object') {
-        applySettings({ company: data.company || {}, labels: data.labels?.app_name ? { app_name: data.labels.app_name } : {}, appearance: data.appearance || undefined, brand_color: data.brand_color || undefined });
+        applySettings({ company: data.company || {}, labels: data.labels?.app_name ? { app_name: data.labels.app_name } : {}, appearance: data.appearance || undefined, brand_color: data.brand_color || undefined, skin: data.skin || undefined, slides: data.login_slides ? { login: data.login_slides } : undefined });
         try { localStorage.setItem('crm:branding', JSON.stringify(data)); } catch {}
       }
     }
@@ -94,7 +101,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   async function loadSession() {
     // show the last known company name instantly while the real settings load
-    try { const b = JSON.parse(localStorage.getItem('crm:branding') || 'null'); if (b) applySettings({ company: b.company || {}, labels: b.labels?.app_name ? { app_name: b.labels.app_name } : {}, appearance: b.appearance || undefined, brand_color: b.brand_color || undefined }); } catch {}
+    try { const b = JSON.parse(localStorage.getItem('crm:branding') || 'null'); if (b) applySettings({ company: b.company || {}, labels: b.labels?.app_name ? { app_name: b.labels.app_name } : {}, appearance: b.appearance || undefined, brand_color: b.brand_color || undefined, skin: b.skin || undefined, slides: b.login_slides ? { login: b.login_slides } : undefined }); } catch {}
     let pid: string | null = null;
     if (supabase) {
       const { data } = await supabase.auth.getSession();
@@ -110,6 +117,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (p.prefs?.theme) setThemeS(p.prefs.theme);
         if (p.prefs?.lang) setLangS(p.prefs.lang);
         if (p.prefs?.appearance) setMyLook(p.prefs.appearance);
+        if (p.prefs?.skin === 'mono' || p.prefs?.skin === 'lavender') setMySkinS(p.prefs.skin);
       }
     }
     if (!pid) await loadSettings(false);
@@ -124,7 +132,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meId]);
 
-  useEffect(() => { applyBrand(settings.brand_color, theme === 'dark'); }, [settings.brand_color, theme]);
+  const skin: Skin = mySkin || (settings.skin === 'lavender' ? 'lavender' : 'mono');
+  useEffect(() => {
+    document.documentElement.dataset.skin = skin;
+    try { localStorage.setItem('crm:skin-default', settings.skin || 'mono'); } catch {}
+  }, [skin, settings.skin]);
+  // the brand colour belongs to the Monochrome theme; Lavender has its own violet
+  useEffect(() => { applyBrand(skin === 'mono' ? settings.brand_color : null, theme === 'dark'); }, [settings.brand_color, theme, skin]);
   useEffect(() => { applyFavicon((settings.company as any)?.logo); }, [(settings.company as any)?.logo]); // eslint-disable-line
 
   useEffect(() => {
@@ -144,6 +158,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setTheme = (t: 'light' | 'dark') => { setThemeS(t); localStorage.setItem('pref:theme', t); savePrefs({ theme: t }); };
   const setLang = (l: Lang) => { setLangS(l); localStorage.setItem('pref:lang', l); savePrefs({ lang: l }); };
   const setCurrency = (c: CurrencyMode) => { setCurrencyS(c); localStorage.setItem('pref:currency', c); };
+  const setSkin = (k: Skin | null) => { setMySkinS(k); try { if (k) localStorage.setItem('pref:skin', k); else localStorage.removeItem('pref:skin'); } catch {} savePrefs({ skin: k }); };
 
   const currentRate = useMemo(() => rateOn(rates, today()), [rates]);
   // personal choice > company default (Settings) > built-in default
@@ -151,7 +166,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setAppearance = (a: Appearance) => { setMyLook(a); try { localStorage.setItem('pref:appearance', JSON.stringify(a)); } catch {} savePrefs({ appearance: a }); };
 
   const value: Ctx = {
-    ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance,
+    ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance, skin, mySkin, setSkin,
     setTheme, setLang, setCurrency, setMe,
     t: (k) => translate(k, lang, settings.labels),
     can: (m, l = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)),

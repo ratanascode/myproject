@@ -17,7 +17,8 @@ import { cls, daysBetween, fmtPct, groupSum, pct, today } from '@/lib/utils';
 import type { Activity, Doc, Task } from '@/lib/types';
 import { Comments } from '@/components/Comments';
 import { Viewers } from '@/components/Viewers';
-import { AiCustomer } from '@/components/AiHelper';
+import { AiCustomer, useAiEnabled } from '@/components/AiHelper';
+import { Blocks } from '@/components/Rearrange';
 import { Spark } from '@/components/Spark';
 import { statsFor } from '@/components/Peek';
 import { HEALTH_INFO } from '@/lib/insights';
@@ -54,6 +55,7 @@ export default function CustomerPage() {
   }).sort((m, n) => n.a - m.a);
   const last = cs.reduce((m, s) => (s.date > m ? s.date : m), '');
   const health = useMemo(() => statsFor(sales, settings.inactive_days || 60).get(id), [sales, settings.inactive_days, id]);
+  const aiOn = useAiEnabled();
   const inactive = !last || daysBetween(last, today()) > (settings.inactive_days || 60);
 
   const timeline = useMemo(() => {
@@ -151,10 +153,9 @@ export default function CustomerPage() {
         { id: 'documents', label: `${t('documents')}${docs ? ` (${docs.length})` : ''}` },
       ]} />
 
-      {tab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="space-y-4">
-            <Card title="Details">
+      {tab === 'overview' && <Blocks page="customer" label="the customer page" blocks={[
+        { id: 'details', label: 'Details', node: (
+<Card title="Details">
               <Info k="contact_person" v={c.contact_person} />
               <Info k="phone" v={c.phone && <a className="underline" href={`tel:${c.phone}`}>{c.phone}</a>} />
               <Info k="telegram" v={c.telegram && <a className="underline" target="_blank" href={tg}>{c.telegram}</a>} />
@@ -168,7 +169,9 @@ export default function CustomerPage() {
                 <a className="mt-3 block text-xs underline text-muted" target="_blank" href={`https://www.google.com/maps?q=${c.lat},${c.lng}`}>📍 Open location in Google Maps</a>
               ) : null}
             </Card>
-            <Card title={<span className="flex items-center gap-2">{t('tasks')}{openTasks > 0 && <Badge>{openTasks}</Badge>}</span>}>
+        ) },
+        { id: 'tasks', label: t('tasks'), node: (
+<Card title={<span className="flex items-center gap-2">{t('tasks')}{openTasks > 0 && <Badge>{openTasks}</Badge>}</span>}>
               <ul className="space-y-1.5 mb-3">
                 {tasks.sort((a, b) => Number(a.done) - Number(b.done) || (a.due < b.due ? -1 : 1)).map((x) => (
                   <li key={x.id} className="flex items-center gap-2 text-sm">
@@ -185,22 +188,23 @@ export default function CustomerPage() {
                 <Btn onClick={addTask}>{t('add')}</Btn>
               </div>
             </Card>
-          </div>
-          <div className="lg:col-span-2 space-y-4">
-            <Card title={`${t('sales_by_brand')} · ${y} vs ${y - 1}`} bodyClass="p-0">
+        ) },
+        { id: 'brands', label: t('sales_by_brand'), size: 'full', node: (
+<Card title={`${t('sales_by_brand')} · ${y} vs ${y - 1}`} bodyClass="p-0">
               {byBrand.length ? <div className="overflow-x-auto"><table className="tbl">
                 <thead><tr><th>{t('brand')}</th><th className="num">{y}</th><th className="num">{y - 1}</th><th className="num">{t('growth')}</th></tr></thead>
                 <tbody>{byBrand.map((r) => <tr key={r.b}><td>{r.b}</td><td className="num">{money(r.a)}</td><td className="num">{money(r.p)}</td><td className="num"><Growth cur={r.a} prev={r.p} /></td></tr>)}</tbody>
               </table></div> : <Empty>No sales in {y - 1} or {y} yet.</Empty>}
             </Card>
-            <AiCustomer c={c} sales={cs} orders={open} quotations={cq} acts={acts} tasks={tasks} />
-            <Card title="Latest activity" actions={<button className="text-xs underline" onClick={() => setTab('timeline')}>See all</button>}>
+        ) },
+        { id: 'activity', label: 'Latest activity', node: (
+<Card title="Latest activity" actions={<button className="text-xs underline" onClick={() => setTab('timeline')}>See all</button>}>
               <TimelineList items={timeline.slice(0, 6)} money={money} />
             </Card>
-            <Comments entity="customer" id={c.id} profiles={profiles} />
-          </div>
-        </div>
-      )}
+        ) },
+        { id: 'comments', label: 'Team comments', node: <Comments entity="customer" id={c.id} profiles={profiles} /> },
+        ...(aiOn ? [{ id: 'ai', label: 'AI helper', size: 'full' as const, node: <AiCustomer c={c} sales={cs} orders={open} quotations={cq} acts={acts} tasks={tasks} /> }] : []),
+      ]} />}
 
       {tab === 'timeline' && (
         <Card>

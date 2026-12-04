@@ -18,6 +18,8 @@ import { PeekHost } from './Peek';
 import { pageShown } from '@/lib/viewTransition';
 import { setPage, startLive } from '@/lib/live';
 import { runRules } from '@/lib/rules';
+import { EditBar, LayoutProvider, useLayout } from './Rearrange';
+import { resolveMenu } from '@/lib/layout';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: string; group: string }[] = [
@@ -54,7 +56,13 @@ export function Toggles({ compact }: { compact?: boolean }) {
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
+  return <LayoutProvider><ShellInner>{children}</ShellInner></LayoutProvider>;
+}
+
+function ShellInner({ children }: { children: React.ReactNode }) {
   const { ready, me, t, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
+  const L = useLayout();
+  const [mdrag, setMdrag] = useState<string | null>(null);
   const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
   const router = useRouter();
@@ -73,30 +81,73 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
+  // after logging in, open the start page chosen in the menu layout
+  useEffect(() => {
+    if (!ready || !me) return;
+    let flag: string | null = null; try { flag = sessionStorage.getItem('crm:justLoggedIn'); } catch {}
+    if (!flag) return;
+    const start = L.menu?.start;
+    if (start && start !== '/' && path === '/') { router.replace(start); try { sessionStorage.removeItem('crm:justLoggedIn'); } catch {} return; }
+    const tm = setTimeout(() => { try { sessionStorage.removeItem('crm:justLoggedIn'); } catch {} }, 3000);
+    return () => clearTimeout(tm);
+  }, [ready, me?.id, L.menu?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleCollapsed = () => setCollapsed((c) => { try { localStorage.setItem('pref:sidebar', c ? 'open' : 'collapsed'); } catch {} return !c; });
 
   if (!ready || !me) return <div className="min-h-screen p-6 md:p-10 max-w-6xl mx-auto"><PageSkeleton kpis rows={8} /></div>;
 
   const items = NAV.filter((n) => n.key === 'settings' || can(n.mod, 'view'));
   const active = (h: string) => (h === '/' ? path === '/' : path === h || (path.startsWith(h + '/') && !items.some((i) => i.href !== h && i.href.startsWith(h) && path.startsWith(i.href))));
-  const tabs = items.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
+  const menuAll = resolveMenu(items, L.menu, true);
+  const menu = menuAll.filter((n) => !n.hidden);
+  const name = (n: { key: string; custom?: string }) => n.custom || t(n.key);
+  // keep section headings only while each section's pages stay together
+  const grouped = menu.every((n, i) => i === 0 || n.group === menu[i - 1].group || !menu.slice(0, i).some((x) => x.group === n.group));
+  const tabs = L.menu ? menu.filter((n) => n.href !== '/settings').slice(0, 4) : menu.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
+  const base = (): import('@/lib/layout').MenuLayout => ({ order: menuAll.map((x) => x.href), hidden: menuAll.filter((x) => x.hidden).map((x) => x.href), names: { ...(L.menu?.names || {}) }, start: L.menu?.start });
+  const setM = (fn: (m: import('@/lib/layout').MenuLayout) => import('@/lib/layout').MenuLayout) => L.setMenu(fn(base()));
+  const swap = (a: number, b: number) => setM((m) => { const o = [...m.order]; if (b < 0 || b >= o.length) return m; [o[a], o[b]] = [o[b], o[a]]; return { ...m, order: o }; });
   const pages = [
-    ...items.map((n) => ({ kind: 'Page', label: t(n.key), href: n.href })),
+    ...menuAll.map((n) => ({ kind: 'Page', label: name(n), href: n.href })),
     // quick switches (they also live in Settings → Appearance)
     { kind: 'Setting', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', href: '', keywords: 'theme dark light night', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
     ...(['USD', 'KHR', 'BOTH'] as const).filter((c) => c !== currency).map((c) => ({ kind: 'Setting', label: c === 'USD' ? 'Show money in US dollars' : c === 'KHR' ? 'Show money in riel (៛)' : 'Show money in dollars and riel', href: '', keywords: 'currency usd khr riel dollar', run: () => setCurrency(c) })),
     { kind: 'Setting', label: 'Display settings', href: '/settings?tab=appearance', keywords: 'appearance currency theme dark background' },
   ];
 
-  const nav = (mini: boolean) => (
+  const editMenu = (
+    <div className="flex flex-col gap-1.5">
+      <label className="px-1 text-[11px] text-muted flex flex-col gap-1">Start page after logging in
+        <select className="h-8 rounded-lg border border-line bg-bg px-2 text-sm text-fg" value={L.menu?.start || '/'} onChange={(e) => setM((m) => ({ ...m, start: e.target.value }))}>
+          {menu.map((n) => <option key={n.href} value={n.href}>{name(n)}</option>)}
+        </select></label>
+      <ul className="flex flex-col gap-1" aria-label="Menu pages">
+        {menuAll.map((n, i) => (
+          <li key={n.href} draggable onDragStart={() => setMdrag(n.href)} onDragEnd={() => setMdrag(null)}
+            onDragOver={(e) => { if (mdrag && mdrag !== n.href) e.preventDefault(); }}
+            onDrop={(e) => { e.preventDefault(); if (!mdrag) return; setM((m) => { const o = m.order.filter((h) => h !== mdrag); o.splice(o.indexOf(n.href) + (menuAll.findIndex((x) => x.href === mdrag) < i ? 1 : 0), 0, mdrag); return { ...m, order: o }; }); setMdrag(null); }}
+            className={cls('flex items-center gap-1 rounded-lg border border-dashed px-1.5 py-1 bg-bg cursor-grab', mdrag === n.href ? 'opacity-40' : '', n.hidden ? 'border-line opacity-55' : 'border-brand/50')}>
+            <span className="text-muted text-xs" aria-hidden="true">⋮⋮</span>
+            <input key={n.custom || n.key} defaultValue={name(n)} aria-label={`Name for ${t(n.key)}`} className={cls('min-w-0 flex-1 bg-transparent text-sm px-1 h-7 rounded outline-none focus:bg-panel', n.hidden && 'line-through')}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== name(n)) setM((m) => ({ ...m, names: { ...m.names, [n.href]: v && v !== t(n.key) ? v : '' } })); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            <button className="h-6 w-6 rounded text-xs text-muted hover:text-fg hover:bg-panel" onClick={() => swap(i, i - 1)} aria-label={`Move ${name(n)} up`} title="Move up">↑</button>
+            {n.href !== '/settings' && <button className="h-6 px-1.5 rounded text-[11px] font-medium text-brand hover:bg-panel" onClick={() => setM((m) => ({ ...m, hidden: n.hidden ? m.hidden.filter((h) => h !== n.href) : [...m.hidden, n.href] }))}>{n.hidden ? 'Show' : 'Hide'}</button>}
+          </li>
+        ))}
+      </ul>
+      <p className="px-1 text-[11px] text-muted">Hidden pages leave the menu, but people can still open them from links and search.</p>
+    </div>
+  );
+
+  const nav = (mini: boolean) => (L.editing && !mini ? editMenu :
     <nav className="flex flex-col gap-0.5">
-      {items.map((n, i) => (<React.Fragment key={n.href}>
-        {(i === 0 || items[i - 1].group !== n.group) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
+      {menu.map((n, i) => (<React.Fragment key={n.href}>
+        {grouped && (i === 0 || menu[i - 1].group !== n.group) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
           : <div className={cls('px-2.5 pb-1 text-[10px] uppercase tracking-[0.12em] text-muted/80', i > 0 && 'pt-3')}>{t(GROUP_LABEL[n.group])}</div>)}
-        <Link href={n.href} title={mini ? t(n.key) : undefined}
+        <Link href={n.href} title={mini ? name(n) : undefined}
           className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-brand text-brandfg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
-          <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{t(n.key)}</span>}
-          {mini && <span className="sr-only">{t(n.key)}</span>}
+          <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{name(n)}</span>}
+          {mini && <span className="sr-only">{name(n)}</span>}
         </Link>
       </React.Fragment>))}
     </nav>
@@ -113,7 +164,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md p-3 gap-4 sticky top-0 h-screen overflow-hidden', collapsed ? 'w-[60px]' : 'w-56')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md p-3 gap-4 sticky top-0 h-screen overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-56')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
@@ -127,8 +178,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="flex-1 min-w-0 w-full">{searchBtn(collapsed)}</div>
           <NotificationBell />
         </div>
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed)}</div>
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed && !L.editing)}</div>
         <div className="border-t border-line pt-3 space-y-3">
+          {!L.editing && <button onClick={L.start} title="Rearrange this page and the menu" className={cls('btn-fx w-full flex items-center gap-2 rounded-lg h-8 text-sm text-muted hover:text-fg hover:bg-panel', collapsed ? 'justify-center' : 'px-2.5')}>
+            <span aria-hidden="true">✎</span>{!collapsed && <span className="truncate">Customize</span>}{collapsed && <span className="sr-only">Customize</span>}</button>}
           {!collapsed && <Toggles />}
           <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
             {collapsed && <Link href="/settings?tab=security" title="My profile"><Avatar p={me} size={30} /></Link>}
@@ -157,19 +210,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
             </div>
             {nav(false)}
+            {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="btn-fx w-full flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><span aria-hidden="true">✎</span>Customize this page and the menu</button>}
             {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
             <Toggles />
           </div>
         </div>
       )}
 
-      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8">{children}</main>
+      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8"><EditBar />{children}</main>
 
       <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (
           <Link key={n.href} href={n.href} className={cls('flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors', active(n.href) ? 'text-fg font-semibold' : 'text-muted')}>
             <span className={cls('text-base leading-none h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-panel')} aria-hidden="true">{n.icon}</span>
-            <span className="truncate max-w-full px-1">{t(n.key === 'orders' ? 'orders_short' : n.key)}</span>
+            <span className="truncate max-w-full px-1">{n.custom || t(n.key === 'orders' ? 'orders_short' : n.key)}</span>
           </Link>
         ))}
         <button onClick={() => setOpen(true)} className="flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted">

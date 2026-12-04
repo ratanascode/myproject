@@ -2,7 +2,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
-import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
+import { CountUp, useReducedMotion } from '@/components/motion';
+import { Blocks, useLayout } from '@/components/Rearrange';
+import { HomeSlides } from '@/components/HomeSlides';
 import { BackupReminder } from '@/components/SettingsExtra';
 import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
 import { SupportersBanner } from '@/components/SupportersBanner';
@@ -10,6 +12,7 @@ import { ForecastCard, GoalCard, LeaderboardCard, RecapCard, TeamFeed } from '@/
 import { Spark } from '@/components/Spark';
 import { AiAsk, useAiEnabled } from '@/components/AiHelper';
 import { monthlySeries } from '@/lib/insights';
+import { useChartColors } from '@/lib/useChartColors';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -21,10 +24,8 @@ import { db } from '@/lib/db';
 import type { Activity, Comment, Doc, Target, Task } from '@/lib/types';
 import { useEffect } from 'react';
 
-const WIDGETS = ['supporters', 'kpis', 'goals', 'leaderboard', 'ask', 'today', 'feed', 'recap', 'forecast', 'trend', 'brand', 'topBrands', 'topCustomers', 'deliveries', 'invoices', 'targets'] as const;
-type W = typeof WIDGETS[number];
-const WIDGET_LABEL: Record<W, string> = {
-  supporters: 'top_supporters', kpis: 'KPI cards', goals: 'My goal', ask: 'AI helper', leaderboard: 'Leaderboard', feed: 'Team activity', recap: 'Weekly recap', forecast: 'Pipeline forecast', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
+const WIDGET_LABEL: Record<string, string> = {
+  supporters: 'top_supporters', today: 'today', brand: 'sales_by_brand', trend: 'monthly_trend', topCustomers: 'top_customers', topBrands: 'top_brands',
   deliveries: 'overdue_deliveries', invoices: 'unpaid_invoices', targets: 'target_vs_actual',
 };
 
@@ -54,19 +55,12 @@ export default function Dashboard() {
   const [brands, setBrands] = useState<string[]>([]);
   const [custs, setCusts] = useState<string[]>([]);
   const [people, setPeople] = useState<string[]>([]);
-  const [customizing, setCustomizing] = useState(false);
-  const [drag, setDrag] = useState<W | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const L = useLayout();
   const reduce = useReducedMotion();
+  const cc = useChartColors();
 
-  const layout = me?.prefs?.dashboard || { order: [...WIDGETS], hidden: [] as string[] };
-  // widgets added after someone arranged their dashboard go in at their normal position
-  const order: W[] = WIDGETS.reduce((o: W[], w, i) => (o.includes(w) ? o : [...o.slice(0, i), w, ...o.slice(i)]), layout.order.filter((w: W) => WIDGETS.includes(w)));
   const aiOn = useAiEnabled();
-  // the AI card only exists when the paid AI helper is switched on
-  const hidden: string[] = [...(layout.hidden || []), ...(aiOn ? [] : ['ask'])];
-  useFlip(gridRef, [order.join(','), hidden.join(','), customizing]);
-  const setLayout = (o: W[], h: string[]) => savePrefs({ dashboard: { order: o, hidden: h } });
+
 
   const mine = me?.role !== 'admin' && !me?.visibility?.show_company_totals;
   const base = useMemo(() => sales.filter((s) =>
@@ -124,10 +118,8 @@ export default function Dashboard() {
     return { p, target, actual };
   }).filter((r) => r.target || r.actual);
 
-  const chartInk = theme === 'dark' ? '#ededed' : '#111111';
-  const chartMuted = theme === 'dark' ? '#8a8a8a' : '#8c8c8c';
-  const gridC = theme === 'dark' ? '#2d2d2d' : '#e5e5e5';
-  const tip = { contentStyle: { background: theme === 'dark' ? '#181818' : '#fff', border: `1px solid ${gridC}`, borderRadius: 6, fontSize: 12 }, formatter: (v: any) => money(+v) };
+  const chartInk = cc.ink, chartMuted = cc.muted, gridC = cc.grid;
+  const tip = { contentStyle: { background: cc.bg, border: `1px solid ${gridC}`, borderRadius: 10, fontSize: 12 }, formatter: (v: any) => money(+v) };
   const short = (v: number) => (v >= 1000 ? '$' + (v / 1000).toFixed(0) + 'k' : '$' + v);
 
   const BarList = ({ rows, href }: { rows: { id: string; name: string; v: number }[]; href?: (id: string) => string }) => {
@@ -139,7 +131,7 @@ export default function Dashboard() {
             <span className="text-muted text-xs">{i + 1}</span>
             <div className="min-w-0">
               <div className="truncate">{href ? <Link className="hover:underline" href={href(r.id)}>{r.name}</Link> : r.name}</div>
-              <div className="h-1.5 mt-0.5 rounded-full bg-panel"><div className="bar-grow h-full rounded-full bg-fg group-hover:opacity-70" style={{ width: `${(r.v / max) * 100}%` }} /></div>
+              <div className="h-1.5 mt-0.5 rounded-full bg-panel"><div className="bar-grow h-full rounded-full bg-chart group-hover:opacity-70" style={{ width: `${(r.v / max) * 100}%` }} /></div>
             </div>
             <span className="num text-xs">{money(r.v)}</span>
           </li>
@@ -155,7 +147,8 @@ export default function Dashboard() {
   const sparkOrders = monthlySeries(orders.filter((o) => !custs.length || custs.includes(o.customer_id)), (o) => o.date);
   const lyBase = base.filter((x) => x.date.startsWith(String(y - 1)));
   const sparkYoy = MONTHS.map((_, i) => base.filter((x) => x.date.startsWith(`${y}-${String(i + 1).padStart(2, '0')}`)).reduce((a, x) => a + x.amount, 0) - lyBase.filter((x) => x.date.slice(5, 7) === String(i + 1).padStart(2, '0')).reduce((a, x) => a + x.amount, 0)).slice(0, +td.slice(5, 7));
-  const widget: Record<W, JSX.Element> = {
+  const widget: Record<string, JSX.Element> = {
+    slides: <HomeSlides sales={base} targets={targets} customers={customers} quotations={quotations} orders={orders} activities={extra.activities} />,
     ask: <AiAsk sales={base} customers={customers} profiles={profiles} orders={orders} />,
     goals: <GoalCard sales={sales} targets={targets} quotations={quotations} orders={orders} activities={extra.activities} profiles={profiles} />,
     leaderboard: <LeaderboardCard profiles={profiles} sales={sales} targets={targets} />,
@@ -209,7 +202,7 @@ export default function Dashboard() {
               <YAxis tickFormatter={short} stroke={chartMuted} fontSize={11} width={48} />
               <Tooltip {...tip} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="prev" name={String(cy - 1)} stroke={chartMuted} strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={!reduce} animationDuration={900} />
+              <Line type="monotone" dataKey="prev" name={String(cy - 1)} stroke={cc.soft} strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={!reduce} animationDuration={900} />
               <Line type="monotone" dataKey="cur" name={String(cy)} stroke={chartInk} strokeWidth={2} dot={{ r: 3 }} connectNulls={false} isAnimationActive={!reduce} animationDuration={1200} animationEasing="ease-out" />
             </LineChart>
           </ResponsiveContainer>
@@ -244,13 +237,19 @@ export default function Dashboard() {
           return (
             <div key={p.id} className="text-sm">
               <div className="flex justify-between gap-2"><span>{p.name}</span><span className="num text-xs text-muted">{money(actual, undefined, 'USD')} / {money(target, undefined, 'USD')} · {(r * 100).toFixed(0)}%</span></div>
-              <div className="h-2 mt-1 rounded-full bg-panel overflow-hidden"><div className={cls('h-full rounded-full', r >= 1 ? 'bg-ok' : 'bg-fg')} style={{ width: `${Math.min(100, r * 100)}%` }} /></div>
+              <div className="h-2 mt-1 rounded-full bg-panel overflow-hidden"><div className={cls('h-full rounded-full', r >= 1 ? 'bg-ok' : 'bg-chart')} style={{ width: `${Math.min(100, r * 100)}%` }} /></div>
             </div>);
         })}</div> : <p className="text-sm text-muted">No targets set. Add them in Settings → Sales targets.</p>}
       </Card>
     ),
   };
-  const wide: W[] = ['supporters', 'kpis', 'trend'];
+  const B = (id: string, label: string, size: 'half' | 'full' = 'half', hidden = false) => ({ id, label, size, hidden, node: widget[id] });
+  const blocks = [
+    B('slides', 'Slides', 'full'), B('kpis', 'Key numbers', 'full'), B('today', t('today')), B('feed', 'Team activity'),
+    B('goals', 'My goal', 'half', true), B('leaderboard', 'Leaderboard'), ...(aiOn ? [B('ask', 'AI helper')] : []), B('recap', 'Weekly recap'), B('forecast', 'Pipeline forecast'),
+    B('trend', t('monthly_trend'), 'full'), B('brand', t('sales_by_brand')), B('topBrands', t('top_brands')), B('topCustomers', t('top_customers')),
+    B('deliveries', t('overdue_deliveries')), B('invoices', t('unpaid_invoices')), B('targets', t('target_vs_actual')), B('supporters', t('top_supporters'), 'full', true),
+  ];
 
   return (
     <div>
@@ -264,7 +263,7 @@ export default function Dashboard() {
           {can('quotations', 'create') && <><Link href="/quotations/new" className="hidden md:inline-flex"><Btn variant="primary">+ {t('quotation')}</Btn></Link><Link href="/quotations/quick" className="md:hidden"><Btn variant="primary">⚡ Quick quote</Btn></Link></>}
           {can('orders', 'edit') && <Link href="/orders?filter=unpaid"><Btn>Record payment</Btn></Link>}
           {can('customers', 'create') && <Link href="/customers?new=1"><Btn>+ {t('customer')}</Btn></Link>}
-          <Btn variant="ghost" onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>
+          {!L.editing && <Btn variant="ghost" onClick={L.start} title="Rearrange Home and the menu">✎ {t('customize')}</Btn>}
         </div>
       </header>
 
@@ -283,32 +282,7 @@ export default function Dashboard() {
         {me?.role === 'admin' && <MultiSelect label={t('sales_person')} value={people} onChange={setPeople} options={profiles.map((p) => ({ value: p.id, label: p.name }))} />}
       </div>
 
-      {customizing && (
-        <div className="mb-4 rounded-lg border border-dashed border-line p-3 text-sm flex flex-wrap gap-3 items-center">
-          <span className="text-muted">Show / hide widgets (drag cards to reorder):</span>
-          {WIDGETS.filter((w) => aiOn || w !== 'ask').map((w) => (
-            <label key={w} className="flex items-center gap-1.5">
-              <input type="checkbox" checked={!hidden.includes(w)} onChange={(e) => setLayout(order, (e.target.checked ? hidden.filter((x) => x !== w) : [...hidden, w]).filter((x) => aiOn || x !== 'ask'))} />
-              {['kpis', 'goals', 'leaderboard', 'ask', 'feed', 'recap', 'forecast'].includes(w) ? WIDGET_LABEL[w] : t(WIDGET_LABEL[w])}
-            </label>
-          ))}
-          <button className="underline text-muted" onClick={() => setLayout([...WIDGETS], [])}>Reset</button>
-        </div>
-      )}
-
-      {loading ? <PageSkeleton kpis rows={8} /> : (
-        <div ref={gridRef} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {order.filter((w) => !hidden.includes(w)).map((w) => (
-            <div key={w} data-flip={w} className={cls(wide.includes(w) && 'lg:col-span-2', customizing && 'cursor-move ring-2 ring-line ring-offset-2 ring-offset-canvas rounded-2xl', drag === w && 'opacity-40')}
-              draggable={customizing}
-              onDragStart={() => setDrag(w)} onDragEnd={() => setDrag(null)}
-              onDragOver={(e) => { if (!customizing) return; e.preventDefault(); if (drag && drag !== w) { const o = order.filter((x) => x !== drag); o.splice(o.indexOf(w) + (order.indexOf(drag) < order.indexOf(w) ? 1 : 0), 0, drag); if (o.join() !== order.join()) setLayout(o, hidden); } }}
-              onDrop={(e) => e.preventDefault()}>
-              {widget[w]}
-            </div>
-          ))}
-        </div>
-      )}
+      {loading ? <PageSkeleton kpis rows={8} /> : <Blocks page="home" label="Home" blocks={blocks} />}
     </div>
   );
 }
@@ -318,7 +292,7 @@ function Kpi({ label, value, sub, href, spark, sparkTone = 'fg' }: { label: stri
     <>
       <div className="text-xs text-muted">{label}</div>
       <div className="flex items-end justify-between gap-2">
-        <div className="min-w-0"><div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
+        <div className="min-w-0"><div className="text-xl font-semibold mt-1 tabular-nums display">{value}</div>
         {sub && <div className="text-xs text-muted mt-1">{sub}</div>}</div>
         {spark && spark.some((v) => v) && <Spark data={spark} className="w-16 sm:w-20 h-9 shrink-0 mb-0.5 hidden min-[380px]:block" tone={sparkTone} label={`${label}, last 12 months`} />}
       </div>

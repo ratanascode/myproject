@@ -88,7 +88,7 @@ export function CustomerDrawer({ c, stats, profiles, orders, quotations, onClose
           </div>
           <div className="surface p-4">
             <div className="flex items-end justify-between gap-3">
-              <div><div className="text-xs text-muted">Last 12 months</div><div className="text-2xl font-semibold tabular-nums">{money(stats?.last12 || 0)}</div>
+              <div><div className="text-xs text-muted">Last 12 months</div><div className="text-2xl font-semibold tabular-nums display">{money(stats?.last12 || 0)}</div>
                 <div className="text-xs text-muted mt-0.5">{stats?.prev12 ? <>Before: {money(stats.prev12)} · <span className={stats.growth! >= 0 ? 'text-ok' : 'text-bad'}>{stats.growth! >= 0 ? '▲' : '▼'} {Math.abs(stats.growth! * 100).toFixed(0)}%</span></> : 'No sales the year before'}</div></div>
               {stats && <Spark data={stats.months} className="w-32 h-12" tone={h.tone === 'ok' ? 'ok' : h.tone === 'warn' ? 'warn' : h.tone === 'bad' ? 'bad' : 'fg'} />}
             </div>

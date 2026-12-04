@@ -17,13 +17,14 @@ import { LogoUpload } from './LogoUpload';
 
 // ---------------------------------------------------------------- Appearance
 export function AppearanceSettings() {
-  const { appearance, setAppearance, me, settings, saveSettings, audit } = useApp();
+  const { appearance, setAppearance, me, settings, saveSettings, audit, skin } = useApp();
   const set = (patch: Partial<Appearance>) => setAppearance({ ...appearance, ...patch });
   const options = [{ id: 'auto', name: 'A different photo each day' }, ...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name })), { id: 'none', name: 'No photo' }];
   return (
     <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
       <Card title="Background photo">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {skin === 'lavender' && <p className="text-sm text-muted mb-3 rounded-lg bg-soft px-3 py-2">The Lavender theme uses a plain soft background. These photos show with the Monochrome theme.</p>}
+        <div className={cls('grid grid-cols-2 sm:grid-cols-4 gap-3', skin === 'lavender' && 'opacity-60')}>
           {options.map((o) => {
             const on = appearance.photo === o.id;
             return (
@@ -80,7 +81,7 @@ function BrandCard() {
           <LogoUpload size="sm" value={logo} onChange={(v) => save({ company: { ...settings.company, logo: v } }, v ? 'Company logo' : 'Company logo removed')} />
         </div>
         <div>
-          <div className="text-xs text-muted mb-2">Brand colour (buttons, selected menu item)</div>
+          <div className="text-xs text-muted mb-2">Brand colour (buttons, selected menu item) · used with the Monochrome theme</div>
           <div className="flex flex-wrap gap-2">
             {BRAND_PRESETS.map((p) => (
               <button key={p.name} title={p.name} aria-label={p.name} aria-pressed={cur === p.hex} onClick={() => save({ brand_color: p.hex }, `Brand colour ${p.name}`)}

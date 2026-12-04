@@ -1,7 +1,33 @@
 'use client';
-import { useApp } from '@/lib/store';
+import { useApp, Skin } from '@/lib/store';
 import { cls } from '@/lib/utils';
-import { Card } from './ui';
+import { Btn, Card } from './ui';
+import { toast } from './Toast';
+
+const SKINS: { id: Skin; name: string; hint: string; c: { ground: string; card: string; ink: string; bar: string; soft: string } }[] = [
+  { id: 'lavender', name: 'Lavender', hint: 'Soft lavender, white cards, violet charts', c: { ground: '#eeedf8', card: '#ffffff', ink: '#23213a', bar: '#7c6cf2', soft: '#ece9fe' } },
+  { id: 'mono', name: 'Monochrome', hint: 'Black and white, with room photos', c: { ground: '#e9e9e9', card: '#ffffff', ink: '#111111', bar: '#111111', soft: '#ececec' } },
+];
+
+/** A tiny drawing of the theme: ground, a card, a ring and bars. */
+function SkinTile({ s, on, onClick }: { s: typeof SKINS[number]; on: boolean; onClick: () => void }) {
+  const c = s.c;
+  return (
+    <button onClick={onClick} aria-pressed={on} className={cls('btn-fx text-left rounded-2xl overflow-hidden border-2 bg-bg w-full', on ? 'border-brand' : 'border-line')}>
+      <svg viewBox="0 0 160 84" className="block w-full" aria-hidden="true">
+        <rect width="160" height="84" fill={c.ground} />
+        <rect x="10" y="10" width="86" height="64" rx="10" fill={c.card} />
+        <rect x="18" y="20" width="36" height="5" rx="2.5" fill={c.ink} opacity=".75" />
+        <rect x="18" y="31" width="22" height="9" rx="4.5" fill={c.soft} />
+        {[18, 30, 42, 54, 66, 78].map((x, i) => <rect key={x} x={x} y={66 - [14, 8, 22, 17, 26, 12][i]} width="7" height={[14, 8, 22, 17, 26, 12][i]} rx="2" fill={c.bar} opacity={i % 2 ? 0.55 : 1} />)}
+        <rect x="104" y="10" width="46" height="64" rx="10" fill={c.card} />
+        <circle cx="127" cy="42" r="14" fill="none" stroke={c.soft} strokeWidth="6" />
+        <circle cx="127" cy="42" r="14" fill="none" stroke={c.bar} strokeWidth="6" strokeDasharray="88" strokeDashoffset="30" strokeLinecap="round" transform="rotate(-90 127 42)" />
+      </svg>
+      <span className="block px-3 py-2"><span className="block text-sm font-medium">{s.name}{on && ' ✓'}</span><span className="block text-xs text-muted">{s.hint}</span></span>
+    </button>
+  );
+}
 
 function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; label: string; hint?: string }[]; label: string }) {
   return (
@@ -16,10 +42,22 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
 
 /** Personal display choices: light/dark, money in $ or ៛, language. Saved on this device. Quick switch: Ctrl+K. */
 export function DisplaySettings() {
-  const { theme, setTheme, currency, setCurrency, lang, setLang, money } = useApp();
+  const { theme, setTheme, currency, setCurrency, lang, setLang, money, skin, mySkin, setSkin, me, settings, saveSettings, audit } = useApp();
+  const companySkin: Skin = settings.skin === 'lavender' ? 'lavender' : 'mono';
+  const nameOf = (k: Skin) => SKINS.find((x) => x.id === k)!.name;
   return (
     <Card title="Display">
       <div className="grid gap-5 sm:grid-cols-[160px_minmax(0,1fr)] items-center text-sm">
+        <span className="text-muted self-start pt-2">Theme</span>
+        <div>
+          <div className="grid grid-cols-2 gap-3 max-w-md">{SKINS.map((k) => <SkinTile key={k.id} s={k} on={skin === k.id} onClick={() => setSkin(k.id)} />)}</div>
+          <p className="text-xs text-muted mt-2">
+            {mySkin ? <>Your own choice. The company default is {nameOf(companySkin)}. <button className="underline" onClick={() => setSkin(null)}>Use the company default</button></> : <>You’re using the company default ({nameOf(companySkin)}).</>}
+          </p>
+          {me?.role === 'admin' && skin !== companySkin && (
+            <Btn className="mt-2" onClick={async () => { await saveSettings({ ...settings, skin }); await audit('edit', 'settings', 'app', `Default theme: ${skin}`); toast(`${nameOf(skin)} is now the default for everyone`); }}>Make {nameOf(skin)} the default for everyone</Btn>
+          )}
+        </div>
         <span className="text-muted">Mode</span>
         <Seg label="Light or dark" value={theme} onChange={setTheme} options={[{ v: 'light', label: '☀ Light' }, { v: 'dark', label: '☾ Dark' }]} />
         <span className="text-muted">Show money in</span>

@@ -11,6 +11,8 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { Board, ViewToggle, useViewMode } from '@/components/Board';
+import { Blocks } from '@/components/Rearrange';
+import { OrdersSummary } from '@/components/ListSummaries';
 
 const FILTER_LABEL: Record<string, string> = { open: 'Open deliveries', late: 'Overdue deliveries', unpaid: 'Unpaid', all: 'All' };
 import { addDays, cls, daysBetween, download, toCSV, today } from '@/lib/utils';
@@ -59,6 +61,9 @@ function Orders() {
     <div>
       <PageHeader title={t('orders')} subtitle={`${rows.length} orders`}
         actions={<><ViewToggle value={viewMode} onChange={(v) => { setViewMode(v); if (v === 'board' && filter === 'open') setFilter('all'); }} />{can('orders', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}</>} />
+      <Blocks page="orders" label="Orders" blocks={[
+        { id: 'summary', label: 'To collect and deliver', size: 'full', node: <OrdersSummary orders={orders} onPick={(f) => { setFilter(f); setViewMode('list'); }} /> },
+        { id: 'filters', label: 'Search and filters', size: 'full', node: (<div>
       <div className="flex flex-wrap gap-2 mb-3 items-center">
         <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -71,6 +76,8 @@ function Orders() {
         ...(filter !== 'all' ? [{ label: FILTER_LABEL[filter], onRemove: () => setFilter('all') }] : []),
         ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
       ]} />
+        </div>) },
+        { id: 'list', label: 'Order list', size: 'full', node: (<div>
       {viewMode === 'board' ? <Board columns={[{ id: 'pending', label: 'To deliver' }, { id: 'in_transit', label: 'On the way' }, { id: 'delivered', label: 'Delivered' }]}
         items={rows.filter((o) => o.delivery_status !== 'cancelled' && (o.delivery_status !== 'delivered' || (o.delivered_at || o.date) >= addDays(td, -14)))}
         column={(o) => o.delivery_status} rowKey={(o) => o.id} onOpen={(o) => setView(o)} canMove={can('orders', 'edit')}
@@ -109,7 +116,8 @@ function Orders() {
           {orders.length ? 'Nothing here right now. All clear.' : 'No orders yet. Open a quotation and choose “Convert to order”.'}
         </Empty>} />}
       {viewMode === 'board' && <p className="text-xs text-muted mt-2">Delivered orders from the last 14 days are shown. Drag a card to change its delivery status.</p>}
-
+        </div>) },
+      ]} />
       {pay && <PaymentModal o={pay} onClose={() => setPay(null)} onSaved={reload} />}
       {docsFor && <DocsModal o={docsFor} onClose={() => setDocsFor(null)} />}
       {view && (

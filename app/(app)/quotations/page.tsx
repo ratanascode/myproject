@@ -7,6 +7,8 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Empty, Input, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { Board, ViewToggle, useViewMode } from '@/components/Board';
+import { Blocks } from '@/components/Rearrange';
+import { PipelineStrip } from '@/components/ListSummaries';
 import { Avatar, Person } from '@/components/Avatar';
 import { toast } from '@/components/Toast';
 import { celebrate } from '@/components/Celebrate';
@@ -46,6 +48,9 @@ export default function Quotations() {
           {can('quotations', 'create') && <Link href="/quotations/quick"><Btn>⚡ Quick quote</Btn></Link>}
           {can('quotations', 'create') && <Link href="/quotations/new"><Btn variant="primary">+ {t('new')} {t('quotation')}</Btn></Link>}
         </>} />
+      <Blocks page="quotations" label="Quotations" blocks={[
+        { id: 'pipeline', label: 'Pipeline', size: 'full', node: <PipelineStrip quotations={quotations} onPick={(st) => { setStatus(st); setView('list'); }} /> },
+        { id: 'filters', label: 'Search and filters', size: 'full', node: (<div>
       <div className="flex flex-wrap gap-2 mb-3 items-center">
         <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
@@ -59,6 +64,8 @@ export default function Quotations() {
         ...(person ? [{ label: pname.get(person) || 'Sales person', onRemove: () => setPerson('') }] : []),
         ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
       ]} />
+        </div>) },
+        { id: 'list', label: 'Quotation list', size: 'full', node: (<div>
       {view === 'board' ? <Board columns={[
           { id: 'draft', label: 'Draft' }, { id: 'sent', label: 'Sent' }, { id: 'accepted', label: 'Accepted', hint: 'Open it and click “Convert to order”' },
           { id: 'rejected', label: 'Lost' }, { id: 'converted', label: 'Won · ordered', locked: true },
@@ -89,6 +96,8 @@ export default function Quotations() {
         empty={<Empty icon={quotations.length ? 'search' : 'list'} action={!quotations.length && can('quotations', 'create') ? <Link href="/quotations/new"><Btn variant="primary">+ New quotation</Btn></Link> : null}>
           {quotations.length ? 'No quotations match your search.' : 'No quotations yet. Create one and it will appear here.'}
         </Empty>} />}
+        </div>) },
+      ]} />
     </div>
   );
 }

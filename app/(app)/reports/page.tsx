@@ -6,6 +6,8 @@ import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, PageSkeleton, Select } from '@/components/ui';
 import { useReducedMotion } from '@/components/motion';
+import { useChartColors } from '@/lib/useChartColors';
+import { Blocks } from '@/components/Rearrange';
 import { toast } from '@/components/Toast';
 import { addDays, cls, download, MONTHS, toCSV, today } from '@/lib/utils';
 import type { Sale } from '@/lib/types';
@@ -49,6 +51,7 @@ export default function Reports() {
   const [r, setR] = useState<Report>(saved[0] || { ...PRESETS[0], id: '' });
   useEffect(() => { const id = new URLSearchParams(location.search).get('r'); const x = saved.find((s) => s.id === id); if (x) setR(x); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reduce = useReducedMotion();
+  const cc = useChartColors();
   const showCost = me?.role === 'admin' || me?.visibility?.show_cost;
   const mine = me?.role !== 'admin' && !me?.visibility?.show_company_totals;
 
@@ -105,7 +108,7 @@ export default function Reports() {
   const fmt = (v: number) => (isMoney ? money(v, undefined, 'USD') : Math.round(v).toLocaleString());
   const curLabel = `${data.from} → ${data.to}`;
   const prevLabel = data.cmp ? `${data.cmp[0]} → ${data.cmp[1]}` : '';
-  const ink = theme === 'dark' ? '#ededed' : '#111111', muted = theme === 'dark' ? '#6b6b6b' : '#b5b5b5', grid = theme === 'dark' ? '#2d2d2d' : '#e5e5e5';
+  const ink = cc.ink, muted = cc.soft, grid = cc.grid;
   const up = (a: number, b: number) => (b ? ((a - b) / Math.abs(b)) * 100 : null);
   const change = up(data.total, data.prevTotal);
 
@@ -126,13 +129,17 @@ export default function Reports() {
           <Btn onClick={() => window.print()}>Print / PDF</Btn>
           <a href={`https://t.me/share/url?url=${encodeURIComponent(location.origin + '/reports')}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer"><Btn>✈ Telegram</Btn></a>
         </>} />
-      <div className="no-print flex flex-wrap gap-1.5 mb-4">
+      <Blocks page="reports" label="Reports" blocks={[
+        { id: 'saved', label: 'Saved reports', size: 'full', node: (
+      <div className="no-print flex flex-wrap gap-1.5">
         {saved.map((s) => <span key={s.id} className={cls('inline-flex items-center rounded-full border text-xs h-7 overflow-hidden', r.id === s.id ? 'border-fg bg-fg text-bg' : 'border-line bg-bg')}>
           <button className="px-2.5 h-full" onClick={() => setR(s)}>★ {s.name}{s.monthly ? ' · monthly' : ''}</button>
           <button className="px-1.5 h-full opacity-60 hover:opacity-100" aria-label={`Delete ${s.name}`} onClick={() => { savePrefs({ reports: saved.filter((x) => x.id !== s.id) }); if (r.id === s.id) setR({ ...r, id: '' }); }}>×</button></span>)}
         {PRESETS.filter((p) => !saved.some((s) => s.name === p.name)).map((p) => <button key={p.name} className="text-xs h-7 px-2.5 rounded-full border border-dashed border-line text-muted hover:text-fg hover:border-fg" onClick={() => setR({ ...p, id: '' })}>{p.name}</button>)}
       </div>
-      <div className="no-print surface p-4 mb-4 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 items-end">
+        ) },
+        { id: 'builder', label: 'Report settings', size: 'full', node: (<div>
+      <div className="no-print surface p-4 mb-3 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 items-end">
         <Field label="Show"><Select className="w-full" value={r.measure} onChange={(e) => setR({ ...r, measure: e.target.value as Measure })}>{(Object.keys(MEASURE) as Measure[]).filter((m) => m !== 'margin' || showCost).map((m) => <option key={m} value={m}>{MEASURE[m]}</option>)}</Select></Field>
         <Field label="By"><Select className="w-full" value={r.group} onChange={(e) => setR({ ...r, group: e.target.value as Group })}>{(Object.keys(GROUP) as Group[]).map((g) => <option key={g} value={g}>{GROUP[g]}</option>)}</Select></Field>
         <Field label="Period"><Select className="w-full" value={r.period} onChange={(e) => setR({ ...r, period: e.target.value })}>{Object.entries(PERIOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
@@ -141,13 +148,14 @@ export default function Reports() {
         <Field label="Chart"><Select className="w-full" value={r.chart} onChange={(e) => setR({ ...r, chart: e.target.value as Report['chart'] })}><option value="bar">Bars</option><option value="line">Line</option><option value="table">Table only</option></Select></Field>
         {!TIME.includes(r.group) && <Field label="Show top"><Select className="w-full" value={r.top} onChange={(e) => setR({ ...r, top: +e.target.value })}>{[5, 10, 15, 20, 30, 50].map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>}
       </div>
-      <div className="no-print flex flex-wrap items-center gap-2 mb-4">
+      <div className="no-print flex flex-wrap items-center gap-2">
         <Input className="max-w-xs" placeholder="Name this report…" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
         <Btn variant="primary" onClick={() => save()}>{r.id ? 'Save changes' : 'Save report'}</Btn>
         {r.id && <Btn variant="ghost" onClick={() => { setR({ ...r, id: '' }); }}>Save as new…</Btn>}
         <label className="text-sm flex items-center gap-1.5 ml-1" title="On the 1st of each month you get a notification with a link to this report, ready to share"><input type="checkbox" checked={!!r.monthly} onChange={(e) => { const x = { ...r, monthly: e.target.checked }; setR(x); if (x.id) savePrefs({ reports: saved.map((s) => (s.id === x.id ? x : s)) }); }} /> Remind me monthly</label>
       </div>
-
+        </div>) },
+        { id: 'chart', label: 'Chart and table', size: 'full', node: (
       <Card title={<span className="flex flex-wrap items-baseline gap-x-3">{r.name || `${MEASURE[r.measure]} by ${GROUP[r.group].toLowerCase()}`}<span className="text-xs text-muted font-normal">{curLabel}{prevLabel ? ` vs ${prevLabel}` : ''}{mine ? ' · your own sales' : ''}</span></span>}
         actions={<span className="text-sm tabular-nums">{fmt(data.total)}{change !== null && data.cmp && <span className={cls('ml-2 text-xs', change >= 0 ? 'text-ok' : 'text-bad')}>{change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(0)}%</span>}</span>}>
         {!data.rows.length ? <Empty icon="search">No sales in this period.</Empty> : <>
@@ -186,6 +194,8 @@ export default function Reports() {
           </table></div>
         </>}
       </Card>
+        ) },
+      ]} />
     </div>
   );
 }
