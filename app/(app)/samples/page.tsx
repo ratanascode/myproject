@@ -16,7 +16,7 @@ export default function SamplesHome() {
   const s = useSamples();
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const ym = today().slice(0, 7);
-  const r = useMemo(() => monthReport(ym, s.allBooks, s.moves, s.customers), [ym, s.allBooks, s.moves, s.customers]);
+  const r = useMemo(() => monthReport(ym, s.allBooks, s.moves, s.allCustomers), [ym, s.allBooks, s.moves, s.allCustomers]);
   const totalBal = useMemo(() => s.books.reduce((a, b) => a + (s.bal.get(b.id) || 0), 0), [s.books, s.bal]);
   const low = s.books.filter((b) => b.low_stock != null && (s.bal.get(b.id) || 0) <= (b.low_stock as number));
   const lastYm = ymShift(ym, -1);
@@ -63,9 +63,9 @@ export default function SamplesHome() {
         </section>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
         <Card title="Recent records" actions={<Link href="/samples/records" className="text-sm text-brand">See all</Link>} bodyClass="px-4 py-2">
-          {s.moves.length ? <MoveList moves={s.moves.slice(0, 12)} books={s.allBooks} customers={s.customers} onEdit={(m) => setDraft(m)} compact />
+          {s.moves.length ? <MoveList moves={s.moves.slice(0, 12)} books={s.allBooks} customers={s.allCustomers} onEdit={(m) => setDraft(m)} compact />
             : <Empty icon="box" action={<Link href="/samples/import" className="text-brand text-sm">Import from Excel, PDF or text</Link>}>No sample records yet. Tap Deliver, Return or New in to add the first one.</Empty>}
         </Card>
         <div className="flex flex-col gap-4">

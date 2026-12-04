@@ -78,10 +78,10 @@ export default function SamplesReport() {
   useEffect(() => { const m = new URLSearchParams(location.search).get('m'); if (m && /^\d{4}-\d{2}$/.test(m)) setYm(m); }, []);
   useEffect(() => { setTo(me?.prefs?.samples_email_to || ''); setCc(me?.prefs?.samples_email_cc || ''); }, [me?.prefs?.samples_email_to, me?.prefs?.samples_email_cc]);
 
-  const r = useMemo(() => monthReport(ym, s.allBooks, s.moves, s.customers), [ym, s.allBooks, s.moves, s.customers]);
+  const r = useMemo(() => monthReport(ym, s.allBooks, s.moves, s.allCustomers), [ym, s.allBooks, s.moves, s.allCustomers]);
   const company = settings.company?.name || '';
   const draft = useMemo(() => emailDraft(r, { company, sender: me?.name, note }), [r, company, me?.name, note]);
-  const cnames = useMemo(() => new Map(s.customers.map((c) => [c.id, c.name])), [s.customers]);
+  const cnames = useMemo(() => new Map(s.allCustomers.map((c) => [c.id, c.name])), [s.allCustomers]);
 
   if (!can('samples')) return <Denied />;
   if (s.loading) return <PageSkeleton kpis />;

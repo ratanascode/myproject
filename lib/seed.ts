@@ -209,6 +209,10 @@ export async function seedSamplesDemo() {
     ['9786040060017', 'Phonics Starter', 'English', 'Kindergarten', 25],
   ].map(([code, title, subject, grade, low], i) => ({ id: 'sb-' + (i + 1), code, title, subject, grade, publisher: 'Mekong Education Press', low_stock: low, photo: null, active: true, notes: '' }));
   await db.insert('sample_books', books);
+  const custs = ['Sunrise International School', 'Hope Academy', 'Angkor Primary School', 'Mekong Bilingual School', 'Little Stars Kindergarten', 'Riverside High School',
+    'Lotus Learning Centre', 'Phnom Penh English Club', 'Bright Future School', 'Golden Gate Academy', 'Siem Reap Community School', 'Kampot Teachers Network']
+    .map((name, i) => ({ id: 'sc-' + (i + 1), name, contact_person: ['Ms. Dany', 'Mr. Vuthy', 'Ms. Sreymom', 'Mr. Rithy'][i % 4], phone: '012 ' + (300 + i * 17) + ' ' + (400 + i * 23), active: true }));
+  await db.insert('sample_customers', custs);
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   const now = new Date(); const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 3, 1));
   const who = [['u-admin', 'Sophal (Owner)'], ['u-dara', 'Dara']];
@@ -216,11 +220,22 @@ export async function seedSamplesDemo() {
   const days = Math.floor((+now - +start) / 864e5);
   for (let i = 0; i < 70; i++) {
     const d = new Date(+start + Math.floor(r() * days) * 864e5); const [by, by_name] = who[Math.floor(r() * 2)];
-    const b = books[Math.floor(r() * books.length)]; const c = 'c-' + (1 + Math.floor(r() * 12));
+    const b = books[Math.floor(r() * books.length)]; const c = 'sc-' + (1 + Math.floor(r() * 12));
     const k = r();
     if (k < 0.72) moves.push({ date: ymd(d), kind: 'delivered', book_id: b.id, customer_id: c, qty: 2 + Math.floor(r() * 12), by, by_name, received_by: r() > 0.5 ? 'Teacher' : '' });
     else if (k < 0.9) moves.push({ date: ymd(d), kind: 'returned', book_id: b.id, customer_id: c, qty: 1 + Math.floor(r() * 4), by, by_name });
     else moves.push({ date: ymd(d), kind: 'in', book_id: b.id, qty: 20 + Math.floor(r() * 4) * 10, by, by_name, note: 'New samples from publisher' });
   }
   await db.insert('sample_moves', moves);
+}
+
+/** Demos made before Samples had its own customer list: copy the customers their records use into it. */
+export async function migrateSamplesDemo() {
+  if (localStorage.getItem('crm:samples-v2')) return;
+  localStorage.setItem('crm:samples-v2', '1');
+  const [moves, sc, crm] = await Promise.all([db.list('sample_moves'), db.list('sample_customers'), db.list('customers')]);
+  const have = new Set(sc.map((c: any) => c.id));
+  const need = new Set(moves.map((m: any) => m.customer_id).filter((id: any) => id && !have.has(id)));
+  const copy = crm.filter((c: any) => need.has(c.id)).map((c: any) => ({ id: c.id, name: c.name, company: c.company || '', contact_person: c.contact_person || '', phone: c.phone || '', active: true }));
+  if (copy.length) await db.insert('sample_customers', copy);
 }

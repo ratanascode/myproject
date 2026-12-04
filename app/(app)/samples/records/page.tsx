@@ -22,16 +22,16 @@ export default function SampleRecords() {
   const people = useMemo(() => Array.from(new Set(s.moves.map((m) => m.by_name).filter(Boolean) as string[])).sort(), [s.moves]);
   const list = useMemo(() => {
     const bmap = new Map(s.allBooks.map((b) => [b.id, b]));
-    const cmap = new Map(s.customers.map((c) => [c.id, c]));
+    const cmap = new Map(s.allCustomers.map((c) => [c.id, c]));
     const ql = q.trim().toLowerCase();
     return s.moves.filter((m) => (!month || m.date.startsWith(month)) && (!kind || m.kind === kind) && (!who || m.by_name === who)
       && (!ql || `${bmap.get(m.book_id)?.title} ${bmap.get(m.book_id)?.code} ${m.customer_id ? cmap.get(m.customer_id)?.name : ''} ${m.note}`.toLowerCase().includes(ql)));
-  }, [s.moves, s.allBooks, s.customers, q, month, kind, who]);
+  }, [s.moves, s.allBooks, s.allCustomers, q, month, kind, who]);
 
   async function exportXlsx() {
     const XLSX = await import('xlsx');
     const bmap = new Map(s.allBooks.map((b) => [b.id, b]));
-    const cmap = new Map(s.customers.map((c) => [c.id, c]));
+    const cmap = new Map(s.allCustomers.map((c) => [c.id, c]));
     const rows = list.map((m) => ({
       Date: m.date, Type: KIND_LABEL[m.kind], Code: bmap.get(m.book_id)?.code || '', Book: bmap.get(m.book_id)?.title || '', Qty: m.qty,
       Customer: m.customer_id ? cmap.get(m.customer_id)?.name || '' : '', 'Received by': m.received_by || '', Note: m.note || '', 'Recorded by': m.by_name || '',
@@ -60,7 +60,7 @@ export default function SampleRecords() {
         <Select className="h-10" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Recorded by"><option value="">Everyone</option>{people.map((p) => <option key={p}>{p}</option>)}</Select>
       </div>
       <Card bodyClass="px-4 py-2">
-        {list.length ? <MoveList moves={list.slice(0, limit)} books={s.allBooks} customers={s.customers} onEdit={(m) => setDraft(m)} />
+        {list.length ? <MoveList moves={list.slice(0, limit)} books={s.allBooks} customers={s.allCustomers} onEdit={(m) => setDraft(m)} />
           : <Empty icon="search">No records match.</Empty>}
         {list.length > limit && <div className="py-3 text-center"><Btn onClick={() => setLimit((n) => n + 200)}>Show more</Btn></div>}
       </Card>

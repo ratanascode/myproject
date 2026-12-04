@@ -96,7 +96,7 @@ export default function SampleBooks() {
           {can('samples', 'create') && <><Btn onClick={() => setDraft({ kind: 'in', book_id: vb.id })}>+ New in</Btn><Btn variant="primary" onClick={() => setDraft({ kind: 'delivered', book_id: vb.id })}>Deliver</Btn></>}
         </>}>
         {vb && (
-          <div className="grid gap-5 md:grid-cols-[200px_1fr]">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-[200px_1fr]">
             <div className="flex flex-col gap-2 text-sm">
               <Thumb src={vb.photo} alt={vb.title} size={200} className="w-full h-auto" />
               <dl className="grid grid-cols-[90px_1fr] gap-y-1 mt-2">
@@ -111,7 +111,7 @@ export default function SampleBooks() {
             </div>
             <div>
               <h4 className="text-sm font-medium mb-1">History ({vMoves.length})</h4>
-              {vMoves.length ? <MoveList moves={vMoves.slice(0, 150)} books={s.allBooks} customers={s.customers} onEdit={(m) => { setView(null); setDraft(m); }} compact />
+              {vMoves.length ? <MoveList moves={vMoves.slice(0, 150)} books={s.allBooks} customers={s.allCustomers} onEdit={(m) => { setView(null); setDraft(m); }} compact />
                 : <p className="text-sm text-muted py-4">No records for this book yet.</p>}
             </div>
           </div>

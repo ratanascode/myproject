@@ -191,7 +191,7 @@ export interface SampleMove {
   date: string; // yyyy-mm-dd
   kind: SampleKind;
   book_id: string;
-  customer_id?: string | null;
+  customer_id?: string | null; // a Samples customer (sample_customers), not a CRM customer
   qty: number;
   photo?: string | null;
   signature?: string | null; // small PNG data URL
@@ -200,5 +200,18 @@ export interface SampleMove {
   by?: string;
   by_name?: string;
   import_id?: string | null;
+  created_at?: string;
+}
+/** Samples keeps its own customer list (schools, teachers, shops), separate from the CRM customers. */
+export interface SampleCustomer {
+  id: string;
+  name: string;
+  company?: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  active?: boolean;
   created_at?: string;
 }

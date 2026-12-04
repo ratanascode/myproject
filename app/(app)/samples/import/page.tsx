@@ -6,7 +6,7 @@ import { db, uid } from '@/lib/db';
 import { extractPdfRows } from '@/lib/pdfTable';
 import { KIND_LABEL, useSamples } from '@/lib/samples';
 import { cls, today } from '@/lib/utils';
-import type { Customer, ImportRecord, SampleBook, SampleKind, SampleMove } from '@/lib/types';
+import type { ImportRecord, SampleBook, SampleCustomer, SampleKind, SampleMove } from '@/lib/types';
 import { Badge, Btn, Card, Denied, Field, Input, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
 import { toast } from '@/components/Toast';
 import { confirmDialog } from '@/components/Confirm';
@@ -141,7 +141,7 @@ export default function SamplesImport() {
     const body = table.slice(headerIdx + 1).filter((r) => r.some((x) => String(x ?? '').trim()));
     const byCode = new Map(s.allBooks.filter((b) => b.code).map((b) => [norm(b.code), b]));
     const byTitle = new Map(s.allBooks.map((b) => [norm(b.title), b]));
-    const byCust = new Map(s.customers.map((c) => [norm(c.name), c]));
+    const byCust = new Map(s.allCustomers.map((c) => [norm(c.name), c]));
     const out: Row[] = [];
     body.forEach((r, i) => {
       const errors: string[] = []; const warn: string[] = [];
@@ -159,7 +159,7 @@ export default function SamplesImport() {
       if (!date) errors.push('Date not understood');
       const cname = String(get(r, 'customer') ?? '').trim();
       const cust = cname ? byCust.get(norm(cname)) || null : null;
-      if (cname && !cust) { if (addCust && can('customers', 'create')) warn.push('New customer will be added'); else errors.push(`Customer “${cname}” not found`); }
+      if (cname && !cust) { if (addCust) warn.push('New customer will be added'); else errors.push(`Customer “${cname}” not in the Samples customers list`); }
       const parts: { kind: SampleKind; qty: number }[] = [];
       const kinded = mapping.kind ? parseKind(get(r, 'kind')) : null;
       if (mapping.kind && get(r, 'kind') && !kinded) errors.push(`Type “${get(r, 'kind')}” not understood`);
@@ -181,8 +181,8 @@ export default function SamplesImport() {
     if (!use.length) return toast('Nothing to import', 'bad');
     setBusy('Importing…');
     try {
-      const newBooks: SampleBook[] = []; const updBooks: SampleBook[] = []; const newCust: Customer[] = []; const moves: SampleMove[] = [];
-      const bookKey = new Map<string, SampleBook>(); const custKey = new Map<string, Customer>();
+      const newBooks: SampleBook[] = []; const updBooks: SampleBook[] = []; const newCust: SampleCustomer[] = []; const moves: SampleMove[] = [];
+      const bookKey = new Map<string, SampleBook>(); const custKey = new Map<string, SampleCustomer>();
       const importId = uid();
       const bookFor = (d: any): SampleBook => {
         if (d.book) return d.book;
@@ -203,20 +203,20 @@ export default function SamplesImport() {
           continue;
         }
         const b = bookFor(d);
-        let c: Customer | null = d.cust;
+        let c: SampleCustomer | null = d.cust;
         if (!c && d.cname) {
           const k = norm(d.cname);
-          if (!custKey.has(k)) { const nc: Customer = { id: uid(), name: d.cname, assigned_to: me?.role === 'admin' ? null : me?.id }; custKey.set(k, nc); newCust.push(nc); }
+          if (!custKey.has(k)) { const nc: SampleCustomer = { id: uid(), name: d.cname, active: true }; custKey.set(k, nc); newCust.push(nc); }
           c = custKey.get(k)!;
         }
         for (const p of d.parts) moves.push({ id: uid(), date: d.date, kind: p.kind, book_id: b.id, customer_id: c?.id || null, qty: p.kind === 'adjust' ? p.qty : Math.abs(p.qty), note: String(d.note || ''), received_by: String(d.received_by || ''), by: d.by, by_name: d.by_name, import_id: importId });
       }
-      if (newCust.length) await db.insert('customers', newCust);
+      if (newCust.length) await db.insert('sample_customers', newCust);
       if (newBooks.length) await db.insert('sample_books', newBooks);
       if (updBooks.length) await db.upsert('sample_books', updBooks);
       if (moves.length) await db.insert('sample_moves', moves);
       await db.insert('imports', { id: importId, filename: fname || 'Pasted text', kind: 'samples', uploaded_by: me?.id, uploaded_by_name: me?.name, row_count: moves.length,
-        created_ids: moves.map((m) => m.id), backup: [{ table: 'sample_books', ids: newBooks.map((b) => b.id) }, { table: 'customers', ids: newCust.map((c) => c.id) }] }).catch(() => {});
+        created_ids: moves.map((m) => m.id), backup: [{ table: 'sample_books', ids: newBooks.map((b) => b.id) }, { table: 'sample_customers', ids: newCust.map((c) => c.id) }] }).catch(() => {});
       audit('import', 'sample_moves', importId, `${moves.length} sample records, ${newBooks.length} new books, ${newCust.length} new customers from ${fname || 'pasted text'}`);
       toast(`Imported ${moves.length} records${newBooks.length ? `, ${newBooks.length} new books` : ''}${updBooks.length ? `, ${updBooks.length} books updated` : ''}${newCust.length ? `, ${newCust.length} new customers` : ''}`);
       setRows(null); setTable([]); setText(''); setFname(''); loadHistory(); s.reload();
@@ -246,7 +246,7 @@ export default function SamplesImport() {
     <div>
       <PageHeader title="Import samples" subtitle="From Excel / CSV, PDF (typed or scanned) or plain text" />
       <SamplesTabs />
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">
           <Card title="1 · What are you importing?">
             <div className="grid sm:grid-cols-2 gap-2">
@@ -295,7 +295,7 @@ export default function SamplesImport() {
                 {mode === 'records' && <Field label="Type when the file has none"><Select className="w-full" value={defKind} onChange={(e) => setDefKind(e.target.value as SampleKind)}>{(Object.keys(KIND_LABEL) as SampleKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</Select></Field>}
                 <Field label={mode === 'records' ? 'Date when the file has none' : 'Stock count date'}><Input type="date" value={defDate} onChange={(e) => setDefDate(e.target.value)} /></Field>
                 {mode === 'records' && <Field label="Dates are written"><Select className="w-full" value={dateOrder} onChange={(e) => setDateOrder(e.target.value as any)}><option value="DMY">Day/Month/Year</option><option value="MDY">Month/Day/Year</option></Select></Field>}
-                {mode === 'records' && can('customers', 'create') && <label className="text-sm flex items-center gap-2 sm:col-span-3"><input type="checkbox" checked={addCust} onChange={(e) => setAddCust(e.target.checked)} />Add customers that are not in the CRM yet</label>}
+                {mode === 'records' && <label className="text-sm flex items-center gap-2 sm:col-span-3"><input type="checkbox" checked={addCust} onChange={(e) => setAddCust(e.target.checked)} />Add customers that are not in the Samples customers list yet</label>}
               </div>
               <div className="mt-4"><Btn variant="primary" onClick={preview}>Check rows</Btn></div>
             </Card>

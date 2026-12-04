@@ -34,6 +34,7 @@ When the app gets new features that need new tables, run the matching file from 
 - `009_new_look.sql` — photo storage for slides, and the theme and slides on the login page.
 - `003_public_branding.sql` — company name/look on the login screen and installed app; staff logins.
 - `010_samples.sql` — Samples books: books catalogue, sample records with photos and signatures, team access, live updates.
+- `011_samples_customers.sql` — Samples gets its own customer list, separate from the CRM customers (run after 010).
 
 ## Where things are
 
@@ -63,7 +64,7 @@ When the app gets new features that need new tables, run the matching file from 
 ## Samples books
 - **Record on the phone**: Deliver / Return / New in / Correction, with book search or barcode/ISBN scan, a photo, and an optional customer signature.
 - **Balance** = opening + new in + returned − delivered (+ corrections). Low-stock warning per book.
-- **Customer samples**: what each customer received, returned and still holds.
+- **Samples customers**: a separate customer list just for samples (not the CRM customers): what each one received, returned and still holds.
 - **Monthly report**: by book, by customer, by team member; Excel and PDF; email draft (opens in the phone's mail app, or copy with tables). A reminder shows on the Samples home in the first week of each month.
 - **Import**: Excel/CSV, PDF (typed or scanned, via OCR) and pasted text such as `Math Grade 5, Sunrise School, 12`. Every import can be undone.
 - **Offline**: with Supabase connected, records saved without signal stay on the phone and are sent automatically when it is back online. Open the Samples pages once while online so the phone keeps a copy of them.

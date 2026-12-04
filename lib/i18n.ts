@@ -114,7 +114,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   samples: { en: 'Samples', km: 'សៀវភៅគំរូ' },
   nav_samples: { en: 'Samples books', km: 'សៀវភៅគំរូ' },
   sample_books: { en: 'Books', km: 'សៀវភៅ' },
-  sample_customers: { en: 'Customer samples', km: 'គំរូតាមអតិថិជន' },
+  sample_customers: { en: 'Samples customers', km: 'អតិថិជនគំរូ' },
   sample_report: { en: 'Monthly samples report', km: 'របាយការណ៍គំរូប្រចាំខែ' },
   sample_import: { en: 'Import samples', km: 'នាំចូលគំរូ' },
   delivered: { en: 'Delivered', km: 'បានប្រគល់' },

@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cache, db, DEMO, supabase, uid } from './db';
 import { useApp } from './store';
-import { MONTHS, visibleCustomers } from './utils';
-import type { Customer, Profile, SampleBook, SampleKind, SampleMove } from './types';
+import { MONTHS } from './utils';
+import type { Profile, SampleBook, SampleCustomer, SampleKind, SampleMove } from './types';
 
 // =====================================================================
 // Samples books: stock balance, monthly report, email draft, offline queue
@@ -50,13 +50,13 @@ export interface MonthReport {
   ym: string;
   lines: BookLine[]; // books with stock or movement
   totals: Omit<BookLine, 'book'>;
-  customers: { customer: Customer | null; id: string; delivered: number; returned: number; outstanding: number }[];
+  customers: { customer: SampleCustomer | null; id: string; delivered: number; returned: number; outstanding: number }[];
   staff: { name: string; delivered: number; returned: number; in: number; records: number }[];
   low: { book: SampleBook; balance: number }[];
   moves: SampleMove[];
 }
 
-export function monthReport(ym: string, books: SampleBook[], moves: SampleMove[], customers: Customer[]): MonthReport {
+export function monthReport(ym: string, books: SampleBook[], moves: SampleMove[], customers: SampleCustomer[]): MonthReport {
   const start = `${ym}-01`, next = `${ymShift(ym, 1)}-01`;
   const open = balances(moves, start);
   const inMonth = moves.filter((m) => m.date >= start && m.date < next);
@@ -255,12 +255,12 @@ function saveSnap(t: string, rows: any[]) {
     if (typeof o.photo === 'string' && o.photo.startsWith('data:')) o.photo = null;
     if (typeof o.logo === 'string' && o.logo.startsWith('data:')) o.logo = null;
     if (o.signature) o.signature = null;
-    return t === 'customers' ? { id: o.id, name: o.name, company: o.company, phone: o.phone, email: o.email, assigned_to: o.assigned_to, group_name: o.group_name } : o;
+    return o;
   });
   try { localStorage.setItem(SNAP + t, JSON.stringify(slim)); } catch {}
 }
 
-const TABLES = ['sample_books', 'sample_moves', 'customers', 'profiles'] as const;
+const TABLES = ['sample_books', 'sample_moves', 'sample_customers', 'profiles'] as const;
 
 function applyJobs(t: string, rows: any[], jobs: Job[]) {
   let out = rows;
@@ -282,7 +282,7 @@ export function useSamples() {
 
   const load = useCallback(async (maxAge: number) => {
     let copy = false;
-    if (DEMO) await import('./seed').then((m) => m.seedSamplesDemo()).catch(() => {});
+    if (DEMO) await import('./seed').then(async (m) => { await m.seedSamplesDemo(); await m.migrateSamplesDemo(); }).catch(() => {});
     await Promise.all(TABLES.map(async (t) => {
       try { const rows = await db.all(t, maxAge); saveSnap(t, rows); }
       catch { copy = true; }
@@ -306,10 +306,11 @@ export function useSamples() {
     const books = (rows('sample_books') as SampleBook[]).filter((b) => b.active !== false).sort((a, b) => a.title.localeCompare(b.title));
     const allBooks = rows('sample_books') as SampleBook[];
     const moves = (rows('sample_moves') as SampleMove[]).sort((a, b) => (a.date === b.date ? ((a.created_at || '') < (b.created_at || '') ? 1 : -1) : a.date < b.date ? 1 : -1));
-    const customers = me ? visibleCustomers(rows('customers') as Customer[], me).sort((a, b) => a.name.localeCompare(b.name)) : [];
+    const allCustomers = (rows('sample_customers') as SampleCustomer[]).sort((a, b) => a.name.localeCompare(b.name));
+    const customers = allCustomers.filter((c) => c.active !== false);
     const profiles = rows('profiles') as Profile[];
     const bal = balances(moves);
-    return { loading: loading && !books.length, fromCopy, online, pending: jobs.length, books, allBooks, moves, customers, profiles, bal, reload: () => load(0) };
+    return { loading: loading && !books.length, fromCopy, online, pending: jobs.length, books, allBooks, moves, customers, allCustomers, profiles, bal, reload: () => load(0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, jobs, me, loading, fromCopy, online]);
 }

@@ -22,7 +22,6 @@ import { Blocks } from '@/components/Rearrange';
 import { Spark } from '@/components/Spark';
 import { statsFor } from '@/components/Peek';
 import { HEALTH_INFO } from '@/lib/insights';
-import { CustomerSamples } from '@/components/samples/CustomerSamples';
 
 export default function CustomerPage() {
   const { id } = useParams<{ id: string }>();
@@ -152,10 +151,7 @@ export default function CustomerPage() {
         { id: 'quotations', label: `${t('quotations')} (${cq.length})` },
         { id: 'orders', label: `Orders (${open.length})` },
         { id: 'documents', label: `${t('documents')}${docs ? ` (${docs.length})` : ''}` },
-        ...(can('samples') ? [{ id: 'samples', label: t('samples') }] : []),
       ]} />
-
-      {tab === 'samples' && can('samples') && <CustomerSamples customerId={c.id} />}
 
       {tab === 'overview' && <Blocks page="customer" label="the customer page" blocks={[
         { id: 'details', label: 'Details', node: (

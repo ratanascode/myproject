@@ -4,7 +4,7 @@ import { useApp } from '@/lib/store';
 import { uid } from '@/lib/db';
 import { today, cls } from '@/lib/utils';
 import { sw, findBook, KIND_LABEL } from '@/lib/samples';
-import type { Customer, SampleBook, SampleKind, SampleMove } from '@/lib/types';
+import type { SampleCustomer, SampleBook, SampleKind, SampleMove } from '@/lib/types';
 import { Btn, Field, Input, Modal } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { toast } from '@/components/Toast';
@@ -22,13 +22,13 @@ const KINDS: { k: SampleKind; label: string; hint: string }[] = [
 /** Add or edit one sample movement. Built for one-hand use on a phone. */
 export function RecordForm({ open, onClose, draft, books, customers, bal }: {
   open: boolean; onClose: () => void; draft: RecordDraft | null;
-  books: SampleBook[]; customers: Customer[]; bal: Map<string, number>;
+  books: SampleBook[]; customers: SampleCustomer[]; bal: Map<string, number>;
 }) {
   const { me, can, audit } = useApp();
   const [f, setF] = useState<RecordDraft>({});
   const [scan, setScan] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [extra, setExtra] = useState<{ books: SampleBook[]; customers: Customer[] }>({ books: [], customers: [] });
+  const [extra, setExtra] = useState<{ books: SampleBook[]; customers: SampleCustomer[] }>({ books: [], customers: [] });
   const editing = !!draft?.id;
 
   useEffect(() => {
@@ -49,8 +49,8 @@ export function RecordForm({ open, onClose, draft, books, customers, bal }: {
     toast(how === 'queued' ? `Book “${title}” saved on this phone` : `Book “${title}” added. Add its photo and code in Books later.`);
   }
   async function addCustomer(name: string) {
-    const c: Customer = { id: uid(), name, assigned_to: me?.role === 'admin' ? null : me?.id };
-    await sw.insert('customers', c);
+    const c: SampleCustomer = { id: uid(), name, active: true };
+    await sw.insert('sample_customers', c);
     setExtra((x) => ({ ...x, customers: [...x.customers, c] })); set({ customer_id: c.id });
     toast(`Customer “${name}” added`);
   }
@@ -115,8 +115,8 @@ export function RecordForm({ open, onClose, draft, books, customers, bal }: {
 
           <Field label={needsCustomer ? 'Customer' : 'Customer (optional)'}>
             <Picker items={allCust} value={f.customer_id || null} onChange={(id) => set({ customer_id: id })} label="Customer"
-              placeholder="Search customer" render={(c) => c.name} sub={(c) => c.company || c.phone} search={(c) => `${c.name} ${c.company || ''} ${c.phone || ''}`}
-              onAdd={can('customers', 'create') ? addCustomer : undefined} addLabel="New customer" />
+              placeholder="Search customer" render={(c) => c.name} sub={(c) => c.company || c.contact_person || c.phone} search={(c) => `${c.name} ${c.company || ''} ${c.contact_person || ''} ${c.phone || ''}`}
+              onAdd={can('samples', 'create') ? addCustomer : undefined} addLabel="New customer" />
           </Field>
 
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">

@@ -4,7 +4,7 @@ import { useApp } from '@/lib/store';
 import { deleteWithUndo } from '@/lib/undo';
 import { KIND_LABEL, KIND_TONE } from '@/lib/samples';
 import { cls } from '@/lib/utils';
-import type { Customer, SampleBook, SampleMove } from '@/lib/types';
+import type { SampleCustomer, SampleBook, SampleMove } from '@/lib/types';
 import { Badge, Modal } from '@/components/ui';
 import { Thumb } from './parts';
 
@@ -12,7 +12,7 @@ const fmtDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-
 
 /** One row per movement, with its photo. Tap to see the full record. */
 export function MoveList({ moves, books, customers, onEdit, compact }: {
-  moves: (SampleMove & { _pending?: boolean })[]; books: SampleBook[]; customers: Customer[]; onEdit?: (m: SampleMove) => void; compact?: boolean;
+  moves: (SampleMove & { _pending?: boolean })[]; books: SampleBook[]; customers: SampleCustomer[]; onEdit?: (m: SampleMove) => void; compact?: boolean;
 }) {
   const { can, audit } = useApp();
   const [view, setView] = useState<SampleMove | null>(null);

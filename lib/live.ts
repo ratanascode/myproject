@@ -7,7 +7,7 @@ import { cache, supabase } from './db';
  * without reloading. Also keeps track of who is online and which page they are on.
  * Needs update 008 (adds these tables to Supabase Realtime); without it the app still refreshes every 15 seconds.
  */
-const LIVE_TABLES = ['orders', 'quotations', 'activities', 'tasks', 'customers', 'documents', 'comments', 'sample_books', 'sample_moves'];
+const LIVE_TABLES = ['orders', 'quotations', 'activities', 'tasks', 'customers', 'documents', 'comments', 'sample_books', 'sample_moves', 'sample_customers'];
 export type Online = { id: string; page: string; at: number };
 let online: Online[] = [];
 const subs = new Set<(o: Online[]) => void>();
