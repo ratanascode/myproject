@@ -66,6 +66,10 @@ export function useNotifications() {
       if (q.accepted_at && q.accepted_at >= month && q.status === 'accepted' && (me.role === 'admin' || q.sales_person === me.id || q.created_by === me.id))
         out.push({ id: 'acc' + q.id, at: q.accepted_at.slice(0, 10), tone: 'warn', title: 'Accepted online · convert to order', detail: `${q.number} · ${q.accepted_by || cname.get(q.customer_id || '') || ''}`, href: `/quotations/${q.id}` });
     }
+    if (+td.slice(8, 10) <= 3 && can('dashboard')) {
+      const lm = new Date(Date.UTC(+td.slice(0, 4), +td.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+      out.push({ id: `review:${lm}`, at: td.slice(0, 7) + '-01', tone: 'info', title: 'Last month’s review is ready', detail: 'Highlights, what to improve, goals and slides', href: '/reports/monthly' });
+    }
     if (+td.slice(8, 10) <= 3) for (const r of (me.prefs?.reports || []) as any[]) {
       if (r.monthly) out.push({ id: `rep:${r.id}:${td.slice(0, 7)}`, at: td.slice(0, 7) + '-01', tone: 'info', title: 'Monthly report ready to share', detail: r.name, href: `/reports?r=${r.id}` });
     }

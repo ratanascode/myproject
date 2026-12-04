@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { useEffect, useMemo, useState } from 'react';
@@ -222,7 +223,7 @@ export default function ImportPage() {
 
   return (
     <div>
-      <PageHeader title={t('import')} subtitle="Excel (.xlsx) or CSV · customers and sales records" actions={<><Btn onClick={() => sample('sales')}>Sample: sales</Btn><Btn onClick={() => sample('customers')}>Sample: customers</Btn></>} />
+      <PageHeader title={t('import')} subtitle="Excel (.xlsx) or CSV · customers and sales records" actions={<><Link href="/import/pdf"><Btn variant="primary">⤒ Quotes & invoices from PDF</Btn></Link><Btn onClick={() => sample('sales')}>Sample: sales</Btn><Btn onClick={() => sample('customers')}>Sample: customers</Btn></>} />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'upload', label: 'Upload' }, { id: 'history', label: `Import history (${history.length})` }, { id: 'data', label: 'Sales by brand / month' }]} />
 
       {tab === 'upload' && (

@@ -1,5 +1,5 @@
 'use client';
-// Renders DOM nodes (A4 quotations, A6 postcards) to PNG / PDF in the browser.
+// Renders DOM nodes (A4 quotations, A6 postcards, slides) to PNG / PDF in the browser.
 // Fonts are self-hosted, so Khmer text is embedded correctly.
 
 export async function nodeToPng(node: HTMLElement, scale = 3) {
@@ -7,13 +7,21 @@ export async function nodeToPng(node: HTMLElement, scale = 3) {
   return toPng(node, { pixelRatio: scale, backgroundColor: '#ffffff', cacheBust: true });
 }
 
-export async function nodesToPdf(nodes: HTMLElement[], filename: string, size: { w: number; h: number }) {
+/**
+ * One page per node. Images are compressed so files stay small enough to send on Telegram
+ * (photos and slides as JPEG; documents keep sharp PNG text).
+ */
+export async function nodesToPdf(nodes: HTMLElement[], filename: string, size: { w: number; h: number }, opts: { scale?: number; jpeg?: boolean } = {}) {
   const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: size.w > size.h ? 'landscape' : 'portrait' });
+  const { toJpeg } = await import('html-to-image');
+  const orient = size.w > size.h ? 'landscape' : 'portrait';
+  const pdf = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: orient, compress: true });
   for (let i = 0; i < nodes.length; i++) {
-    const png = await nodeToPng(nodes[i], 3);
-    if (i > 0) pdf.addPage([size.w, size.h], size.w > size.h ? 'landscape' : 'portrait');
-    pdf.addImage(png, 'PNG', 0, 0, size.w, size.h);
+    const img = opts.jpeg
+      ? await toJpeg(nodes[i], { pixelRatio: opts.scale ?? 2, backgroundColor: '#ffffff', quality: 0.9, cacheBust: true })
+      : await nodeToPng(nodes[i], opts.scale ?? 3);
+    if (i > 0) pdf.addPage([size.w, size.h], orient);
+    pdf.addImage(img, opts.jpeg ? 'JPEG' : 'PNG', 0, 0, size.w, size.h, undefined, 'FAST');
   }
   pdf.save(filename);
 }

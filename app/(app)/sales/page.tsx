@@ -50,7 +50,7 @@ function SalesRecords() {
   return (
     <div>
       <PageHeader title={t('sales_records')} subtitle={`${rows.length.toLocaleString()} lines · ${invoices.toLocaleString()} invoices · ${money(total)}`}
-        actions={can('import', 'export') || can('customers', 'export') ? <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn> : null} />
+        actions={<>{(can('import', 'create') || me?.role === 'admin') && <Link href="/import/pdf"><Btn title="Record invoices you made by hand">⤒ Invoices from PDF</Btn></Link>}{(can('import', 'export') || can('customers', 'export')) && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}</>} />
       <div className="flex flex-wrap gap-2 mb-3 items-center">
         <Input placeholder="Search invoice, customer, product…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <MultiSelect label={t('brand')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} />

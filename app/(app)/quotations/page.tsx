@@ -42,6 +42,7 @@ export default function Quotations() {
         actions={<>
           <ViewToggle value={view} onChange={setView} />
           {can('quotations', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}
+          {can('quotations', 'create') && <Link href="/import/pdf"><Btn title="Turn quotation PDFs you made by hand into records">⤒ From PDF</Btn></Link>}
           {can('quotations', 'create') && <Link href="/quotations/quick"><Btn>⚡ Quick quote</Btn></Link>}
           {can('quotations', 'create') && <Link href="/quotations/new"><Btn variant="primary">+ {t('new')} {t('quotation')}</Btn></Link>}
         </>} />

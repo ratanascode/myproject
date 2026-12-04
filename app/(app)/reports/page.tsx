@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '@/lib/store';
@@ -120,6 +121,7 @@ export default function Reports() {
     <div>
       <PageHeader title="Reports" subtitle="Build your own chart, save it and share it"
         actions={<>
+          <Link href="/reports/monthly"><Btn variant="primary">✦ Monthly review & slides</Btn></Link>
           <Btn onClick={() => download(`${(r.name || 'report').replace(/\W+/g, '-')}.csv`, toCSV(data.rows.map((x) => ({ [GROUP[r.group]]: x.name, [curLabel]: x.cur.toFixed(2), ...(data.cmp ? { [prevLabel]: x.prev.toFixed(2), change_pct: up(x.cur, x.prev)?.toFixed(1) ?? '' } : {}) }))), 'text/csv')}>Export CSV</Btn>
           <Btn onClick={() => window.print()}>Print / PDF</Btn>
           <a href={`https://t.me/share/url?url=${encodeURIComponent(location.origin + '/reports')}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer"><Btn>✈ Telegram</Btn></a>
