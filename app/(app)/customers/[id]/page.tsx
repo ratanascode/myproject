@@ -7,6 +7,7 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Growth, Badge, Btn, Card, Crumbs, Denied, Empty, Input, Select, Tabs, Textarea, PageSkeleton } from '@/components/ui';
 import { DataList } from '@/components/DataList';
+import { Person } from '@/components/Avatar';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { DOC_INFO } from '@/lib/documents';
@@ -111,11 +112,12 @@ export default function CustomerPage() {
             <h1 className="text-xl font-semibold tracking-tight flex flex-wrap items-center gap-2">{c.name}
               {inactive && <Badge tone="warn">{t('inactive')} {last ? daysBetween(last, today()) + 'd' : ''}</Badge>}
               {(c.tags || []).map((x) => <Badge key={x}>{x}</Badge>)}</h1>
-            <p className="text-sm text-muted">{[c.company !== c.name && c.company, c.contact_person && `Attn: ${c.contact_person}`, c.group_name, profiles.find((p) => p.id === c.assigned_to)?.name].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-muted flex flex-wrap items-center gap-x-2">{[c.company !== c.name && c.company, c.contact_person && `Attn: ${c.contact_person}`, c.group_name].filter(Boolean).join(' · ')}{profiles.find((p) => p.id === c.assigned_to) && <span className="inline-flex items-center gap-1">· <Person p={profiles.find((p) => p.id === c.assigned_to)} /></span>}</p>
             <div className="flex flex-wrap gap-2 mt-3">
               {c.phone && <a href={`tel:${c.phone.replace(/\s/g, '')}`}><Btn>☎ Call</Btn></a>}
               {tg && <a href={tg} target="_blank" rel="noreferrer"><Btn>✈ Telegram</Btn></a>}
               {can('quotations', 'create') && <Link href={`/quotations/new?customer=${c.id}`}><Btn variant="primary">+ {t('quotation')}</Btn></Link>}
+              {can('quotations', 'create') && <Link href={`/quotations/quick?customer=${c.id}`}><Btn>⚡ Quick quote</Btn></Link>}
               {can('postcards') && <Link href={`/postcards?c=${c.id}`}><Btn>Postcard</Btn></Link>}
               {can('customers', 'edit') && <Btn onClick={() => setEdit(true)}>{t('edit')}</Btn>}
               {can('customers', 'delete') && <Btn variant="ghost" className="text-muted hover:text-bad" onClick={remove}>{t('delete')}</Btn>}

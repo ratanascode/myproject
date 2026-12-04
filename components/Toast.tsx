@@ -8,7 +8,7 @@ let push: ((t: T) => void) | null = null;
 let n = 0;
 
 /** Show a small message in the corner, e.g. toast('Saved') or toast('Import failed: …', 'bad'). */
-const COLUMN_MIGRATION: Record<string, string> = { contact_person: '004_customer_contact.sql', logo: '005_customer_logo.sql' };
+const COLUMN_MIGRATION: Record<string, string> = { contact_person: '004_customer_contact.sql', logo: '005_customer_logo.sql', avatar: '007_staff_photos.sql' };
 const MIGRATION: Record<string, string> = { documents: '002_documents_layouts.sql', layouts: '002_documents_layouts.sql' };
 
 export function toast(text: string, tone: Tone = 'ok', opts?: { action?: { label: string; onClick: () => void }; life?: number }) {

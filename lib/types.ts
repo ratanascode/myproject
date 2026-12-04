@@ -24,6 +24,7 @@ export interface Profile {
   name: string;
   role: 'admin' | 'staff';
   title?: string;
+  avatar?: string | null; // small data URL
   permissions: Partial<Record<Module, Level[]>>;
   visibility: Visibility;
   prefs?: Record<string, any>;

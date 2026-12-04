@@ -12,21 +12,26 @@ import { useInstall } from '@/lib/pwa';
 import { NotificationBell } from './Notifications';
 import { SaveStatus } from './SaveStatus';
 import { ConfirmHost } from './Confirm';
+import { Avatar } from './Avatar';
 import type { Module } from '@/lib/types';
 
-const NAV: { href: string; key: string; mod: Module; icon: string }[] = [
-  { href: '/', key: 'dashboard', mod: 'dashboard', icon: '◫' },
-  { href: '/customers', key: 'customers', mod: 'customers', icon: '◎' },
-  { href: '/customers/compare', key: 'compare', mod: 'customers', icon: '⇅' },
-  { href: '/postcards', key: 'postcards', mod: 'postcards', icon: '▭' },
-  { href: '/products', key: 'products', mod: 'products', icon: '▤' },
-  { href: '/quotations', key: 'quotations', mod: 'quotations', icon: '▯' },
-  { href: '/orders', key: 'orders', mod: 'orders', icon: '⇢' },
-  { href: '/documents', key: 'documents', mod: 'orders', icon: '▦' },
-  { href: '/import', key: 'import', mod: 'import', icon: '⤓' },
-  { href: '/audit', key: 'audit', mod: 'audit', icon: '≡' },
-  { href: '/settings', key: 'settings', mod: 'settings', icon: '⚙' },
+const NAV: { href: string; key: string; mod: Module; icon: string; group: string }[] = [
+  { href: '/', key: 'dashboard', mod: 'dashboard', icon: '◫', group: 'overview' },
+  { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: '▣', group: 'overview' },
+  { href: '/sales', key: 'sales_records', mod: 'customers', icon: '☰', group: 'overview' },
+  { href: '/customers', key: 'customers', mod: 'customers', icon: '◎', group: 'customers' },
+  { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: '⌖', group: 'customers' },
+  { href: '/customers/compare', key: 'compare', mod: 'customers', icon: '⇅', group: 'customers' },
+  { href: '/postcards', key: 'postcards', mod: 'postcards', icon: '▭', group: 'customers' },
+  { href: '/products', key: 'products', mod: 'products', icon: '▤', group: 'selling' },
+  { href: '/quotations', key: 'quotations', mod: 'quotations', icon: '▯', group: 'selling' },
+  { href: '/orders', key: 'orders', mod: 'orders', icon: '⇢', group: 'selling' },
+  { href: '/documents', key: 'documents', mod: 'orders', icon: '▦', group: 'selling' },
+  { href: '/import', key: 'import', mod: 'import', icon: '⤓', group: 'admin' },
+  { href: '/audit', key: 'audit', mod: 'audit', icon: '≡', group: 'admin' },
+  { href: '/settings', key: 'settings', mod: 'settings', icon: '⚙', group: 'admin' },
 ];
+const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
 
 export function Toggles({ compact }: { compact?: boolean }) {
   const { theme, setTheme, lang, setLang, currency, setCurrency } = useApp();
@@ -78,13 +83,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const nav = (mini: boolean) => (
     <nav className="flex flex-col gap-0.5">
-      {items.map((n) => (
-        <Link key={n.href} href={n.href} title={mini ? t(n.key) : undefined}
+      {items.map((n, i) => (<React.Fragment key={n.href}>
+        {(i === 0 || items[i - 1].group !== n.group) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
+          : <div className={cls('px-2.5 pb-1 text-[10px] uppercase tracking-[0.12em] text-muted/80', i > 0 && 'pt-3')}>{t(GROUP_LABEL[n.group])}</div>)}
+        <Link href={n.href} title={mini ? t(n.key) : undefined}
           className={cls('flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-2.5', active(n.href) ? 'bg-brand text-brandfg shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
           <span className="w-4 text-center opacity-80" aria-hidden="true">{n.icon}</span>{!mini && <span className="truncate">{t(n.key)}</span>}
           {mini && <span className="sr-only">{t(n.key)}</span>}
         </Link>
-      ))}
+      </React.Fragment>))}
     </nav>
   );
 
@@ -119,7 +126,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} className="btn-fx w-full h-8 rounded-lg border border-line text-xs" title="Dark / light mode">{theme === 'dark' ? '☀' : '☾'}</button>
           ) : <Toggles />}
           <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
-            {!collapsed && <div className="min-w-0">
+            {collapsed && <Link href="/settings?tab=security" title="My profile"><Avatar p={me} size={30} /></Link>}
+            {!collapsed && <Link href="/settings?tab=security" title="My profile" className="shrink-0 mr-2"><Avatar p={me} size={32} /></Link>}
+            {!collapsed && <div className="min-w-0 flex-1">
               <div className="text-sm truncate">{me.name}</div>
               <div className="text-[11px] text-muted truncate flex gap-2">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}<SaveStatus /></div>
             </div>}

@@ -9,9 +9,10 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
+import { Board, ViewToggle, useViewMode } from '@/components/Board';
 
 const FILTER_LABEL: Record<string, string> = { open: 'Open deliveries', late: 'Overdue deliveries', unpaid: 'Unpaid', all: 'All' };
-import { cls, daysBetween, download, toCSV, today } from '@/lib/utils';
+import { addDays, cls, daysBetween, download, toCSV, today } from '@/lib/utils';
 import type { Doc, Order } from '@/lib/types';
 
 export default function Page() { return <Suspense><Orders /></Suspense>; }
@@ -26,6 +27,7 @@ function Orders() {
   const [pay, setPay] = useState<Order | null>(null);
   const [view, setView] = useState<Order | null>(null);
   const [docsFor, setDocsFor] = useState<Order | null>(null);
+  const [viewMode, setViewMode] = useViewMode('orders');
   if (!can('orders')) return <Denied />;
   const td = today(); const soon = settings.due_soon_days ?? 3;
   const cname = new Map(customers.map((c) => [c.id, c.name]));
@@ -55,7 +57,7 @@ function Orders() {
   return (
     <div>
       <PageHeader title={t('orders')} subtitle={`${rows.length} orders`}
-        actions={can('orders', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>} />
+        actions={<><ViewToggle value={viewMode} onChange={(v) => { setViewMode(v); if (v === 'board' && filter === 'open') setFilter('all'); }} />{can('orders', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}</>} />
       <div className="flex flex-wrap gap-2 mb-3 items-center">
         <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -68,6 +70,16 @@ function Orders() {
         ...(filter !== 'all' ? [{ label: FILTER_LABEL[filter], onRemove: () => setFilter('all') }] : []),
         ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
       ]} />
+      {viewMode === 'board' ? <Board columns={[{ id: 'pending', label: 'To deliver' }, { id: 'in_transit', label: 'On the way' }, { id: 'delivered', label: 'Delivered' }]}
+        items={rows.filter((o) => o.delivery_status !== 'cancelled' && (o.delivery_status !== 'delivered' || (o.delivered_at || o.date) >= addDays(td, -14)))}
+        column={(o) => o.delivery_status} rowKey={(o) => o.id} onOpen={(o) => setView(o)} canMove={can('orders', 'edit')}
+        total={(xs) => money(xs.reduce((a, o) => a + o.total, 0))}
+        onMove={(o, to) => setStatus(o, to as any)}
+        card={(o) => <>
+          <div className="flex justify-between gap-2"><span className="font-medium">{o.number}</span><span className="tabular-nums">{money(o.total, o.rate)}</span></div>
+          <div className="text-xs text-muted truncate">{cname.get(o.customer_id)}</div>
+          <div className="mt-1.5 flex flex-wrap gap-1"><Badge tone={delivTone(o) as any} pulse={delivTone(o) === 'bad'}>{delivText(o)}</Badge>{bal(o) > 0.009 && <Badge tone={payTone(o) as any}>owes {money(bal(o), o.rate)}</Badge>}</div>
+        </>} /> :
       <DataList rows={rows} rowKey={(o) => o.id} loading={loading} onRowClick={(o) => setView(o)} initialSort={{ key: 'date', dir: -1 }}
         rowClass={(o) => hl === o.id && 'bg-panel'}
         columns={[
@@ -94,7 +106,8 @@ function Orders() {
         </> : undefined}
         empty={<Empty icon="box" action={filter !== 'all' && orders.length ? <Btn onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn>Go to quotations</Btn></Link> : null}>
           {orders.length ? 'Nothing here right now. All clear.' : 'No orders yet. Open a quotation and choose “Convert to order”.'}
-        </Empty>} />
+        </Empty>} />}
+      {viewMode === 'board' && <p className="text-xs text-muted mt-2">Delivered orders from the last 14 days are shown. Drag a card to change its delivery status.</p>}
 
       {pay && <PaymentModal o={pay} onClose={() => setPay(null)} onSaved={reload} />}
       {docsFor && <DocsModal o={docsFor} onClose={() => setDocsFor(null)} />}

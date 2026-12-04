@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { CountUp, useFlip, useReducedMotion } from '@/components/motion';
 import { BackupReminder } from '@/components/SettingsExtra';
+import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -23,6 +25,7 @@ const WIDGET_LABEL: Record<W, string> = {
 
 export default function Dashboard() {
   const { me, t, can, money, lang, currentRate, settings, savePrefs, theme } = useApp();
+  const router = useRouter();
   const { loading, sales, customers, quotations, orders, profiles } = useData(['sales', 'customers', 'quotations', 'orders', 'profiles']);
   const [targets, setTargets] = useState<Target[]>([]);
   useEffect(() => { db.list<Target>('targets').then(setTargets); }, []);
@@ -144,7 +147,7 @@ export default function Dashboard() {
     ),
     kpis: (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} />
+        <Kpi href={`/sales?from=${from}&to=${to}`} label={mine ? 'My Sales' : t('total_sales')} value={<CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />} sub={<CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} />} />
         <Kpi label={t('total_customers')} value={<CountUp value={customers.length} format={(n) => Math.round(n).toLocaleString()} />} sub={`+${newCust} ${t('new_customers')}`} />
         <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} />
         <Kpi label={t('vs_last_year')} value={<CountUp value={thisMonth} format={(n) => money(n, undefined, 'USD')} />}
@@ -152,10 +155,11 @@ export default function Dashboard() {
       </div>
     ),
     brand: (
-      <Card title={t('sales_by_brand')}>
+      <Card title={t('sales_by_brand')} actions={<span className="text-[11px] text-muted">Click a bar for details</span>}>
         <div style={{ height: Math.max(180, byBrand.length * 34) }}>
           <ResponsiveContainer>
-            <BarChart data={byBrand} layout="vertical" margin={{ left: 8, right: 16 }}>
+            <BarChart data={byBrand} layout="vertical" margin={{ left: 8, right: 16 }} style={{ cursor: 'pointer' }}
+              onClick={(e: any) => { const n = e?.activePayload?.[0]?.payload?.name; if (n) router.push(`/sales?brand=${encodeURIComponent(n)}&from=${from}&to=${to}`); }}>
               <CartesianGrid horizontal={false} stroke={gridC} />
               <XAxis type="number" tickFormatter={short} stroke={chartMuted} fontSize={11} />
               <YAxis type="category" dataKey="name" width={120} stroke={chartMuted} fontSize={11} />
@@ -167,10 +171,11 @@ export default function Dashboard() {
       </Card>
     ),
     trend: (
-      <Card title={`${t('monthly_trend')} · ${cy} vs ${cy - 1}`}>
+      <Card title={`${t('monthly_trend')} · ${cy} vs ${cy - 1}`} actions={<span className="text-[11px] text-muted">Click a month for details</span>}>
         <div className="h-64">
           <ResponsiveContainer>
-            <LineChart data={trend} margin={{ left: 0, right: 12, top: 8 }}>
+            <LineChart data={trend} margin={{ left: 0, right: 12, top: 8 }} style={{ cursor: 'pointer' }}
+              onClick={(e: any) => { const i = e?.activeTooltipIndex; if (i !== undefined && i !== null) router.push(`/sales?month=${cy}-${String(+i + 1).padStart(2, '0')}`); }}>
               <CartesianGrid vertical={false} stroke={gridC} />
               <XAxis dataKey="m" stroke={chartMuted} fontSize={11} />
               <YAxis tickFormatter={short} stroke={chartMuted} fontSize={11} width={48} />
@@ -184,7 +189,7 @@ export default function Dashboard() {
       </Card>
     ),
     topCustomers: <Card title={t('top_customers')}><BarList rows={topC} href={(id) => `/customers/${id}`} /></Card>,
-    topBrands: <Card title={t('top_brands')}><BarList rows={topB} /></Card>,
+    topBrands: <Card title={t('top_brands')}><BarList rows={topB} href={(b) => `/sales?brand=${encodeURIComponent(b)}&from=${from}&to=${to}`} /></Card>,
     deliveries: (
       <Card title={<span className="flex items-center gap-2">{t('overdue_deliveries')} {lateDeliv.some((o) => o.delivery_due! < td) && <Badge tone="bad">{lateDeliv.filter((o) => o.delivery_due! < td).length}</Badge>}</span>} actions={<Link className="text-xs underline" href="/orders">All</Link>}>
         {lateDeliv.length ? <ul className="divide-y divide-line">{lateDeliv.slice(0, 8).map((o) => (
@@ -228,13 +233,15 @@ export default function Dashboard() {
           {mine && <p className="text-xs text-muted mt-0.5">Showing your own sales</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {can('quotations', 'create') && <Link href="/quotations/new"><Btn variant="primary">+ {t('quotation')}</Btn></Link>}
+          {can('quotations', 'create') && <><Link href="/quotations/new" className="hidden md:inline-flex"><Btn variant="primary">+ {t('quotation')}</Btn></Link><Link href="/quotations/quick" className="md:hidden"><Btn variant="primary">⚡ Quick quote</Btn></Link></>}
           {can('orders', 'edit') && <Link href="/orders?filter=unpaid"><Btn>Record payment</Btn></Link>}
           {can('customers', 'create') && <Link href="/customers?new=1"><Btn>+ {t('customer')}</Btn></Link>}
           <Btn variant="ghost" onClick={() => setCustomizing(!customizing)}>{customizing ? t('done') : t('customize')}</Btn>
         </div>
       </header>
 
+      <WelcomeTour />
+      <SetupChecklist />
       <BackupReminder />
       <div className="flex flex-wrap items-center gap-2 mb-5">
         <Select onChange={(e) => preset(e.target.value)} defaultValue="ty">
@@ -278,14 +285,15 @@ export default function Dashboard() {
   );
 }
 
-function Kpi({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <div className="surface lift p-4">
+function Kpi({ label, value, sub, href }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string }) {
+  const body = (
+    <>
       <div className="text-xs text-muted">{label}</div>
       <div className="text-xl font-semibold mt-1 tabular-nums">{value}</div>
       {sub && <div className="text-xs text-muted mt-1">{sub}</div>}
-    </div>
+    </>
   );
+  return href ? <Link href={href} className="surface lift p-4 block" title="See the sales lines">{body}</Link> : <div className="surface lift p-4">{body}</div>;
 }
 
 function greeting(lang: string) {

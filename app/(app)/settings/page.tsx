@@ -11,6 +11,7 @@ import { Badge, Btn, Card, Denied, Field, Input, MultiSelect, PageHeader, Select
 import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
 import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
 import { LogoUpload } from '@/components/LogoUpload';
+import { Avatar } from '@/components/Avatar';
 import { AppearanceSettings, BackupSettings, BrandSettings, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 
@@ -25,7 +26,7 @@ export default function Settings() {
     ...(admin ? [{ id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'brands', label: t('brands') }] : []),
     ...(admin || can('quotations', 'edit') ? [{ id: 'layouts', label: t('layouts') }] : []),
     ...(admin ? [{ id: 'labels', label: t('labels') }, { id: 'backup', label: t('backup') }] : []),
-    { id: 'security', label: t('security') },
+    { id: 'security', label: t('my_account') },
   ];
   const cur = tabs.find((x) => x.id === tab) ? tab : tabs[0].id;
   return (
@@ -164,7 +165,7 @@ function Users() {
       <div className="space-y-3">
         <Card title="Users" bodyClass="p-1">
           {users.map((u) => <button key={u.id} onClick={() => setSelId(u.id)} className={`w-full text-left px-3 py-2 rounded-md text-sm ${u.id === selId ? 'bg-fg text-bg' : 'hover:bg-panel'}`}>
-            <div className="flex justify-between gap-2"><span className="truncate">{u.name}</span>{u.role === 'admin' ? <span className="text-[10px] opacity-70">ADMIN</span> : u.active === false ? <span className="text-[10px] opacity-70">disabled</span> : null}</div>
+            <div className="flex justify-between gap-2"><span className="truncate flex items-center gap-2"><Avatar p={u} size={22} />{u.name}</span>{u.role === 'admin' ? <span className="text-[10px] opacity-70">ADMIN</span> : u.active === false ? <span className="text-[10px] opacity-70">disabled</span> : null}</div>
             <div className="text-xs opacity-60 truncate">{u.email}</div></button>)}
         </Card>
         <Card title="Add user">
@@ -180,6 +181,7 @@ function Users() {
         <div className="space-y-4">
           <Card title={`${draft.name} · ${draft.email}`} actions={<Btn variant="primary" onClick={save}>Save</Btn>}>
             <div className="grid sm:grid-cols-4 gap-3">
+              <Field label="Photo" className="sm:col-span-4"><LogoUpload size="sm" label="Photo" value={draft.avatar} onChange={(v) => setDraft({ ...draft, avatar: v })} /></Field>
               <Field label="Name"><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
               <Field label="Job title"><Input value={draft.title || ''} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
               <Field label="Role"><Select className="w-full" disabled={draft.id === me?.id} value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as any })}><option value="staff">Staff</option><option value="admin">Admin (full access)</option></Select></Field>
@@ -336,6 +338,7 @@ function Security() {
   }
   return (
     <div className="grid lg:grid-cols-2 gap-4">
+      <MyProfile />
       <Card title="2-factor login (authenticator app)">
         <p className="text-sm mb-3">Status: {enabled ? <Badge tone="ok">enabled</Badge> : <Badge>off</Badge>}</p>
         {enabled ? <Btn variant="danger" onClick={disable}>Turn off</Btn> : !secret ? <Btn variant="primary" onClick={start}>Set up 2-factor login</Btn> : (
@@ -357,5 +360,30 @@ function Security() {
           }}>Update</Btn></div>
       </Card>
     </div>
+  );
+}
+
+function MyProfile() {
+  const { me, setMe, audit, savePrefs } = useApp();
+  const [name, setName] = useState(me?.name || '');
+  if (!me) return null;
+  async function save(patch: any, msg: string) {
+    try { await db.update('profiles', me!.id, patch); setMe({ ...me!, ...patch }); await audit('edit', 'user', me!.id, msg); toast(msg); }
+    catch (e: any) { toast('Could not save: ' + (e.message || e), 'bad'); }
+  }
+  return (
+    <Card title="My profile" className="lg:col-span-2">
+      <div className="flex flex-wrap items-center gap-5">
+        <Avatar p={me} size={64} />
+        <div className="space-y-2">
+          <LogoUpload size="sm" label="Photo" value={me.avatar} onChange={(v) => save({ avatar: v }, v ? 'Profile photo updated' : 'Profile photo removed')} hint="Shown next to your name on customers, quotations and orders." />
+        </div>
+        <div className="flex items-end gap-2">
+          <Field label="Name shown to others"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Btn disabled={!name.trim() || name === me.name} onClick={() => save({ name: name.trim() }, 'Name updated')}>Save</Btn>
+        </div>
+        <Btn variant="ghost" className="ml-auto" onClick={() => { savePrefs({ tour_done: false }); toast('The welcome tour will show on the dashboard'); }}>Show the welcome tour again</Btn>
+      </div>
+    </Card>
   );
 }

@@ -13,6 +13,7 @@ create table if not exists profiles (
   name text not null default '',
   role text not null default 'staff' check (role in ('admin','staff')),
   title text,
+  avatar text,
   permissions jsonb not null default '{}'::jsonb,   -- { module: ["view","create","edit","delete","export"] }
   visibility jsonb not null default '{"hidden_brands":[],"hidden_customers":[],"hidden_groups":[],"show_cost":false,"show_margin":false,"show_company_totals":false,"only_assigned":true}'::jsonb,
   prefs jsonb default '{}'::jsonb,

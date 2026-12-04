@@ -6,6 +6,8 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Empty, Input, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
+import { Board, ViewToggle, useViewMode } from '@/components/Board';
+import { Avatar, Person } from '@/components/Avatar';
 import { toast } from '@/components/Toast';
 import { deleteWithUndo } from '@/lib/undo';
 import { download, toCSV, today } from '@/lib/utils';
@@ -19,6 +21,7 @@ export default function Quotations() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [person, setPerson] = useState('');
+  const [view, setView] = useViewMode('quotations');
   if (!can('quotations')) return <Denied />;
   const cname = new Map(customers.map((c) => [c.id, c.name]));
   const pname = new Map(profiles.map((p) => [p.id, p.name]));
@@ -36,7 +39,9 @@ export default function Quotations() {
     <div>
       <PageHeader title={t('quotations')} subtitle={`${rows.length} quotations`}
         actions={<>
+          <ViewToggle value={view} onChange={setView} />
           {can('quotations', 'export') && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}
+          {can('quotations', 'create') && <Link href="/quotations/quick"><Btn>⚡ Quick quote</Btn></Link>}
           {can('quotations', 'create') && <Link href="/quotations/new"><Btn variant="primary">+ {t('new')} {t('quotation')}</Btn></Link>}
         </>} />
       <div className="flex flex-wrap gap-2 mb-3 items-center">
@@ -52,12 +57,24 @@ export default function Quotations() {
         ...(person ? [{ label: pname.get(person) || 'Sales person', onRemove: () => setPerson('') }] : []),
         ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
       ]} />
+      {view === 'board' ? <Board columns={[
+          { id: 'draft', label: 'Draft' }, { id: 'sent', label: 'Sent' }, { id: 'accepted', label: 'Accepted', hint: 'Open it and click “Convert to order”' },
+          { id: 'rejected', label: 'Lost' }, { id: 'converted', label: 'Won · ordered', locked: true },
+        ]} items={rows.filter((x) => status !== 'expired' || true)} column={(x) => x.status} rowKey={(x) => x.id} href={(x) => `/quotations/${x.id}`}
+        canMove={(x) => can('quotations', 'edit') && x.status !== 'converted'}
+        total={(xs) => money(xs.reduce((a, x) => a + x.total, 0))}
+        onMove={async (x, to) => { await db.update('quotations', x.id, { status: to }); await audit('edit', 'quotation', x.id, `${x.number} → ${to}`); toast(`${x.number} moved to ${to === 'rejected' ? 'Lost' : to}`); }}
+        card={(x) => <>
+          <div className="flex justify-between gap-2"><span className="font-medium">{x.number}</span><span className="tabular-nums">{money(x.total, x.rate)}</span></div>
+          <div className="text-xs text-muted truncate">{cname.get(x.customer_id || '') || '—'}</div>
+          <div className="text-[11px] text-muted mt-1 flex justify-between"><span>{x.date}</span>{x.valid_until && x.valid_until < td && ['draft', 'sent'].includes(x.status) ? <span className="text-bad">expired</span> : <Avatar p={profiles.find((p) => p.id === x.sales_person)} size={18} />}</div>
+        </>} /> :
       <DataList rows={rows} rowKey={(x) => x.id} loading={loading} href={(x) => `/quotations/${x.id}`} initialSort={{ key: 'date', dir: -1 }}
         columns={[
           { key: 'number', label: 'No.', sort: (x) => x.number, render: (x) => <span className="font-medium">{x.number}</span> },
           { key: 'date', label: t('date'), sort: (x) => x.date, render: (x) => <span className="whitespace-nowrap">{x.date}</span> },
           { key: 'customer', label: t('customer'), sort: (x) => cname.get(x.customer_id || '') || '', render: (x) => cname.get(x.customer_id || '') || '—' },
-          { key: 'person', label: t('sales_person'), sort: (x) => pname.get(x.sales_person || '') || '', render: (x) => pname.get(x.sales_person || '') || '' },
+          { key: 'person', label: t('sales_person'), sort: (x) => pname.get(x.sales_person || '') || '', render: (x) => <Person p={profiles.find((p) => p.id === x.sales_person)} fallback="" /> },
           { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <span className="inline-flex gap-1"><Badge tone={STATUS_TONE[x.status]}>{x.status}</Badge>{x.valid_until && x.valid_until < td && ['draft', 'sent'].includes(x.status) && <Badge tone="bad">expired</Badge>}</span> },
           { key: 'valid', label: 'Valid until', sort: (x) => x.valid_until || '', render: (x) => <span className="whitespace-nowrap">{x.valid_until}</span> },
           { key: 'total', label: t('total'), num: true, sort: (x) => x.total, render: (x) => money(x.total, x.rate) },
@@ -69,7 +86,7 @@ export default function Quotations() {
         </> : undefined}
         empty={<Empty icon={quotations.length ? 'search' : 'list'} action={!quotations.length && can('quotations', 'create') ? <Link href="/quotations/new"><Btn variant="primary">+ New quotation</Btn></Link> : null}>
           {quotations.length ? 'No quotations match your search.' : 'No quotations yet. Create one and it will appear here.'}
-        </Empty>} />
+        </Empty>} />}
     </div>
   );
 }

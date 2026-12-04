@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { AppProvider } from '@/lib/store';
 import { Toaster } from '@/components/Toast';
 import { PwaSetup } from '@/components/PwaSetup';
+import { AutoTranslate } from '@/components/AutoTranslate';
 import { getBranding } from '@/lib/branding-server';
 
 export const revalidate = 300;
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem('pref:theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}` }} />
       </head>
-      <body><AppProvider>{children}<Toaster /><PwaSetup /></AppProvider></body>
+      <body><AppProvider>{children}<Toaster /><PwaSetup /><AutoTranslate /></AppProvider></body>
     </html>
   );
 }

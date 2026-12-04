@@ -9,6 +9,7 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { CustomerForm } from '@/components/CustomerForm';
+import { Person } from '@/components/Avatar';
 import { MergeCustomersModal, findDuplicateGroups } from '@/components/CustomerMerge';
 import { daysBetween, download, toCSV, today } from '@/lib/utils';
 
@@ -65,7 +66,7 @@ export default function Customers() {
     switch (col) {
       case 'name': return <span className="flex items-center gap-2">{c.logo && <img src={c.logo} alt="" className="w-6 h-6 rounded object-contain bg-white border border-line" />}<Link href={`/customers/${c.id}`} className="font-medium hover:underline">{c.name}</Link></span>;
       case 'group': return c.group_name;
-      case 'sales_person': return pname.get(c.assigned_to || '') || '—';
+      case 'sales_person': return <Person p={profiles.find((x) => x.id === c.assigned_to)} />;
       case 'credit_limit': return c.credit_limit ? money(c.credit_limit) : '';
       case 'tags': return (c.tags || []).map((x) => <Badge key={x}>{x}</Badge>);
       case 'ytd': return money(r.ytd);
