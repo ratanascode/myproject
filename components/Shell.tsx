@@ -28,6 +28,10 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: 'calendar_month', group: 'overview' },
   { href: '/sales', key: 'sales_records', mod: 'customers', icon: 'receipt_long', group: 'overview' },
   { href: '/reports', key: 'reports', mod: 'dashboard', icon: 'pie_chart', group: 'overview' },
+  { href: '/samples', key: 'samples', mod: 'samples', icon: 'menu_book', group: 'samples' },
+  { href: '/samples/books', key: 'sample_books', mod: 'samples', icon: 'inventory_2', group: 'samples' },
+  { href: '/samples/customers', key: 'sample_customers', mod: 'samples', icon: 'group', group: 'samples' },
+  { href: '/samples/report', key: 'sample_report', mod: 'samples', icon: 'pie_chart', group: 'samples' },
   { href: '/customers', key: 'customers', mod: 'customers', icon: 'group', group: 'customers' },
   { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: 'map', group: 'customers' },
   { href: '/customers/compare', key: 'compare', mod: 'customers', icon: 'trending_up', group: 'customers' },
@@ -40,7 +44,7 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/audit', key: 'audit', mod: 'audit', icon: 'history', group: 'admin' },
   { href: '/settings', key: 'settings', mod: 'settings', icon: 'settings', group: 'admin' },
 ];
-const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
+const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', samples: 'nav_samples', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
 
 /** Language switch (EN / ខ្មែរ). Currency and dark mode live in Settings → Appearance (or Ctrl+K). */
 export function Toggles({ compact }: { compact?: boolean }) {
@@ -103,7 +107,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const name = (n: { key: string; custom?: string }) => n.custom || t(n.key);
   // keep section headings only while each section's pages stay together
   const grouped = menu.every((n, i) => i === 0 || n.group === menu[i - 1].group || !menu.slice(0, i).some((x) => x.group === n.group));
-  const tabs = L.menu ? menu.filter((n) => n.href !== '/settings').slice(0, 4) : menu.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
+  const tabs = L.menu ? menu.filter((n) => n.href !== '/settings').slice(0, 4) : menu.filter((n) => ['/', '/samples', '/customers', '/orders'].includes(n.href));
   const base = (): import('@/lib/layout').MenuLayout => ({ order: menuAll.map((x) => x.href), hidden: menuAll.filter((x) => x.hidden).map((x) => x.href), names: { ...(L.menu?.names || {}) }, start: L.menu?.start });
   const setM = (fn: (m: import('@/lib/layout').MenuLayout) => import('@/lib/layout').MenuLayout) => L.setMenu(fn(base()));
   const swap = (a: number, b: number) => setM((m) => { const o = [...m.order]; if (b < 0 || b >= o.length) return m; [o[a], o[b]] = [o[b], o[a]]; return { ...m, order: o }; });

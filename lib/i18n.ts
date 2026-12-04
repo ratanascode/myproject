@@ -111,6 +111,15 @@ export const DICT: Record<string, { en: string; km: string }> = {
   invoice: { en: 'Invoice', km: 'វិក្កយបត្រ' },
   receipt: { en: 'Receipt', km: 'បង្កាន់ដៃ' },
   delivery_note: { en: 'Delivery note', km: 'លិខិតដឹកជញ្ជូន' },
+  samples: { en: 'Samples', km: 'សៀវភៅគំរូ' },
+  nav_samples: { en: 'Samples books', km: 'សៀវភៅគំរូ' },
+  sample_books: { en: 'Books', km: 'សៀវភៅ' },
+  sample_customers: { en: 'Customer samples', km: 'គំរូតាមអតិថិជន' },
+  sample_report: { en: 'Monthly samples report', km: 'របាយការណ៍គំរូប្រចាំខែ' },
+  sample_import: { en: 'Import samples', km: 'នាំចូលគំរូ' },
+  delivered: { en: 'Delivered', km: 'បានប្រគល់' },
+  returned: { en: 'Returned', km: 'បានប្រគល់មកវិញ' },
+  new_in: { en: 'New in', km: 'ចូលថ្មី' },
 };
 
 export function translate(key: string, lang: Lang, overrides?: Record<string, { en?: string; km?: string }>) {
