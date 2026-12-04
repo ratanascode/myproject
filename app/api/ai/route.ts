@@ -16,6 +16,11 @@ const TASKS: Record<Task, string> = {
   ask: 'Answer the question using only the data provided. Give the answer first, then the few numbers that support it. Use short bullet points or a small plain-text list when comparing several items. If the data does not contain the answer, say so and suggest what to look at instead.',
 };
 
+/** Is the AI helper switched on? (No key = hidden everywhere, nothing is ever charged.) */
+export async function GET() {
+  return Response.json({ enabled: !!process.env.ANTHROPIC_API_KEY }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return Response.json({ error: 'not_configured' }, { status: 501 });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

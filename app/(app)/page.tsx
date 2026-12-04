@@ -8,7 +8,7 @@ import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
 import { SupportersBanner } from '@/components/SupportersBanner';
 import { ForecastCard, GoalCard, LeaderboardCard, RecapCard, TeamFeed } from '@/components/Widgets';
 import { Spark } from '@/components/Spark';
-import { AiAsk } from '@/components/AiHelper';
+import { AiAsk, useAiEnabled } from '@/components/AiHelper';
 import { monthlySeries } from '@/lib/insights';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
@@ -62,7 +62,9 @@ export default function Dashboard() {
   const layout = me?.prefs?.dashboard || { order: [...WIDGETS], hidden: [] as string[] };
   // widgets added after someone arranged their dashboard go in at their normal position
   const order: W[] = WIDGETS.reduce((o: W[], w, i) => (o.includes(w) ? o : [...o.slice(0, i), w, ...o.slice(i)]), layout.order.filter((w: W) => WIDGETS.includes(w)));
-  const hidden: string[] = layout.hidden || [];
+  const aiOn = useAiEnabled();
+  // the AI card only exists when the paid AI helper is switched on
+  const hidden: string[] = [...(layout.hidden || []), ...(aiOn ? [] : ['ask'])];
   useFlip(gridRef, [order.join(','), hidden.join(','), customizing]);
   const setLayout = (o: W[], h: string[]) => savePrefs({ dashboard: { order: o, hidden: h } });
 
@@ -284,9 +286,9 @@ export default function Dashboard() {
       {customizing && (
         <div className="mb-4 rounded-lg border border-dashed border-line p-3 text-sm flex flex-wrap gap-3 items-center">
           <span className="text-muted">Show / hide widgets (drag cards to reorder):</span>
-          {WIDGETS.map((w) => (
+          {WIDGETS.filter((w) => aiOn || w !== 'ask').map((w) => (
             <label key={w} className="flex items-center gap-1.5">
-              <input type="checkbox" checked={!hidden.includes(w)} onChange={(e) => setLayout(order, e.target.checked ? hidden.filter((x) => x !== w) : [...hidden, w])} />
+              <input type="checkbox" checked={!hidden.includes(w)} onChange={(e) => setLayout(order, (e.target.checked ? hidden.filter((x) => x !== w) : [...hidden, w]).filter((x) => aiOn || x !== 'ask'))} />
               {['kpis', 'goals', 'leaderboard', 'ask', 'feed', 'recap', 'forecast'].includes(w) ? WIDGET_LABEL[w] : t(WIDGET_LABEL[w])}
             </label>
           ))}

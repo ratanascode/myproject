@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/db';
 import { useApp } from '@/lib/store';
 import { customerStats, HEALTH_INFO, lastMonths } from '@/lib/insights';
@@ -9,6 +9,17 @@ import { toast } from './Toast';
 import type { Activity, Customer, Order, Profile, Quotation, Sale, Task } from '@/lib/types';
 
 type AiTask = 'summary' | 'followup' | 'ask';
+
+// The AI helper is a paid add-on. Without a key it stays completely hidden.
+let enabledCache: Promise<boolean> | null = null;
+export function useAiEnabled() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    enabledCache ??= fetch('/api/ai').then((r) => r.json()).then((j) => !!j.enabled).catch(() => false);
+    enabledCache.then(setOn);
+  }, []);
+  return on;
+}
 
 /** Streams the AI answer into onText. Returns false when the AI helper hasn't been set up yet. */
 async function askAi(p: { task: AiTask; context: string; question?: string; lang: 'en' | 'km'; company?: string }, onText: (t: string) => void, signal?: AbortSignal) {
@@ -74,6 +85,7 @@ function LangSwitch({ v, set }: { v: 'en' | 'km'; set: (x: 'en' | 'km') => void 
 export function AiCustomer({ c, sales, orders, quotations, acts, tasks }: { c: Customer; sales: Sale[]; orders: Order[]; quotations: Quotation[]; acts: Activity[]; tasks: Task[] }) {
   const { me, settings } = useApp();
   const ai = useAi();
+  const enabled = useAiEnabled();
   const [mode, setMode] = useState<AiTask | null>(null);
   const context = () => {
     const months = lastMonths(24);
@@ -96,6 +108,7 @@ export function AiCustomer({ c, sales, orders, quotations, acts, tasks }: { c: C
     ].filter(Boolean).join('\n\n');
   };
   const go = (t: AiTask) => { setMode(t); ai.run(t, context()); };
+  if (!enabled) return null;
   return (
     <Card title={<span className="flex items-center gap-2">✨ AI helper</span>} actions={<LangSwitch v={ai.outLang} set={ai.setOutLang} />}>
       <div className="flex flex-wrap gap-2">
@@ -112,6 +125,7 @@ const sum = (rows: Sale[]) => rows.reduce((a, s) => a + s.amount, 0).toFixed(0);
 const SUGGEST = ['Which customers are buying less than last year?', 'Which brand grew the most this year?', 'Who should I call this week?', 'How are we doing against last year?'];
 export function AiAsk({ sales, customers, profiles, orders }: { sales: Sale[]; customers: Customer[]; profiles: Profile[]; orders: Order[] }) {
   const ai = useAi();
+  const enabled = useAiEnabled();
   const [q, setQ] = useState('');
   const context = useMemo(() => () => {
     const y = +today().slice(0, 4);
@@ -127,6 +141,7 @@ export function AiAsk({ sales, customers, profiles, orders }: { sales: Sale[]; c
       `Customers (name | group | salesperson | last 12 months | 12 months before | last order | health | owes now):\n${cust.join('\n')}`].join('\n\n');
   }, [sales, customers, profiles, orders]);
   const ask = (text = q) => { if (!text.trim()) return; setQ(text); ai.run('ask', context(), text.trim()); };
+  if (!enabled) return null;
   return (
     <Card title="✨ Ask about your sales" actions={<LangSwitch v={ai.outLang} set={ai.setOutLang} />}>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
