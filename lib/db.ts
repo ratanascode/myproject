@@ -69,6 +69,8 @@ export const cache = {
   clear: () => { tables.clear(); },
   subscribe: (l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; },
   onStatus: (l: (s: SaveStatus) => void) => { statusListeners.add(l); l(status); return () => { statusListeners.delete(l); }; },
+  /** an empty table for now (e.g. a database update not run yet); asked again next time */
+  fill: (t: string, rows: any[]) => { if (!tables.has(t)) { tables.set(t, { rows, at: 0 }); emit(t); } },
   /** a change someone else made (live updates): put it in the cache so every open page shows it */
   apply: (t: string, kind: 'INSERT' | 'UPDATE' | 'DELETE', row: any) => {
     if (!row?.id) return;

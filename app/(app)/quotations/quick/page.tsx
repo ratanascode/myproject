@@ -12,9 +12,10 @@ import { buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid
 import { fillBillTo } from '@/lib/billTo';
 import { layoutValues } from '@/lib/documents';
 import { addDays, cls, rateOn, today } from '@/lib/utils';
-import type { Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
+import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
+import { coloursText, designLabel, lineCode } from '@/lib/catalog';
 
-interface Line { p: Product; qty: number; price: number }
+interface Line { p: Product; qty: number; price: number; colour?: Colour }
 
 export default function Page() { return <Suspense><QuickQuote /></Suspense>; }
 
@@ -22,7 +23,7 @@ function QuickQuote() {
   const sp = useSearchParams();
   const router = useRouter();
   const { t, can, me, money, settings, rates, audit } = useApp();
-  const { customers, products, profiles, quotations, sales, reload } = useData(['customers', 'products', 'profiles', 'quotations', 'sales']);
+  const { customers, products, profiles, quotations, sales, collections, reload } = useData(['customers', 'products', 'profiles', 'quotations', 'sales', 'collections']);
   const [step, setStep] = useState(sp.get('customer') ? 2 : 1);
   const [cid, setCid] = useState(sp.get('customer') || '');
   const [cq, setCq] = useState('');
@@ -36,6 +37,8 @@ function QuickQuote() {
   useEffect(() => { db.all<GroupPrice>('group_prices', 60_000).then(setGps).catch(() => {}); }, []);
 
   const c = customers.find((x) => x.id === cid) || null;
+  const [openP, setOpenP] = useState<string | null>(null);
+  const colName = useMemo(() => new Map(collections.map((x) => [x.id, x.name])), [collections]);
   const priceFor = (p: Product) => gps.find((g) => g.product_id === p.id && g.group_name === c?.group_name)?.price ?? p.price;
   // products this customer bought before, with the last price they paid
   const bought = useMemo(() => {
@@ -45,17 +48,18 @@ function QuickQuote() {
   }, [sales, cid]);
   const plist = useMemo(() => {
     const act = products.filter((p) => p.active !== false);
-    if (pq) return act.filter((p) => `${p.sku} ${p.name} ${p.brand}`.toLowerCase().includes(pq.toLowerCase())).slice(0, 40);
+    const terms = pq.toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length) return act.filter((p) => terms.every((t) => `${p.sku} ${p.name} ${p.brand} ${colName.get(p.collection_id || '') || ''} ${coloursText(p.colours)}`.toLowerCase().includes(t))).slice(0, 40);
     const before = act.filter((p) => bought.has(p.sku)).sort((a, b) => (bought.get(b.sku)!.date > bought.get(a.sku)!.date ? 1 : -1));
     return before.length ? before.slice(0, 20) : act.slice(0, 20);
-  }, [products, pq, bought]);
+  }, [products, pq, bought, colName]);
 
   if (!can('quotations', 'create')) return <Denied />;
   const sub = lines.reduce((a, l) => a + l.qty * l.price, 0);
   const disc = Math.max(0, +discount || 0);
   const vat = (sub - disc) * (settings.quote.vat_pct / 100);
   const total = sub - disc + vat;
-  const add = (p: Product) => setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id); if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)); return [...ls, { p, qty: 1, price: priceFor(p) }]; });
+  const add = (p: Product, colour?: Colour) => setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id && l.colour?.name === colour?.name); if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)); return [...ls, { p, qty: 1, price: priceFor(p), colour }]; });
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
 
   async function create() {
@@ -72,7 +76,7 @@ function QuickQuote() {
         ? fromLayout(layout.grid, layoutValues({ number, date, ref1: valid, customer: c, salesPerson: me?.name }))
         : buildTemplate({ company: settings.company, number, date, validUntil: valid, customer: { name: c.name, company: c.company, contact_person: c.contact_person, phone: c.phone, address: c.address }, salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows });
       if (layout) g = fillBillTo(g, c) || g;
-      g = fillItems(g, lines.map((l) => ({ sku: l.p.sku, name: l.p.name, unit: l.p.unit || '', qty: l.qty, price: l.price })));
+      g = fillItems(g, lines.map((l) => ({ sku: lineCode(l.p, l.colour), name: designLabel(l.p, l.colour?.name), unit: l.p.unit || '', qty: l.qty, price: l.price })));
       if (disc && g.meta.discountCell) g = { ...g, cells: { ...g.cells, [g.meta.discountCell]: { ...g.cells[g.meta.discountCell], v: String(disc) } } };
       const rate = rateOn(rates, date);
       const [q] = await db.insert<Quotation>('quotations', { number, customer_id: c.id, date, valid_until: valid, status: 'draft', total: readItems(g, rate).total, rate, grid: g, created_by: me?.id, sales_person: c.assigned_to || me?.id });
@@ -120,14 +124,21 @@ function QuickQuote() {
           {!pq && bought.size > 0 && <p className="text-xs text-muted">Products {c.name} bought before:</p>}
           <div className="surface divide-y divide-line overflow-hidden">
             {plist.map((p) => {
-              const inCart = lines.find((l) => l.p.id === p.id);
+              const n = lines.filter((l) => l.p.id === p.id).reduce((a, l) => a + l.qty, 0);
               const b = bought.get(p.sku);
+              const hasCol = (p.colours?.length || 0) > 0;
               return (
-                <button key={p.id} onClick={() => add(p)} className="w-full text-left px-4 py-2.5 hover:bg-panel flex items-center gap-3">
-                  <span className="min-w-0 flex-1"><span className="block truncate">{p.name}</span><span className="block text-xs text-muted truncate">{p.brand} · {p.sku}{b ? ` · last paid ${money(b.price)}` : ''}</span></span>
-                  <span className="text-sm tabular-nums">{money(priceFor(p))}</span>
-                  <span className={cls('w-8 h-8 rounded-full grid place-items-center text-sm shrink-0', inCart ? 'bg-brand text-brandfg' : 'border border-line')}>{inCart ? inCart.qty : '+'}</span>
-                </button>
+                <div key={p.id}>
+                  <button onClick={() => (hasCol ? setOpenP(openP === p.id ? null : p.id) : add(p))} className="w-full text-left px-4 py-2.5 hover:bg-panel flex items-center gap-3">
+                    <span className="min-w-0 flex-1"><span className="block truncate">{p.name}</span><span className="block text-xs text-muted truncate">{[colName.get(p.collection_id || '') || p.brand, p.sku, hasCol ? `${p.colours!.length} colours` : ''].filter(Boolean).join(' · ')}{b ? ` · last paid ${money(b.price)}` : ''}</span></span>
+                    <span className="text-sm tabular-nums">{money(priceFor(p))}</span>
+                    <span className={cls('w-8 h-8 rounded-full grid place-items-center text-sm shrink-0', n ? 'bg-brand text-brandfg' : 'border border-line')}>{n || (hasCol ? '▾' : '+')}</span>
+                  </button>
+                  {openP === p.id && <div className="px-4 pb-3 flex flex-wrap gap-1.5">{p.colours!.map((c) => {
+                    const k = lines.find((l) => l.p.id === p.id && l.colour?.name === c.name);
+                    return <button key={c.name + c.code} onClick={() => add(p, c)} className={cls('btn-fx h-9 px-3 rounded-full border text-sm', k ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg')}>{c.name}{k ? ` ×${k.qty}` : ''}</button>;
+                  })}</div>}
+                </div>
               );
             })}
             {!plist.length && <Empty icon="search">No products found.</Empty>}
@@ -141,7 +152,7 @@ function QuickQuote() {
           <div className="surface divide-y divide-line">
             {lines.map((l, i) => (
               <div key={l.p.id} className="px-4 py-3">
-                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{l.p.name}</span><span className="tabular-nums font-medium">{money(l.qty * l.price)}</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{designLabel(l.p, l.colour?.name)}</span><span className="tabular-nums font-medium">{money(l.qty * l.price)}</span></div>
                 <div className="flex items-center gap-2 mt-2">
                   <button className="w-9 h-9 rounded-lg border border-line text-lg" aria-label="Less" onClick={() => setLine(i, { qty: l.qty - 1 })}>−</button>
                   <input inputMode="decimal" aria-label="Quantity" className="w-16 h-9 rounded-lg border border-line bg-bg text-center" value={l.qty} onChange={(e) => setLine(i, { qty: +e.target.value || 0 })} />

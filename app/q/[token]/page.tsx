@@ -102,6 +102,7 @@ export default function CustomerPortal() {
           <GridEditor value={open >= 0 ? p.documents[open].grid : p.grid} onChange={() => {}} rate={open >= 0 ? p.documents[open].rate : p.rate} readOnly pageRef={page} />
         </div>
       </main>
+      <footer className="no-print max-w-5xl mx-auto px-4 pb-8 text-center text-[11px] text-muted">© {new Date().getFullYear()} {String(c.legal_name || c.name || '').trim().replace(/\.+$/, '')}. All rights reserved.</footer>
     </div>
   );
 }

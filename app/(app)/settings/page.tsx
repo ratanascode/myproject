@@ -2,92 +2,237 @@
 import { deleteWithUndo } from '@/lib/undo';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { useApp } from '@/lib/store';
 import { DEMO, db, supabase } from '@/lib/db';
 import { DICT } from '@/lib/i18n';
-import { Badge, Btn, Card, Denied, Field, Input, MultiSelect, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
-import { DEFAULT_VIS, MONTHS, today } from '@/lib/utils';
+import { Badge, Btn, Card, Empty, Field, Input, MultiSelect, PageHeader, Select, Tabs, Textarea } from '@/components/ui';
+import { Icon, type IconName } from '@/components/Icon';
+import { DEFAULT_VIS, MONTHS, cls, today } from '@/lib/utils';
 import { otpauthUri, randomSecret, verifyTotp } from '@/lib/totp';
 import { LogoUpload } from '@/components/LogoUpload';
 import { Avatar } from '@/components/Avatar';
 import { AutomationSettings, FeelSettings } from '@/components/Automations';
 import { DisplaySettings } from '@/components/DisplaySettings';
 import { SlidesSettings } from '@/components/SlidesSettings';
-import { AppearanceSettings, BackupSettings, BrandSettings, LayoutSettings } from '@/components/SettingsExtra';
+import { AppearanceSettings, BackupSettings, BrandCard, BrandSettings, InstallCard, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 
+type TabId = 'me' | 'co';
+type Part = { id: string; title?: string; node: React.ReactNode };
+type Section = { id: string; tab: TabId; icon: IconName; title: string; desc: string; keys: string; more?: boolean; parts: Part[] };
+
+/** Old ?tab= links (menu, onboarding, dashboard) → the section and part that now holds them. */
+const OLD: Record<string, [string, string?]> = {
+  general: ['company', 'company-details'], appearance: ['display'], rates: ['company', 'rates'], users: ['team', 'people'], targets: ['team', 'targets'],
+  brands: ['selling', 'brands'], slides: ['branding', 'slides'], automations: ['selling', 'automations'], layouts: ['layouts'], labels: ['words'],
+  backup: ['data'], security: ['account'], install: ['install'], brand: ['branding', 'brand'],
+};
+const OPEN_KEY = 'pref:settings-open';
+
 export default function Settings() {
-  const { t, can, me } = useApp();
-  const [tab, setTab] = useState('general');
-  useEffect(() => { const x = new URLSearchParams(window.location.search).get('tab'); if (x) setTab(x); }, []);
+  const { can, me } = useApp();
   const admin = me?.role === 'admin' || can('settings', 'edit');
-  const tabs = [
-    ...(admin ? [{ id: 'general', label: t('general') }] : []),
-    { id: 'appearance', label: t('appearance') },
-    ...(admin ? [{ id: 'rates', label: t('exchange_rate') }, { id: 'users', label: t('users') }, { id: 'targets', label: t('targets') }, { id: 'brands', label: t('brands') }] : []),
-    ...(admin ? [{ id: 'slides', label: 'Slides' }, { id: 'automations', label: 'Automations' }] : []),
-    ...(admin || can('quotations', 'edit') ? [{ id: 'layouts', label: t('layouts') }] : []),
-    ...(admin ? [{ id: 'labels', label: t('labels') }, { id: 'backup', label: t('backup') }] : []),
-    { id: 'security', label: t('my_account') },
+  const owner = me?.role === 'admin';
+  const layoutsOk = admin || can('quotations', 'edit');
+  const [tab, setTab] = useState<TabId>('me');
+  const [open, setOpen] = useState<string[]>([]);
+  const [q, setQ] = useState('');
+  const [more, setMore] = useState(false);
+  const [flash, setFlash] = useState('');
+
+  const all: (Section & { show: boolean })[] = [
+    { id: 'account', tab: 'me', show: true, icon: 'person', title: 'Account and security', desc: 'Your name and photo, password and 2-factor login',
+      keys: 'profile my account avatar photo picture name password change 2fa two factor authenticator otp code security welcome tour', parts: [{ id: 'account', node: <Security /> }] },
+    { id: 'display', tab: 'me', show: true, icon: 'palette', title: 'Display', desc: 'Theme, light or dark, money in $ or ៛, language, background and celebrations',
+      keys: 'appearance theme lavender monochrome dark light mode currency riel dollar usd khr both language khmer english background photo picture texture weave confetti celebrations', parts: [{ id: 'display', node: <DisplaySettings /> }, { id: 'background', node: <AppearanceSettings /> }, { id: 'feel', node: <FeelSettings /> }] },
+    { id: 'install', tab: 'me', show: true, icon: 'install_desktop', title: 'Install the app', desc: 'Open the CRM from your phone or computer like a normal app',
+      keys: 'install phone mobile iphone ipad android computer desktop home screen app icon shortcut pwa', parts: [{ id: 'install', node: <div className="max-w-xl"><InstallCard /></div> }] },
+
+    { id: 'company', tab: 'co', show: admin, icon: 'apartment', title: 'Company and documents', desc: 'Company details, quotation numbers and terms, VAT and the exchange rate',
+      keys: 'general company name legal address phone email tagline copyright footer quotation prefix order number validity vat tax terms conditions blank rows alerts inactive due soon delivery days postcard message exchange rate khr usd riel', parts: [{ id: 'company-details', node: <General /> }, { id: 'rates', title: 'Exchange rate', node: <Rates /> }] },
+    { id: 'branding', tab: 'co', show: admin, icon: 'brush', title: 'Branding and slides', desc: 'Logo, brand colour, app icon, login page and Home slides',
+      keys: 'logo brand colour color app icon favicon login welcome slides home slides slider news promotions new collections photos supporters', parts: [{ id: 'brand', node: <div className="max-w-xl"><BrandCard /></div> }, { id: 'slides', node: <SlidesSettings /> }] },
+    { id: 'team', tab: 'co', show: admin, icon: 'groups', title: 'Team', desc: owner ? 'People, what each person can see and do, and sales targets' : 'Monthly sales targets',
+      keys: 'users staff people salespeople add user permissions roles access visibility matrix brands customers targets monthly goals quota', parts: [...(owner ? [{ id: 'people', title: 'People and permissions', node: <Users /> }] : []), { id: 'targets', title: 'Sales targets', node: <Targets /> }] },
+    { id: 'selling', tab: 'co', show: admin, icon: 'sell', title: 'Selling', desc: 'Brand names and automatic follow-ups',
+      keys: 'brands rename merge duplicates spelling automations automatic follow up follow-ups reminders tasks quotation sent', parts: [{ id: 'brands', title: 'Brands', node: <BrandSettings /> }, { id: 'automations', title: 'Automatic follow-ups', node: <AutomationSettings /> }] },
+    { id: 'data', tab: 'co', show: admin && (owner || DEMO), icon: 'database', title: 'Data', desc: 'Download a backup, restore one' + (DEMO ? ', reset the demo' : ''),
+      keys: 'backup download excel json restore reset demo data export', parts: [...(owner ? [{ id: 'backup', node: <BackupSettings /> }] : []), ...(DEMO ? [{ id: 'reset', node: <DemoReset /> }] : [])] },
+    { id: 'words', tab: 'co', show: admin, more: true, icon: 'translate', title: 'Words and translations', desc: 'Rename any label in English and Khmer',
+      keys: 'labels words rename translate translation khmer english app name menu names', parts: [{ id: 'words', node: <Labels /> }] },
+    { id: 'layouts', tab: admin ? 'co' : 'me', show: layoutsOk, more: admin, icon: 'description', title: 'Document layouts', desc: 'Saved page designs for quotations, invoices and delivery notes',
+      keys: 'layouts template quotation invoice delivery note receipt design page default print', parts: [{ id: 'layouts', node: <LayoutSettings /> }] },
   ];
-  const cur = tabs.find((x) => x.id === tab) ? tab : tabs[0].id;
+  const visible = all.filter((s) => s.show && s.parts.length);
+  const hasCo = visible.some((s) => s.tab === 'co');
+
+  useEffect(() => {
+    let saved: string[] = [];
+    try { saved = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'); } catch {}
+    const p = new URLSearchParams(window.location.search);
+    const x = p.get('tab'); const target = x ? OLD[x] || [x] : null;
+    const sec = target && all.find((s) => s.id === target[0] && s.show);
+    if (sec) {
+      setTab(sec.tab); if (sec.more) setMore(true);
+      setOpen(Array.from(new Set([...saved, sec.id])));
+      const anchor = target![1] ? 'set-' + target![1] : 'sec-' + sec.id;
+      setFlash(sec.id);
+      setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 380);
+      setTimeout(() => setFlash(''), 2200);
+    } else {
+      setOpen(saved);
+      if (p.get('t') === 'co') setTab('co');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggle = (id: string) => setOpen((o) => {
+    const n = o.includes(id) ? o.filter((x) => x !== id) : [...o, id];
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch {}
+    return n;
+  });
+
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = words.length ? visible.filter((s) => { const hay = `${s.title} ${s.desc} ${s.keys} ${s.parts.map((p) => p.title || '').join(' ')}`.toLowerCase(); return words.every((w) => hay.includes(w)); }) : [];
+  const cur = hasCo ? tab : 'me';
+  const main = visible.filter((s) => s.tab === cur && !s.more);
+  const rare = visible.filter((s) => s.tab === cur && s.more);
+
   return (
     <div>
-      <PageHeader title={t('settings')} />
-      <Tabs tabs={tabs} value={cur} onChange={setTab} />
-      {cur === 'general' && <General />}
-      {cur === 'rates' && <Rates />}
-      {cur === 'users' && (me?.role === 'admin' ? <Users /> : <Denied />)}
-      {cur === 'targets' && <Targets />}
-      {cur === 'labels' && <Labels />}
-      {cur === 'appearance' && <div className="space-y-4"><DisplaySettings /><AppearanceSettings /><FeelSettings /></div>}
-      {cur === 'automations' && <AutomationSettings />}
-      {cur === 'slides' && <SlidesSettings />}
-      {cur === 'brands' && <BrandSettings />}
-      {cur === 'layouts' && <LayoutSettings />}
-      {cur === 'backup' && (me?.role === 'admin' ? <BackupSettings /> : <Denied />)}
-      {cur === 'security' && <Security />}
+      <PageHeader title="Settings" subtitle={admin ? 'Your own choices, and the company’s' : 'Your own choices'}
+        actions={<div className="relative w-64 max-w-full">
+          <Icon name="search" size={18} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); }} placeholder="Search settings…" aria-label="Search settings" className="pl-9 h-9 rounded-xl" />
+        </div>} />
+      {words.length ? (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">{found.length ? `${found.length} section${found.length === 1 ? '' : 's'} match “${q.trim()}”` : ''}</p>
+          {found.length ? found.map((s) => <Fold key={s.id} s={s} open onToggle={() => {}} badge={hasCo ? (s.tab === 'me' ? 'My settings' : 'Company') : undefined} fixed />)
+            : <div className="surface"><Empty icon="search">No settings match “{q.trim()}”. Try a simpler word, like “logo”, “password” or “rate”.</Empty></div>}
+        </div>
+      ) : (
+        <>
+          {hasCo && <Tabs value={cur} onChange={(v) => setTab(v as TabId)} tabs={[{ id: 'me', label: 'My settings' }, { id: 'co', label: 'Company' }]} />}
+          {cur === 'co' && <p className="text-xs text-muted -mt-1 mb-3">Changes here apply to everyone in the company.</p>}
+          <div className="space-y-3">
+            {main.map((s) => <Fold key={s.id} s={s} open={open.includes(s.id)} flash={flash === s.id} onToggle={() => toggle(s.id)} />)}
+          </div>
+          {rare.length > 0 && (
+            <div className="mt-5">
+              <button onClick={() => setMore((m) => !m)} aria-expanded={more} className="flex items-center gap-1 text-sm text-muted hover:text-fg px-1">
+                {more ? 'Fewer options' : `More options (${rare.length})`}
+                <Icon name="keyboard_arrow_down" size={18} className={cls('transition-transform duration-300', more && 'rotate-180')} />
+              </button>
+              {more && <div className="space-y-3 mt-3 feed-in">{rare.map((s) => <Fold key={s.id} s={s} open={open.includes(s.id)} flash={flash === s.id} onToggle={() => toggle(s.id)} />)}</div>}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
+
+/** One folding section. Its contents load the first time it opens and stay loaded, so typing isn’t lost when you fold it. */
+function Fold({ s, open, onToggle, badge, flash, fixed }: { s: Section; open: boolean; onToggle: () => void; badge?: string; flash?: boolean; fixed?: boolean }) {
+  const [loaded, setLoaded] = useState(open);
+  const [settled, setSettled] = useState(open);
+  useEffect(() => { if (open) setLoaded(true); else setSettled(false); }, [open]);
+  return (
+    <section id={'sec-' + s.id} className={cls('surface scroll-mt-20 md:scroll-mt-4 transition-shadow duration-500', flash && 'ring-2 ring-brand/50')}>
+      <button type="button" aria-expanded={open} onClick={fixed ? undefined : onToggle}
+        className={cls('w-full flex items-center gap-3.5 px-5 py-4 text-left rounded-[var(--radius)]', !fixed && 'hover:bg-panel/50')}>
+        <span className="h-10 w-10 rounded-xl bg-soft text-brand grid place-items-center shrink-0"><Icon name={s.icon} size={21} filled={open} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 font-medium">{s.title}{badge && <span className="text-[10.5px] font-normal text-muted rounded-full bg-panel px-2 py-0.5">{badge}</span>}</span>
+          <span className="block text-xs text-muted mt-0.5 truncate">{s.desc}</span>
+        </span>
+        {!fixed && <Icon name="keyboard_arrow_down" className={cls('text-muted shrink-0 transition-transform duration-300', open && 'rotate-180')} />}
+      </button>
+      <div className="grid transition-[grid-template-rows] duration-300 ease-out" style={{ gridTemplateRows: open ? '1fr' : '0fr', gridTemplateColumns: 'minmax(0, 1fr)' }}
+        onTransitionEnd={(e) => { if (e.target === e.currentTarget && open) setSettled(true); }}>
+        <div className="min-h-0 min-w-0" style={{ overflow: open && settled ? 'visible' : 'hidden' }} {...(!open ? { inert: '' } as any : {})}>
+          {loaded && (
+            <div className="border-t border-line/70 bg-panel/40 rounded-b-[var(--radius)] p-3 sm:p-4 space-y-5">
+              {s.parts.map((p) => (
+                <div key={p.id} id={'set-' + p.id} className="scroll-mt-20 md:scroll-mt-4 min-w-0">
+                  {p.title && <h4 className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2 px-1">{p.title}</h4>}
+                  {p.node}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DemoReset() {
+  return (
+    <Card title="Demo data">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <p className="text-muted">Everything in this browser goes back to the sample data. Nothing online is touched.</p>
+        <Btn variant="danger" onClick={async () => { if (await confirmDialog({ title: 'Reset all demo data?', message: 'Everything in this browser goes back to the sample data.', danger: true, confirmLabel: 'Reset', typeToConfirm: 'RESET' })) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn>
+      </div>
+    </Card>
+  );
+}
+
+const CO_FIELDS: [string, string, string?][] = [
+  ['name', 'Company name'], ['legal_name', 'Legal name', 'Used in the copyright line at the bottom of every page. Leave empty to use the company name.'],
+  ['tagline', 'Tagline'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email'],
+];
 
 function General() {
   const { settings, saveSettings, audit } = useApp();
   const [s, setS] = useState(settings);
   const co = (k: string, v: string) => setS({ ...s, company: { ...s.company, [k]: v } });
   const qt = (k: string, v: any) => setS({ ...s, quote: { ...s.quote, [k]: v } });
+  // Only the fields on this form; the logo, slides etc. are saved elsewhere and must not be overwritten.
+  const mine = (x: typeof settings) => ({ company: Object.fromEntries(CO_FIELDS.map(([k]) => [k, (x.company as any)[k] || ''])), quote: x.quote, inactive_days: x.inactive_days, due_soon_days: x.due_soon_days, default_delivery_days: x.default_delivery_days, postcard_message: x.postcard_message });
+  const dirty = JSON.stringify(mine(s)) !== JSON.stringify(mine(settings));
+  const save = async () => { const m = mine(s); await saveSettings({ ...settings, ...m, company: { ...settings.company, ...m.company } }); await audit('edit', 'settings', 'app', 'Company and document settings'); toast('Saved'); };
+  const owner = ((s.company as any).legal_name || s.company.name || 'Company').trim().replace(/\.$/, '');
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <Card title="Company (used on quotations & postcards)">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <Card title="Company (used on quotations, postcards and the copyright line)">
         <div className="space-y-3">
-          <Field label="Company logo"><LogoUpload value={(s.company as any).logo} onChange={(v) => setS({ ...s, company: { ...s.company, logo: v } as any })} hint="PNG with a transparent background looks best. Shown on postcards. Click Save settings below to keep it." /></Field>
-          {(['name', 'tagline', 'address', 'phone', 'email'] as const).map((k) => <Field key={k} label={k}><Input value={(s.company as any)[k] || ''} onChange={(e) => co(k, e.target.value)} /></Field>)}
+          {CO_FIELDS.map(([k, label, hint]) => (
+            <Field key={k} label={label}>
+              <Input value={(s.company as any)[k] || ''} placeholder={k === 'legal_name' ? s.company.name : undefined} onChange={(e) => co(k, e.target.value)} />
+              {hint && <p className="text-[11px] text-muted mt-1">{hint} Shows as: <span className="text-fg">© {new Date().getFullYear()} {owner}. All rights reserved.</span></p>}
+            </Field>
+          ))}
+          <p className="text-[11px] text-muted">The logo is under Branding and slides.</p>
         </div>
       </Card>
-      <Card title="Quotation defaults">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Quotation prefix"><Input value={s.quote.prefix} onChange={(e) => qt('prefix', e.target.value)} /></Field>
-          <Field label="Order prefix"><Input value={s.quote.order_prefix} onChange={(e) => qt('order_prefix', e.target.value)} /></Field>
-          <Field label="Validity (days)"><Input type="number" value={s.quote.validity_days} onChange={(e) => qt('validity_days', +e.target.value)} /></Field>
-          <Field label="VAT %"><Input type="number" value={s.quote.vat_pct} onChange={(e) => qt('vat_pct', +e.target.value)} /></Field>
-          <Field label="Blank item rows"><Input type="number" value={s.quote.item_rows} onChange={(e) => qt('item_rows', +e.target.value)} /></Field>
-          <Field label="Footer" className="col-span-2"><Input value={s.quote.footer} onChange={(e) => qt('footer', e.target.value)} /></Field>
-          <Field label="Terms (one per line)" className="col-span-2"><Textarea rows={4} value={s.quote.terms.join('\n')} onChange={(e) => qt('terms', e.target.value.split('\n'))} /></Field>
-        </div>
-      </Card>
-      <Card title="Alerts & defaults">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Inactive customer after (days)"><Input type="number" value={s.inactive_days} onChange={(e) => setS({ ...s, inactive_days: +e.target.value })} /></Field>
-          <Field label="“Due soon” warning (days)"><Input type="number" value={s.due_soon_days} onChange={(e) => setS({ ...s, due_soon_days: +e.target.value })} /></Field>
-          <Field label="Default delivery time (days)"><Input type="number" value={s.default_delivery_days} onChange={(e) => setS({ ...s, default_delivery_days: +e.target.value })} /></Field>
-          <Field label="Default postcard message" className="col-span-2"><Textarea rows={3} value={s.postcard_message} onChange={(e) => setS({ ...s, postcard_message: e.target.value })} /></Field>
-        </div>
-      </Card>
-      <div className="lg:col-span-2 flex justify-between items-center">
-        {DEMO ? <Btn variant="danger" onClick={async () => { if (await confirmDialog({ title: 'Reset all demo data?', message: 'Everything in this browser goes back to the sample data.', danger: true, confirmLabel: 'Reset', typeToConfirm: 'RESET' })) { db.resetLocal(); location.href = '/login'; } }}>Reset demo data</Btn> : <span />}
-        <Btn variant="primary" onClick={async () => { await saveSettings(s); await audit('edit', 'settings', 'app', 'General settings'); toast('Saved'); }}>Save settings</Btn>
+      <div className="space-y-4">
+        <Card title="Quotation defaults">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Quotation prefix"><Input value={s.quote.prefix} onChange={(e) => qt('prefix', e.target.value)} /></Field>
+            <Field label="Order prefix"><Input value={s.quote.order_prefix} onChange={(e) => qt('order_prefix', e.target.value)} /></Field>
+            <Field label="Validity (days)"><Input type="number" value={s.quote.validity_days} onChange={(e) => qt('validity_days', +e.target.value)} /></Field>
+            <Field label="VAT %"><Input type="number" value={s.quote.vat_pct} onChange={(e) => qt('vat_pct', +e.target.value)} /></Field>
+            <Field label="Blank item rows"><Input type="number" value={s.quote.item_rows} onChange={(e) => qt('item_rows', +e.target.value)} /></Field>
+            <Field label="Footer" className="col-span-2"><Input value={s.quote.footer} onChange={(e) => qt('footer', e.target.value)} /></Field>
+            <Field label="Terms (one per line)" className="col-span-2"><Textarea rows={4} value={s.quote.terms.join('\n')} onChange={(e) => qt('terms', e.target.value.split('\n'))} /></Field>
+          </div>
+        </Card>
+        <Card title="Alerts & defaults">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Inactive customer after (days)"><Input type="number" value={s.inactive_days} onChange={(e) => setS({ ...s, inactive_days: +e.target.value })} /></Field>
+            <Field label="“Due soon” warning (days)"><Input type="number" value={s.due_soon_days} onChange={(e) => setS({ ...s, due_soon_days: +e.target.value })} /></Field>
+            <Field label="Default delivery time (days)"><Input type="number" value={s.default_delivery_days} onChange={(e) => setS({ ...s, default_delivery_days: +e.target.value })} /></Field>
+            <Field label="Default postcard message" className="col-span-2"><Textarea rows={3} value={s.postcard_message} onChange={(e) => setS({ ...s, postcard_message: e.target.value })} /></Field>
+          </div>
+        </Card>
+      </div>
+      <div className={cls('lg:col-span-2 flex justify-end items-center gap-3', dirty && 'sticky bottom-3 z-10')}>
+        {dirty && <span className="text-xs text-muted rounded-full bg-bg/90 px-3 py-1 shadow-sm">Unsaved changes</span>}
+        {dirty && <Btn onClick={() => setS(settings)}>Undo changes</Btn>}
+        <Btn variant="primary" disabled={!dirty} onClick={save}>Save company settings</Btn>
       </div>
     </div>
   );
@@ -98,7 +243,7 @@ function Rates() {
   const [d, setD] = useState(today()); const [r, setR] = useState(String(currentRate)); const [note, setNote] = useState('');
   const sorted = [...rates].sort((a, b) => (a.effective_date < b.effective_date ? 1 : -1));
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <Card title="Set new exchange rate">
         <p className="text-sm text-muted mb-3">Current: <b className="text-fg">1 USD = {currentRate.toLocaleString()} KHR</b>. Existing quotations, orders and imported sales keep the rate that was in effect on their date.</p>
         <div className="grid grid-cols-2 gap-3">
@@ -167,7 +312,7 @@ function Users() {
   const groups = Array.from(new Set(customers.map((c) => c.group_name || '').filter(Boolean)));
 
   return (
-    <div className="grid lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
       <div className="space-y-3">
         <Card title="Users" bodyClass="p-1">
           {users.map((u) => <button key={u.id} onClick={() => setSelId(u.id)} className={`w-full text-left px-3 py-2 rounded-md text-sm ${u.id === selId ? 'bg-fg text-bg' : 'hover:bg-panel'}`}>
@@ -343,7 +488,7 @@ function Security() {
     await audit('disable_2fa', 'user', me!.id);
   }
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <MyProfile />
       <Card title="2-factor login (authenticator app)">
         <p className="text-sm mb-3">Status: {enabled ? <Badge tone="ok">enabled</Badge> : <Badge>off</Badge>}</p>

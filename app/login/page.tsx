@@ -8,6 +8,7 @@ import { Btn, Input, Field } from '@/components/ui';
 import { Toggles } from '@/components/Shell';
 import { loginSlides, smallOf } from '@/lib/slides';
 import { Slider } from '@/components/Slider';
+import { Copyright } from '@/components/Copyright';
 import type { Profile } from '@/lib/types';
 
 export default function Login() {
@@ -93,7 +94,8 @@ export default function Login() {
             {settings.company.tagline && <div className="text-xs opacity-80 hidden sm:block">{settings.company.tagline}</div>}</div>
         </div>
       </div>
-      <div className="relative -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none bg-canvas grid place-items-center px-4 py-8 lg:p-10">
+      <div className="relative -mt-6 lg:mt-0 rounded-t-3xl lg:rounded-none bg-canvas flex flex-col px-4 pt-8 pb-5 lg:px-10 lg:pt-10 lg:pb-6">
+      <div className="flex-1 grid place-items-center">
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center">
           <div className="text-2xl font-semibold tracking-tight text-balance display">Welcome back</div>
@@ -123,6 +125,8 @@ export default function Login() {
         )}
         <Toggles compact />
       </div>
+      </div>
+      <Copyright className="text-center pt-8" />
       </div>
     </div>
   );

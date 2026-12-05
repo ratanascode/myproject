@@ -18,11 +18,14 @@ export function useNotifications() {
   const { orders, quotations, customers } = useData(['orders', 'quotations', 'customers']);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
+  const [sv, setSv] = useState(0);
   useEffect(() => {
     db.all<Task>('tasks', 30_000).then(setTasks).catch(() => {});
     db.all<Comment>('comments', 30_000).then(setComments).catch(() => {});
+    db.all('samples', 60_000).then(() => setSv((n) => n + 1)).catch(() => {});
     return cache.subscribe((t) => {
       if (t === 'tasks') setTasks(cache.get('tasks') || []);
+      if (t === 'samples') setSv((n) => n + 1);
       if (t === 'comments') { const r = cache.get('comments'); if (r) setComments(r); else db.all<Comment>('comments').then(setComments).catch(() => {}); }
     });
   }, []);
@@ -74,9 +77,13 @@ export function useNotifications() {
     if (+td.slice(8, 10) <= 3) for (const r of (me.prefs?.reports || []) as any[]) {
       if (r.monthly) out.push({ id: `rep:${r.id}:${td.slice(0, 7)}`, at: td.slice(0, 7) + '-01', tone: 'info', title: 'Monthly report ready to share', detail: r.name, href: `/reports?r=${r.id}` });
     }
+    for (const sm of (cache.get('samples') || []) as any[]) {
+      if (sm.status === 'out' && sm.return_by && sm.return_by < td && (me.role === 'admin' || sm.given_by === me.id))
+        out.push({ id: 'smp' + sm.id, at: sm.return_by, tone: 'warn', title: `${sm.kind === 'book' ? 'Sample book' : 'Hanger'} not returned yet`, detail: `${cname.get(sm.customer_id) || ''} · due ${sm.return_by}`, href: '/samples?filter=overdue' });
+    }
     const rank = { bad: 0, warn: 1, info: 2 };
     return out.sort((a, b) => rank[a.tone] - rank[b.tone] || (a.at < b.at ? 1 : -1));
-  }, [me, orders, quotations, customers, tasks, comments, settings.due_soon_days, can]);
+  }, [me, orders, quotations, customers, tasks, comments, sv, settings.due_soon_days, can]);
 }
 
 export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' }) {

@@ -1,0 +1,94 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
+import { useApp } from '@/lib/store';
+import { useData } from '@/lib/useData';
+import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
+import { AddStock, GiveSample, KIND, SampleList, stockLabel, StockRow, useSamples, withoutBook } from '@/components/Samples';
+import { today } from '@/lib/utils';
+import type { SampleKind } from '@/lib/types';
+
+export default function SamplesPage() {
+  const { can, money } = useApp();
+  const { customers, collections, products, sales } = useData(['customers', 'collections', 'products', 'sales']);
+  const { samples, stock, missing } = useSamples();
+  const [tab, setTab] = useState('out');
+  const [q, setQ] = useState('');
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [status, setStatus] = useState('out');
+  const [give, setGive] = useState<null | { customerId?: string; collectionId?: string; kind?: SampleKind }>(null);
+  const [add, setAdd] = useState(false);
+  const [covCol, setCovCol] = useState('');
+  useEffect(() => { const p = new URLSearchParams(location.search); if (p.get('tab')) setTab(p.get('tab')!); if (p.get('c')) setCovCol(p.get('c')!); if (p.get('filter') === 'overdue') { setTab('out'); setStatus('overdue'); } }, []);
+
+  const cols = useMemo(() => new Map(collections.map((c) => [c.id, c])), [collections]);
+  const prods = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const cname = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
+  const td = today();
+  // the newest collection that has a sample book
+  const bookCols = useMemo(() => collections.filter((c) => c.active !== false && stock.some((s) => s.kind === 'book' && s.collection_id === c.id)).sort((a, b) => ((a.created_at || '') < (b.created_at || '') ? 1 : -1)), [collections, stock]);
+  const cov = covCol || bookCols[0]?.id || '';
+  const coverage = useMemo(() => (cov ? withoutBook(cov, customers, sales, samples) : null), [cov, customers, sales, samples]);
+
+  if (!can('customers')) return <Denied />;
+  const list = samples.filter((s) => (!kinds.length || kinds.includes(s.kind))
+    && (status === 'all' || (status === 'overdue' ? s.status === 'out' && s.return_by && s.return_by < td : s.status === status))
+    && (!q || `${cname.get(s.customer_id) || ''} ${cols.get(s.collection_id || '')?.name || ''} ${prods.get(s.product_id || '')?.name || ''}`.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (a.given_on < b.given_on ? 1 : -1));
+  const outN = samples.filter((s) => s.status === 'out').length;
+  const overdue = samples.filter((s) => s.status === 'out' && s.return_by && s.return_by < td).length;
+  const low = stock.filter((s) => s.in_stock <= s.low_at).length;
+  const outOf = (st: typeof stock[number]) => samples.filter((s) => s.status === 'out' && s.kind === st.kind && s.collection_id === st.collection_id && (s.product_id || null) === (st.product_id || null)).reduce((a, s) => a + (s.qty || 1), 0);
+
+  return (
+    <div>
+      <PageHeader title="Samples" subtitle={`${outN} with customers${overdue ? ` · ${overdue} overdue` : ''} · ${stock.reduce((a, s) => a + s.in_stock, 0)} in stock`}
+        actions={<>{can('products', 'edit') && <Btn onClick={() => setAdd(true)}>+ Add stock</Btn>}<Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn></>} />
+      {missing && <div className="surface px-4 py-3 mb-4 text-sm">Samples need a small database update. Ask the admin to run <code>supabase/migrations/010_collections_samples.sql</code> in Supabase → SQL Editor.</div>}
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'out', label: `With customers (${outN})` }, { id: 'stock', label: `Stock${low ? ` · ${low} low` : ''}` }, { id: 'coverage', label: 'Who doesn’t have the newest book' }]} />
+
+      {tab === 'out' && <>
+        <div className="flex flex-wrap gap-2 mb-3 items-center">
+          <Input placeholder="Search customer, collection or design…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+          <MultiSelect label="Type" value={kinds} onChange={setKinds} options={[{ value: 'book', label: 'Sample book' }, { value: 'hanger', label: 'Hanger' }]} />
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="out">With customer</option><option value="overdue">Return overdue</option><option value="returned">Returned</option><option value="lost">Lost</option><option value="all">All</option></Select>
+        </div>
+        <div className="surface px-5 py-2">{list.length ? <SampleList list={list} /> : <Empty icon={samples.length ? 'search' : 'box'} action={!samples.length ? <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn> : null}>{samples.length ? 'No samples match.' : 'No samples recorded yet. Each sample book or hanger you give to a customer appears here.'}</Empty>}</div>
+      </>}
+
+      {tab === 'stock' && (
+        <div className="grid lg:grid-cols-2 gap-4 items-start">
+          {(['book', 'hanger'] as SampleKind[]).map((k) => {
+            const rows = stock.filter((s) => s.kind === k).sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods)));
+            return (
+              <Card key={k} title={<span>{KIND[k]}s <span className="text-muted font-normal text-xs">{rows.reduce((a, s) => a + s.in_stock, 0)} in stock</span></span>}>
+                {rows.length ? <ul className="divide-y divide-line">{rows.map((st) => <StockRow key={st.id} st={st} out={outOf(st)} label={<><Link href={`/products/collections/${st.collection_id}`} className="font-medium hover:underline">{cols.get(st.collection_id || '')?.name || 'Collection'}</Link>{st.product_id && <span className="text-muted"> · {prods.get(st.product_id)?.name}</span>}<span className="text-xs text-muted"> · {cols.get(st.collection_id || '')?.brand}</span></>} />)}</ul>
+                  : <p className="text-sm text-muted">No {KIND[k].toLowerCase()}s counted yet. Use “+ Add stock”.</p>}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'coverage' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted">Collection</span>
+            <Select value={cov} onChange={(e) => setCovCol(e.target.value)}>{!bookCols.length && <option value="">No sample books in stock yet</option>}{bookCols.map((c, i) => <option key={c.id} value={c.id}>{c.brand} · {c.name}{i === 0 ? ' (newest)' : ''}</option>)}</Select>
+          </div>
+          {coverage ? <Card title={<span>{coverage.has.length} of {coverage.regular} regular customers have the {cols.get(cov)?.name} book</span>}>
+            <div className="h-2.5 rounded-full bg-panel overflow-hidden mb-4"><div className="h-full rounded-full bg-chart" style={{ width: `${coverage.regular ? (Math.min(coverage.has.length, coverage.regular) / coverage.regular) * 100 : 0}%` }} /></div>
+            {coverage.missing.length ? <div className="overflow-x-auto"><table className="tbl">
+              <thead><tr><th>Customer</th><th>Group</th><th className="num">Bought, last 12 months</th><th /></tr></thead>
+              <tbody>{coverage.missing.map((c) => <tr key={c.id}><td><Link className="hover:underline font-medium" href={`/customers/${c.id}`}>{c.name}</Link></td><td className="text-muted">{c.group_name || '—'}</td><td className="num">{money(coverage.spend.get(c.id) || 0)}</td><td className="text-right"><Btn className="h-7 text-xs" onClick={() => setGive({ customerId: c.id, collectionId: cov, kind: 'book' })}>Give book</Btn></td></tr>)}</tbody>
+            </table></div> : <p className="text-sm text-muted">Every regular customer has this book. 👏</p>}
+            <p className="text-xs text-muted mt-3">Regular customers are those who bought something in the last 12 months.</p>
+          </Card> : <Card><p className="text-sm text-muted">Count your sample books on the Stock tab first. The newest collection with a book appears here.</p></Card>}
+        </div>
+      )}
+
+      {give && <GiveSample {...give} onClose={() => setGive(null)} />}
+      {add && <AddStock onClose={() => setAdd(false)} />}
+    </div>
+  );
+}

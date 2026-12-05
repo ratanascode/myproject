@@ -87,7 +87,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const [s] = await db.list('settings', { id: 'app' }).catch(() => []);
     if (s?.value && Object.keys(s.value).length) {
       applySettings(s.value);
-      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline, logo: s.value.company?.logo }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance, brand_color: s.value.brand_color, skin: s.value.skin, login_slides: s.value.slides?.login })); } catch {}
+      try { localStorage.setItem('crm:branding', JSON.stringify({ company: { name: s.value.company?.name, tagline: s.value.company?.tagline, logo: s.value.company?.logo, legal_name: s.value.company?.legal_name }, labels: { app_name: s.value.labels?.app_name }, appearance: s.value.appearance, brand_color: s.value.brand_color, skin: s.value.skin, login_slides: s.value.slides?.login })); } catch {}
       return;
     }
     if (!loggedIn && supabase) {

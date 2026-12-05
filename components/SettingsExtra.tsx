@@ -21,8 +21,7 @@ export function AppearanceSettings() {
   const set = (patch: Partial<Appearance>) => setAppearance({ ...appearance, ...patch });
   const options = [{ id: 'auto', name: 'A different photo each day' }, ...BACKGROUNDS.map((b) => ({ id: b.id, name: b.name })), { id: 'none', name: 'No photo' }];
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-      <Card title="Background photo">
+    <Card title="Background photo">
         {skin === 'lavender' && <p className="text-sm text-muted mb-3 rounded-lg bg-soft px-3 py-2">The Lavender theme uses a plain soft background. These photos show with the Monochrome theme.</p>}
         <div className={cls('grid grid-cols-2 sm:grid-cols-4 gap-3', skin === 'lavender' && 'opacity-60')}>
           {options.map((o) => {
@@ -59,15 +58,10 @@ export function AppearanceSettings() {
           </div>
         )}
       </Card>
-      <div className="space-y-4">
-        {me?.role === 'admin' && <BrandCard />}
-        <InstallCard />
-      </div>
-    </div>
   );
 }
 
-function BrandCard() {
+export function BrandCard() {
   const { settings, saveSettings, audit } = useApp();
   const cur = settings.brand_color || '';
   const logo = (settings.company as any).logo as string | undefined;
@@ -337,7 +331,7 @@ export function BackupSettings() {
   const last = settings.last_backup;
   const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 864e5) : null;
   return (
-    <div className="grid lg:grid-cols-2 gap-4 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       <Card title="Download a backup">
         <div className="space-y-4 text-sm">
           <p>Last backup: {last ? <b>{new Date(last).toLocaleDateString()} ({days === 0 ? 'today' : `${days} days ago`})</b> : <b className="text-warn">never</b>}</p>

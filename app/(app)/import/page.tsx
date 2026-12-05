@@ -8,9 +8,10 @@ import { useApp } from '@/lib/store';
 import { db, uid } from '@/lib/db';
 import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, Select, Tabs } from '@/components/ui';
 import { MONTHS, cls, fmtUSD, rateOn } from '@/lib/utils';
-import type { Customer, ImportRecord, ImportTemplate, Profile, Sale } from '@/lib/types';
+import type { Collection, Customer, ImportRecord, ImportTemplate, Product, Profile, Sale } from '@/lib/types';
+import { USES } from '@/lib/catalog';
 
-type Kind = 'sales' | 'customers';
+type Kind = 'sales' | 'customers' | 'products';
 const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: string[] }[]> = {
   sales: [
     { k: 'invoice_no', label: 'Invoice No.', syn: ['invoice', 'inv', 'invoice no', 'bill', 'doc no', 'លេខវិក្កយបត្រ'] },
@@ -24,6 +25,18 @@ const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: strin
     { k: 'amount', label: 'Amount (USD)', syn: ['amount', 'total', 'line total', 'value', 'sales', 'ចំនួនទឹកប្រាក់'] },
     { k: 'cost', label: 'Cost (USD)', syn: ['cost', 'cogs'] },
     { k: 'sales_person', label: 'Sales person (name/email)', syn: ['sales person', 'salesperson', 'rep', 'sales rep', 'staff'] },
+  ],
+  products: [
+    { k: 'brand', label: 'Brand', req: true, syn: ['brand', 'supplier', 'mill', 'ម៉ាក'] },
+    { k: 'collection', label: 'Collection', req: true, syn: ['collection', 'book', 'range', 'series', 'sample book'] },
+    { k: 'design', label: 'Design', req: true, syn: ['design', 'design name', 'pattern', 'quality', 'article', 'item', 'name', 'product'] },
+    { k: 'code', label: 'Design code', syn: ['code', 'design code', 'sku', 'item code', 'article no', 'ref'] },
+    { k: 'colour', label: 'Colour', syn: ['colour', 'color', 'colourway', 'colorway', 'shade', 'ពណ៌'] },
+    { k: 'colour_code', label: 'Colour code', syn: ['colour code', 'color code', 'colour no', 'color no', 'shade no'] },
+    { k: 'use', label: 'Use', syn: ['use', 'usage', 'application', 'type', 'category'] },
+    { k: 'price', label: 'Price (USD)', syn: ['price', 'unit price', 'selling price', 'rate', 'តម្លៃ'] },
+    { k: 'unit', label: 'Unit', syn: ['unit', 'uom'] },
+    { k: 'cost', label: 'Cost (USD)', syn: ['cost', 'buying price'] },
   ],
   customers: [
     { k: 'name', label: 'Name', req: true, syn: ['name', 'customer', 'customer name', 'shop'] },
@@ -83,7 +96,7 @@ export default function ImportPage() {
     setTemplates(await db.list('import_templates'));
     setHistory((await db.list<ImportRecord>('imports')).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
   };
-  useEffect(() => { loadMeta(); }, []);
+  useEffect(() => { loadMeta(); const k = new URLSearchParams(location.search).get('kind'); if (k === 'products' || k === 'customers' || k === 'sales') setKind(k); }, []);
 
   const table: any[][] = useMemo(() => {
     if (!file || !sheet) return [];
@@ -114,6 +127,13 @@ export default function ImportPage() {
 
   async function preview() {
     const [sales, customers, profiles] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers'), db.list<Profile>('profiles')]);
+    const pmeta = { cols: new Map<string, Collection>(), designs: new Map<string, Product>() };
+    if (kind === 'products') {
+      const [cs, ps] = await Promise.all([db.list<Collection>('collections').catch(() => [] as Collection[]), db.list<Product>('products')]);
+      cs.forEach((c) => pmeta.cols.set(norm(c.brand) + '|' + norm(c.name), c));
+      ps.forEach((p) => { if (p.collection_id) pmeta.designs.set(p.collection_id + '|' + norm(p.name), p); });
+      setDupAction('overwrite');
+    }
     setExisting({ sales, customers, profiles });
     const col = (f: string) => headers.indexOf(mapping[f]);
     const out: Row[] = [];
@@ -137,6 +157,13 @@ export default function ImportPage() {
         if (d.amount == null) errors.push('Missing Amount (or Qty × Price)');
         d.customer = String(d.customer).trim(); d.brand = String(d.brand).trim();
         if (pd && d.invoice_no !== '' && invKeys.has(`${norm(d.invoice_no)}|${norm(d.customer)}|${pd}`)) dup = `Invoice ${d.invoice_no} already exists`;
+      } else if (kind === 'products') {
+        for (const k of ['brand', 'collection', 'design', 'code', 'colour', 'colour_code', 'unit']) d[k] = String(d[k] ?? '').trim();
+        for (const k of ['price', 'cost']) { const n = num(d[k]); if (Number.isNaN(n)) errors.push(`Bad number in ${k}`); d[k] = Number.isNaN(n) ? null : n; }
+        d.use = useName(d.use);
+        const ck = norm(d.brand) + '|' + norm(d.collection);
+        const col = pmeta.cols.get(ck);
+        if (col && pmeta.designs.has(col.id + '|' + norm(d.design))) dup = 'Design already exists: colours and price will be updated';
       } else {
         d.name = String(d.name).trim();
         const n = num(d.credit_limit); if (Number.isNaN(n)) errors.push('Bad credit limit'); d.credit_limit = Number.isNaN(n) ? null : n;
@@ -158,6 +185,14 @@ export default function ImportPage() {
       const created: string[] = []; const backup: any[] = [];
       const findPerson = (v: any) => { const s = norm(v); return s ? profiles.find((p) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
       const todo = rows.filter((r) => r.include && !r.errors.length && !(r.dup && (r.action || dupAction) === 'skip'));
+      if (kind === 'products') {
+        const res = await importCatalog(todo.map((r) => r.data), created, backup);
+        await db.insert('imports', { id: importId, filename: file!.name, kind, uploaded_by: me.id, uploaded_by_name: me.name, row_count: todo.length, created_ids: created, backup, created_at: new Date().toISOString() });
+        await audit('import', 'products', importId, `${file!.name}: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} updated`);
+        setRows(null); setFile(null); setTab('history'); loadMeta();
+        toast(`Imported: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} designs updated, ${res.colours} colours`, 'ok', { life: 8000 });
+        return;
+      }
       if (kind === 'customers') {
         const ins: any[] = [];
         for (const r of todo) {
@@ -211,7 +246,9 @@ export default function ImportPage() {
   }
 
   function sample(k: Kind) {
-    const ws = k === 'sales'
+    const ws = k === 'products'
+      ? XLSX.utils.aoa_to_sheet([['Brand', 'Collection', 'Design', 'Design code', 'Colour', 'Colour code', 'Use', 'Price', 'Unit'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Charcoal', '01', 'Upholstery', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Taupe', '02', 'Upholstery', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Fine', 'BC-300', 'Olive', '', 'Upholstery', 13.8, 'm'], ['Acacia Home', 'Linen Sheer', 'Linen Voile', '', 'Ivory', '', 'Sheers', 6.2, 'm']])
+      : k === 'sales'
       ? XLSX.utils.aoa_to_sheet([['Invoice No.', 'Date', 'Customer', 'Brand', 'Product', 'SKU', 'Quantity', 'Unit Price', 'Amount', 'Sales Person'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Angkor Foods', 'Fish Sauce 700ml', 'AF-101', 20, 1.1, 22, 'Dara'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Sun Paper', 'Toilet Roll 10-pack', 'SP-602', 10, 3.9, 39, 'Dara']])
       : XLSX.utils.aoa_to_sheet([['Name', 'Company', 'Contact Person', 'Phone', 'Telegram', 'Email', 'Address', 'Group', 'Payment Terms', 'Credit Limit', 'Sales Person', 'Tags', 'Notes'], ['Sokha Mini Mart', 'Sokha Co., Ltd.', 'Ms. Sokha', '012 345 678', '@sokhamart', '', 'Phnom Penh', 'Mini Mart', 'Net 15', 1000, 'Dara', 'VIP', '']]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, k); XLSX.writeFile(wb, `sample_${k}.xlsx`);
@@ -223,14 +260,14 @@ export default function ImportPage() {
 
   return (
     <div>
-      <PageHeader title={t('import')} subtitle="Excel (.xlsx) or CSV · customers and sales records" actions={<><Link href="/import/pdf"><Btn variant="primary">⤒ Quotes & invoices from PDF</Btn></Link><Btn onClick={() => sample('sales')}>Sample: sales</Btn><Btn onClick={() => sample('customers')}>Sample: customers</Btn></>} />
+      <PageHeader title={t('import')} subtitle="Excel (.xlsx) or CSV · sales records, customers and your price list" actions={<><Link href="/import/pdf"><Btn variant="primary">⤒ Quotes & invoices from PDF</Btn></Link><Btn onClick={() => sample('products')}>Sample: price list</Btn><Btn onClick={() => sample('sales')}>Sample: sales</Btn><Btn onClick={() => sample('customers')}>Sample: customers</Btn></>} />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'upload', label: 'Upload' }, { id: 'history', label: `Import history (${history.length})` }, { id: 'data', label: 'Sales by brand / month' }]} />
 
       {tab === 'upload' && (
         <div className="space-y-4">
           <Card title="1 · Choose file">
             <div className="flex flex-wrap gap-3 items-end">
-              <Field label="Data type"><Select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setRows(null); if (headers.length) autoMap(headers, e.target.value as Kind); }}><option value="sales">Sales records</option><option value="customers">Customers</option></Select></Field>
+              <Field label="Data type"><Select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setRows(null); if (headers.length) autoMap(headers, e.target.value as Kind); }}><option value="sales">Sales records</option><option value="customers">Customers</option><option value="products">Price list (collections, designs, colours)</option></Select></Field>
               <Field label="File"><input type="file" accept=".xlsx,.xls,.csv" className="text-sm" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></Field>
               {file && file.wb.SheetNames.length > 1 && <Field label="Sheet"><Select value={sheet} onChange={(e) => setSheet(e.target.value)}>{file.wb.SheetNames.map((s) => <option key={s}>{s}</option>)}</Select></Field>}
               {kind === 'sales' && <Field label="Date format in file"><Select value={dateOrder} onChange={(e) => setDateOrder(e.target.value as any)}><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></Select></Field>}
@@ -265,7 +302,7 @@ export default function ImportPage() {
               actions={<label className="text-xs flex gap-1 items-center"><input type="checkbox" checked={onlyErr} onChange={(e) => setOnlyErr(e.target.checked)} />Only problems</label>}>
               {nDup > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-sm rounded-md border border-warn/40 bg-warn/5 p-2">
-                  Duplicates ({kind === 'sales' ? 'same invoice no. + customer + date' : 'same name or phone'}):
+                  Duplicates ({kind === 'sales' ? 'same invoice no. + customer + date' : kind === 'products' ? 'same design in the same collection; “overwrite” updates it' : 'same name or phone'}):
                   {(['skip', 'overwrite', 'both'] as const).map((a) => <label key={a} className="flex items-center gap-1"><input type="radio" checked={dupAction === a} onChange={() => setDupAction(a)} />{a === 'both' ? 'keep both' : a}</label>)}
                   <span className="text-xs text-muted">(can be changed per row)</span>
                 </div>
@@ -341,4 +378,69 @@ function BrandMonth() {
       </div>
     </div>
   );
+}
+
+/** "upholstery", "UPH", "curtain" … → one of the four uses. */
+function useName(v: any): string {
+  const s = norm(v); if (!s) return '';
+  if (/blackout|black out|dim ?out/.test(s)) return 'Blackout';
+  if (/sheer|voile/.test(s)) return 'Sheers';
+  if (/drap|curtain/.test(s)) return 'Drapery';
+  if (/uph|sofa|furniture/.test(s)) return 'Upholstery';
+  return USES.find((u) => norm(u) === s) || String(v).trim();
+}
+
+/**
+ * Price list rows → collections and designs (colours collected inside each design).
+ * A collection's price is the price most of its designs have; designs with another price keep their own.
+ */
+async function importCatalog(rows: Record<string, any>[], created: string[], backup: any[]) {
+  const [cols, prods] = await Promise.all([db.list<Collection>('collections'), db.list<Product>('products')]);
+  const colBy = new Map(cols.map((c) => [norm(c.brand) + '|' + norm(c.name), c]));
+  const desBy = new Map(prods.filter((p) => p.collection_id).map((p) => [p.collection_id + '|' + norm(p.name), p]));
+  const mode = <T,>(xs: T[]) => { const m = new Map<T, number>(); xs.forEach((x) => m.set(x, (m.get(x) || 0) + 1)); return Array.from(m).sort((a, b) => b[1] - a[1])[0]?.[0]; };
+  // group rows: collection → design
+  const groups = new Map<string, { brand: string; name: string; designs: Map<string, Record<string, any>[]> }>();
+  rows.forEach((r) => {
+    const ck = norm(r.brand) + '|' + norm(r.collection);
+    const g = groups.get(ck) || { brand: r.brand, name: r.collection, designs: new Map() };
+    const dk = norm(r.design); g.designs.set(dk, [...(g.designs.get(dk) || []), r]); groups.set(ck, g);
+  });
+  const now = new Date().toISOString();
+  const newCols: any[] = [], newDesigns: any[] = [];
+  let updated = 0, colours = 0;
+  for (const [ck, g] of Array.from(groups)) {
+    const all = Array.from(g.designs.values()).flat();
+    let col = colBy.get(ck);
+    if (!col) {
+      const designPrices = Array.from(g.designs.values()).map((rs) => mode(rs.map((r) => r.price).filter((x) => x != null)));
+      col = { id: uid(), brand: g.brand, name: g.name, price: mode(designPrices.filter((x) => x != null)) ?? null, use: mode(all.map((r) => r.use).filter(Boolean)) || null, unit: mode(all.map((r) => r.unit).filter(Boolean)) || 'm', active: true, created_at: now } as Collection;
+      newCols.push(col); colBy.set(ck, col); created.push('collections:' + col.id);
+    }
+    for (const [dk, rs] of Array.from(g.designs)) {
+      const cs = rs.filter((r) => r.colour).map((r) => ({ name: r.colour, ...(r.colour_code ? { code: String(r.colour_code) } : {}) }));
+      const price = mode(rs.map((r) => r.price).filter((x) => x != null)) as number | undefined;
+      const use = mode(rs.map((r) => r.use).filter(Boolean)) as string | undefined;
+      const ex = desBy.get(col.id + '|' + dk);
+      if (ex) {
+        const have = new Set((ex.colours || []).map((c) => norm(c.name)));
+        const add = cs.filter((c) => !have.has(norm(c.name)));
+        const patch: any = { colours: [...(ex.colours || []), ...add], updated_at: now };
+        if (price != null) { patch.price = price; patch.price_own = price !== col.price; }
+        if (rs[0].code && !ex.sku) patch.sku = rs[0].code;
+        backup.push({ table: 'products', row: ex });
+        await db.update('products', ex.id, patch);
+        if (price != null && price !== ex.price) await db.insert('price_history', { product_id: ex.id, sku: ex.sku, old_price: ex.price, new_price: price, changed_at: now }).catch(() => {});
+        updated++; colours += add.length;
+      } else {
+        const seen = new Set<string>(); const uniq = cs.filter((c) => (seen.has(norm(c.name)) ? false : (seen.add(norm(c.name)), true)));
+        const d = { id: uid(), brand: col.brand, collection_id: col.id, sku: rs.find((r) => r.code)?.code || '', name: rs[0].design, colours: uniq, use: use && use !== col.use ? use : null,
+          unit: rs.find((r) => r.unit)?.unit || col.unit || '', price: price ?? col.price ?? 0, price_own: price != null && price !== col.price, cost: rs.find((r) => r.cost != null)?.cost ?? null, active: true, updated_at: now };
+        newDesigns.push(d); desBy.set(col.id + '|' + dk, d as any); created.push('products:' + d.id); colours += uniq.length;
+      }
+    }
+  }
+  if (newCols.length) await db.insert('collections', newCols);
+  if (newDesigns.length) await db.insert('products', newDesigns);
+  return { newCols: newCols.length, newDesigns: newDesigns.length, updated, colours };
 }

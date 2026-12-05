@@ -19,7 +19,7 @@ export function AutomationSettings() {
     toast('Rules saved');
   }
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
       <Card title="Automatic follow-ups">
         <p className="text-sm text-muted mb-4">Each rule adds a follow-up task for the right sales person, so nothing is forgotten. Rules run once a day when someone opens the app, and never add the same task twice.</p>
         <ul className="space-y-2.5">

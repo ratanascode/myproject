@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { Copyright } from './Copyright';
 import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -33,6 +34,7 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/customers/compare', key: 'compare', mod: 'customers', icon: 'trending_up', group: 'customers' },
   { href: '/postcards', key: 'postcards', mod: 'postcards', icon: 'mail', group: 'customers' },
   { href: '/products', key: 'products', mod: 'products', icon: 'inventory_2', group: 'selling' },
+  { href: '/samples', key: 'samples', mod: 'customers', icon: 'menu_book', group: 'selling' },
   { href: '/quotations', key: 'quotations', mod: 'quotations', icon: 'request_quote', group: 'selling' },
   { href: '/orders', key: 'orders', mod: 'orders', icon: 'local_shipping', group: 'selling' },
   { href: '/documents', key: 'documents', mod: 'orders', icon: 'folder_open', group: 'selling' },
@@ -213,13 +215,13 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             </div>
             {nav(false)}
             {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="btn-fx w-full flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><Icon name="edit" size={18} />Customize this page and the menu</button>}
-            {!install.installed && <Link href="/settings?tab=appearance" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
+            {!install.installed && <Link href="/settings?tab=install" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
             <Toggles />
           </div>
         </div>
       )}
 
-      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8"><EditBar />{children}</main>
+      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8 flex flex-col"><EditBar /><div className="flex-1 min-w-0">{children}</div><Copyright className="mt-12 pt-4 border-t border-line/50 text-center" /></main>
 
       <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (

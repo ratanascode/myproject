@@ -8,17 +8,18 @@ import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, PageSkeleton
 import { useReducedMotion } from '@/components/motion';
 import { useChartColors } from '@/lib/useChartColors';
 import { Blocks } from '@/components/Rearrange';
+import { designFinder, useOf } from '@/lib/catalog';
 import { toast } from '@/components/Toast';
 import { addDays, cls, download, MONTHS, toCSV, today } from '@/lib/utils';
 import type { Sale } from '@/lib/types';
 
 type Measure = 'amount' | 'qty' | 'margin' | 'invoices' | 'customers';
-type Group = 'brand' | 'customer' | 'group' | 'sales_person' | 'product' | 'month' | 'quarter' | 'year';
+type Group = 'brand' | 'collection' | 'design' | 'use' | 'customer' | 'group' | 'sales_person' | 'product' | 'month' | 'quarter' | 'year';
 type Compare = 'none' | 'last_year' | 'previous';
 interface Report { id: string; name: string; measure: Measure; group: Group; compare: Compare; period: string; from?: string; to?: string; chart: 'bar' | 'line' | 'table'; top: number; monthly?: boolean }
 
 const MEASURE: Record<Measure, string> = { amount: 'Sales ($)', qty: 'Quantity', margin: 'Margin ($)', invoices: 'Number of invoices', customers: 'Number of customers' };
-const GROUP: Record<Group, string> = { brand: 'Brand', customer: 'Customer', group: 'Customer group', sales_person: 'Sales person', product: 'Product', month: 'Month', quarter: 'Quarter', year: 'Year' };
+const GROUP: Record<Group, string> = { brand: 'Brand', collection: 'Collection', design: 'Design', use: 'Use (upholstery, drapery…)', customer: 'Customer', group: 'Customer group', sales_person: 'Sales person', product: 'Product', month: 'Month', quarter: 'Quarter', year: 'Year' };
 const PERIOD: Record<string, string> = { this_month: 'This month', last_month: 'Last month', this_quarter: 'This quarter', this_year: 'This year', last_year: 'Last year', last_12: 'Last 12 months', custom: 'Custom dates' };
 const TIME: Group[] = ['month', 'quarter', 'year'];
 const BLANK: Report = { id: '', name: '', measure: 'amount', group: 'brand', compare: 'last_year', period: 'this_year', chart: 'bar', top: 15 };
@@ -27,6 +28,7 @@ const PRESETS: (Omit<Report, 'id'>)[] = [
   { ...BLANK, name: 'Monthly sales vs last year', group: 'month', chart: 'line', period: 'this_year' },
   { ...BLANK, name: 'Top customers, last 12 months', group: 'customer', compare: 'previous', period: 'last_12', top: 20 },
   { ...BLANK, name: 'Sales people this quarter', group: 'sales_person', period: 'this_quarter' },
+  { ...BLANK, name: 'Collections this year vs last year', group: 'collection' },
 ];
 
 function range(r: Report, td = today()): [string, string] {
@@ -46,7 +48,7 @@ const shiftYear = (d: string, n: number) => `${+d.slice(0, 4) + n}${d.slice(4)}`
 
 export default function Reports() {
   const { can, me, money, savePrefs, theme, settings } = useApp();
-  const { sales, customers, profiles, loading } = useData(['sales', 'customers', 'profiles']);
+  const { sales, customers, profiles, products, collections, loading } = useData(['sales', 'customers', 'profiles', 'products', 'collections']);
   const saved: Report[] = me?.prefs?.reports || [];
   const [r, setR] = useState<Report>(saved[0] || { ...PRESETS[0], id: '' });
   useEffect(() => { const id = new URLSearchParams(location.search).get('r'); const x = saved.find((s) => s.id === id); if (x) setR(x); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,11 +64,16 @@ export default function Reports() {
       : r.compare === 'previous' ? (() => { const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; return [addDays(from, -days), addDays(from, -1)] as [string, string]; })() : null;
     const cname = new Map(customers.map((c) => [c.id, c]));
     const pname = new Map(profiles.map((p) => [p.id, p.name]));
+    const find = designFinder(products);
+    const colById = new Map(collections.map((c) => [c.id, c]));
     // for time groups, the comparison period lines up month-by-month
     const key = (s: Sale, shift = 0): string => {
       const d = shift ? shiftYear(s.date, shift) : s.date;
       switch (r.group) {
         case 'brand': return s.brand;
+        case 'collection': { const d = find(s); const c = colById.get(d?.collection_id || ''); return c ? `${c.name}` : 'Not in a collection'; }
+        case 'design': { const d = find(s); return d ? d.name : s.product || s.sku || '—'; }
+        case 'use': { const d = find(s); return (d && useOf(d, colById.get(d.collection_id || ''))) || 'Use not set'; }
         case 'customer': return cname.get(s.customer_id)?.name || s.customer_name || '—';
         case 'group': return cname.get(s.customer_id)?.group_name || 'No group';
         case 'sales_person': return pname.get(s.sales_person || '') || 'Not assigned';
@@ -99,7 +106,7 @@ export default function Reports() {
     } else keys = keys.sort((a, b) => (cur.get(b) || 0) - (cur.get(a) || 0)).slice(0, r.top);
     const rows = keys.map((k) => ({ name: k, cur: cur.get(k) || 0, prev: prev.get(k) || 0 }));
     return { rows, from, to, cmp: cmp && r.group !== 'year' ? cmp : null, total: Array.from(cur.values()).reduce((a, b) => a + b, 0), prevTotal: Array.from(prev.values()).reduce((a, b) => a + b, 0) };
-  }, [r, sales, customers, profiles, mine, me]);
+  }, [r, sales, customers, profiles, products, collections, mine, me]);
 
   if (!can('dashboard')) return <Denied />;
   if (loading) return <PageSkeleton rows={8} />;

@@ -16,14 +16,14 @@ export function SetupChecklist() {
   if (me?.role !== 'admin' || me.prefs?.setup_hidden) return null;
   const y = new Date().getFullYear();
   const items = [
-    { done: !!(settings.company as any).logo && !/Mekong Trading/.test(settings.company.name), label: 'Add your company name and logo', href: '/settings?tab=appearance', cta: 'Brand' },
+    { done: !!(settings.company as any).logo && !/Mekong Trading/.test(settings.company.name), label: 'Add your company name and logo', href: '/settings?tab=brand', cta: 'Brand' },
     { done: rates.some((r) => r.effective_date >= `${y}-01-01`), label: `Set this year’s exchange rate (USD → KHR)`, href: '/settings?tab=rates', cta: 'Set rate' },
     { done: customers.length > 0 && !DEMO, label: 'Import your customers and sales', href: '/import', cta: 'Import' },
     { done: products.length > 0 && !DEMO, label: 'Upload your product price list (PDF)', href: '/products', cta: 'Products' },
     { done: profiles.length > 1, label: 'Add your sales staff and choose what they can see', href: '/settings?tab=users', cta: 'Add staff' },
     { done: quotations.some((q) => q.created_by === me.id), label: 'Make your first quotation', href: '/quotations/quick', cta: 'Quick quote' },
     { done: !!settings.last_backup, label: 'Download your first backup', href: '/settings?tab=backup', cta: 'Back up' },
-    { done: install.installed, label: 'Install the app on your phone', href: '/settings?tab=appearance', cta: 'How' },
+    { done: install.installed, label: 'Install the app on your phone', href: '/settings?tab=install', cta: 'How' },
   ];
   const n = items.filter((i) => i.done).length;
   if (n === items.length) return null;

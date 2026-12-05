@@ -32,6 +32,7 @@ When the app gets new features that need new tables, run the matching file from 
 - `007_staff_photos.sql` — profile photos for staff.
 - `008_live_team.sql` — team comments & @mentions, live updates, team leaderboard, customer portal (accept quotes online).
 - `009_new_look.sql` — photo storage for slides, and the theme and slides on the login page.
+- `010_collections_samples.sql` — fabric collections (designs with colours, collection prices), sample books and hangers, copyright name on the login page.
 - `003_public_branding.sql` — company name/look on the login screen and installed app; staff logins.
 
 ## Where things are

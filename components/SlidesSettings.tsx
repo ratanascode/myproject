@@ -91,7 +91,7 @@ export function SlidesSettings() {
         <Btn variant="primary" onClick={save}>Save slides</Btn>
       </div>
 
-      <div className="grid xl:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <Card title="Login page slides" actions={<Btn className="h-7 text-xs" onClick={() => setPick(() => (src: string) => L((x) => [...x, { id: uid(), image: src, title: 'New slide', text: '', on: true }]))}>+ Add slide</Btn>}>
           <div className="rounded-xl overflow-hidden h-56 mb-4">
             <Slider dark label="Preview" className="h-full" slides={login.filter((s) => s.on !== false).map((s) => (

@@ -19,6 +19,7 @@ import { Comments } from '@/components/Comments';
 import { Viewers } from '@/components/Viewers';
 import { AiCustomer, useAiEnabled } from '@/components/AiHelper';
 import { Blocks } from '@/components/Rearrange';
+import { CustomerSamples } from '@/components/Samples';
 import { Spark } from '@/components/Spark';
 import { statsFor } from '@/components/Peek';
 import { HEALTH_INFO } from '@/lib/insights';
@@ -202,6 +203,7 @@ export default function CustomerPage() {
               <TimelineList items={timeline.slice(0, 6)} money={money} />
             </Card>
         ) },
+        { id: 'samples', label: 'Samples', node: <CustomerSamples customer={c} /> },
         { id: 'comments', label: 'Team comments', node: <Comments entity="customer" id={c.id} profiles={profiles} /> },
         ...(aiOn ? [{ id: 'ai', label: 'AI helper', size: 'full' as const, node: <AiCustomer c={c} sales={cs} orders={open} quotations={cq} acts={acts} tasks={tasks} /> }] : []),
       ]} />}

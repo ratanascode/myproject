@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
     address: '#25, St. 271, Sangkat Tuol Tumpung, Phnom Penh, Cambodia',
     phone: '+855 12 345 678',
     email: 'sales@mekongtrading.example',
+    legal_name: '',
   },
   quote: {
     prefix: 'Q-', order_prefix: 'SO-', invoice_prefix: 'IV-', receipt_prefix: 'RC-', delivery_note_prefix: 'DN-', validity_days: 15, vat_pct: 10, item_rows: 12,

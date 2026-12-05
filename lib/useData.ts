@@ -3,17 +3,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cache, db } from './db';
 import { useApp } from './store';
 import { visibleCustomers, visibleSales, brandVisible } from './utils';
-import type { Customer, Order, Product, Profile, Quotation, Sale } from './types';
+import type { Collection, Customer, Order, Product, Profile, Quotation, Sale } from './types';
 
-type Need = 'customers' | 'sales' | 'products' | 'profiles' | 'quotations' | 'orders';
-type State = { loading: boolean; customers: Customer[]; sales: Sale[]; products: Product[]; profiles: Profile[]; quotations: Quotation[]; orders: Order[] };
+type Need = 'customers' | 'sales' | 'products' | 'profiles' | 'quotations' | 'orders' | 'collections';
+type State = { loading: boolean; customers: Customer[]; sales: Sale[]; products: Product[]; profiles: Profile[]; quotations: Quotation[]; orders: Order[]; collections: Collection[] };
 
 /** Data younger than this is shown without asking the server again; older data is shown at once and refreshed quietly. */
 const FRESH_MS = 15_000;
 
 function derive(me: Profile, want: Set<string>): State | null {
   const get = (t: string) => (want.has(t) ? cache.get(t) : []);
-  const raw = { customers: get('customers'), sales: get('sales'), products: get('products'), profiles: get('profiles'), quotations: get('quotations'), orders: get('orders') };
+  const raw = { customers: get('customers'), sales: get('sales'), products: get('products'), profiles: get('profiles'), quotations: get('quotations'), orders: get('orders'), collections: get('collections') };
   if (Object.values(raw).some((r) => r === null)) return null;
   const customers = raw.customers as Customer[];
   const visC = visibleCustomers(customers, me);
@@ -27,10 +27,11 @@ function derive(me: Profile, want: Set<string>): State | null {
     profiles: raw.profiles as Profile[],
     quotations: (raw.quotations as Quotation[]).filter((q) => !q.customer_id || ok.has(q.customer_id)),
     orders: (raw.orders as Order[]).filter((o) => ok.has(o.customer_id)),
+    collections: (raw.collections as Collection[]).filter((c) => brandVisible(c.brand, me)),
   };
 }
 
-const EMPTY: State = { loading: true, customers: [], sales: [], products: [], profiles: [], quotations: [], orders: [] };
+const EMPTY: State = { loading: true, customers: [], sales: [], products: [], profiles: [], quotations: [], orders: [], collections: [] };
 
 /** Loads tables (shared across pages) and applies the current user's visibility rules. */
 export function useData(need: Need[]) {
@@ -47,7 +48,7 @@ export function useData(need: Need[]) {
   const recompute = useCallback(() => { if (me) { const d = derive(me, want); if (d) setState(d); } }, [me, want]);
 
   const fetchAll = useCallback(async (maxAge: number) => {
-    await Promise.all(Array.from(want).map((t) => db.all(t, maxAge).catch(() => [])));
+    await Promise.all(Array.from(want).map((t) => db.all(t, maxAge).catch(() => { cache.fill(t, []); return []; })));
     recompute();
   }, [want, recompute]);
 

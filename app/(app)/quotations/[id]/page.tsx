@@ -3,13 +3,14 @@ import { deleteWithUndo } from '@/lib/undo';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { celebrate } from '@/components/Celebrate';
+import { coloursText, designLabel, lineCode } from '@/lib/catalog';
 import { ShareQuoteModal } from '@/components/ShareQuote';
 import { Comments } from '@/components/Comments';
 import { Viewers } from '@/components/Viewers';
 import { Blocks } from '@/components/Rearrange';
 import { CustomerMini } from '@/components/CustomerMini';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
@@ -22,7 +23,7 @@ import { SaveLayoutModal } from '@/components/LayoutModal';
 import { CustomerForm } from '@/components/CustomerForm';
 import { addDays, rateOn, today } from '@/lib/utils';
 import { nodesToPdf } from '@/lib/exporter';
-import type { GroupPrice, Layout, Quotation } from '@/lib/types';
+import type { Collection, Colour, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
 
 const TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
 
@@ -31,7 +32,7 @@ export default function QuotationEditor() {
   const sp = useSearchParams();
   const router = useRouter();
   const { t, can, me, settings, rates, money, audit } = useApp();
-  const { customers, products, profiles, quotations, sales, orders, loading, reload } = useData(['customers', 'products', 'profiles', 'quotations', 'sales', 'orders']);
+  const { customers, products, profiles, quotations, sales, orders, collections, loading, reload } = useData(['customers', 'products', 'profiles', 'quotations', 'sales', 'orders', 'collections']);
   const [editCust, setEditCust] = useState(false);
   const [q, setQ] = useState<Quotation | null>(null);
   const [grid, setGrid] = useState<Grid | null>(null);
@@ -118,10 +119,10 @@ export default function QuotationEditor() {
     if (miss.length) toast(`${c.name} has no ${miss.join(', ')} saved. Add them on the customer's page (Customers → ${c.name} → Edit) and they will fill in next time.`, 'info');
   }
 
-  function addProduct(pid: string) {
+  function addProduct(pid: string, colour?: Colour) {
     const p = products.find((x) => x.id === pid); if (!p) return;
     const gp = groupPrices.find((x) => x.product_id === p.id && x.group_name === customer?.group_name);
-    editor.current?.insertItem({ sku: p.sku, name: p.name, unit: p.unit || '', qty: 1, price: gp?.price ?? p.price });
+    editor.current?.insertItem({ sku: lineCode(p, colour), name: designLabel(p, colour?.name), unit: p.unit || collections.find((c) => c.id === p.collection_id)?.unit || '', qty: 1, price: gp?.price ?? p.price });
     setDirty(true);
   }
 
@@ -214,33 +215,46 @@ export default function QuotationEditor() {
         onSaved={(c) => { reload(); const g = fillBillTo(grid, c); if (g) { setGrid(g); setDirty(true); toast('Customer details updated on this quotation'); } }} />}
       {saveLayout && <SaveLayoutModal kind="quotation" grid={grid} values={layoutValues({ number: q.number, date: q.date, ref1: q.valid_until, customer, salesPerson: profiles.find((p) => p.id === q.sales_person)?.name || me?.name })}
         onClose={() => { setSaveLayout(false); db.list<Layout>('layouts', { kind: 'quotation' }).then(setLayouts); }} />}
-      {picker && <ProductPicker products={products} onPick={(id) => addProduct(id)} onClose={() => { setPicker(false); editor.current?.focus(); }} groupName={customer?.group_name} groupPrices={groupPrices} />}
+      {picker && <ProductPicker products={products} collections={collections} onPick={(id, colour) => addProduct(id, colour)} onClose={() => { setPicker(false); editor.current?.focus(); }} groupName={customer?.group_name} groupPrices={groupPrices} />}
       {convert && <ConvertModal onClose={() => setConvert(false)} q={q} items={totals.items} total={totals.total} products={products}
         onDone={async (orderId) => { await save({ status: 'converted' }); router.push(`/orders?highlight=${orderId}`); }} />}
     </div>
   );
 }
 
-function ProductPicker({ products, onPick, onClose, groupName, groupPrices }: { products: any[]; onPick: (id: string) => void; onClose: () => void; groupName?: string; groupPrices: GroupPrice[] }) {
+function ProductPicker({ products, collections, onPick, onClose, groupName, groupPrices }: { products: Product[]; collections: Collection[]; onPick: (id: string, colour?: Colour) => void; onClose: () => void; groupName?: string; groupPrices: GroupPrice[] }) {
   const [s, setS] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const [added, setAdded] = useState<string[]>([]);
-  const list = products.filter((p) => p.active !== false && (!s || `${p.sku} ${p.name} ${p.brand}`.toLowerCase().includes(s.toLowerCase()))).slice(0, 80);
+  const cols = new Map(collections.map((c) => [c.id, c]));
+  const terms = s.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = products.filter((p) => p.active !== false && (!terms.length || terms.every((t) => `${p.sku} ${p.name} ${p.brand} ${cols.get(p.collection_id || '')?.name || ''} ${coloursText(p.colours)}`.toLowerCase().includes(t)))).slice(0, 80);
+  const pick = (p: Product, c?: Colour) => { onPick(p.id, c); setAdded((a) => [...a, p.id + (c?.name || '')]); };
   return (
-    <Modal open onClose={onClose} title="Add products" wide footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
-      <Input autoFocus placeholder="Search SKU, name or brand…" value={s} onChange={(e) => setS(e.target.value)} className="mb-3"
-        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { onPick(list[0].id); setAdded([...added, list[0].id]); setS(''); } }} />
-      <table className="tbl">
-        <thead><tr><th>Brand</th><th>SKU</th><th>Name</th><th>Unit</th><th className="num">Price</th><th /></tr></thead>
+    <Modal open onClose={onClose} title="Add designs" wide footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+      <Input autoFocus placeholder="Search collection, design, colour or code…" value={s} onChange={(e) => { setS(e.target.value); setOpen(null); }} className="mb-3"
+        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { if (list[0].colours?.length) setOpen(list[0].id); else { pick(list[0]); setS(''); } } }} />
+      <div className="overflow-x-auto"><table className="tbl">
+        <thead><tr><th>Collection</th><th>Code</th><th>Design</th><th>Unit</th><th className="num">Price</th><th /></tr></thead>
         <tbody>{list.map((p) => {
           const gp = groupPrices.find((x) => x.product_id === p.id && x.group_name === groupName);
+          const col = cols.get(p.collection_id || '');
+          const n = added.filter((x) => x.startsWith(p.id)).length;
           return (
-            <tr key={p.id} className="cursor-pointer" onClick={() => { onPick(p.id); setAdded([...added, p.id]); }}>
-              <td className="text-muted">{p.brand}</td><td className="font-mono text-xs">{p.sku}</td><td>{p.name}</td><td>{p.unit}</td>
-              <td className="num">${(gp?.price ?? p.price).toFixed(2)}{gp && <span className="text-xs text-muted"> (group)</span>}</td>
-              <td className="text-right text-xs">{added.filter((x) => x === p.id).length ? `✓ ×${added.filter((x) => x === p.id).length}` : 'Add'}</td>
-            </tr>);
+            <React.Fragment key={p.id}>
+              <tr className="cursor-pointer" onClick={() => (p.colours?.length ? setOpen(open === p.id ? null : p.id) : pick(p))}>
+                <td className="text-muted">{col ? col.name : p.brand}</td><td className="font-mono text-xs">{p.sku}</td>
+                <td>{p.name}{(p.colours?.length || 0) > 0 && <span className="text-xs text-muted"> · {p.colours!.length} colours</span>}</td><td>{p.unit || col?.unit}</td>
+                <td className="num">${(gp?.price ?? p.price).toFixed(2)}{gp && <span className="text-xs text-muted"> (group)</span>}</td>
+                <td className="text-right text-xs whitespace-nowrap">{n ? `✓ ×${n}` : p.colours?.length ? 'Choose colour ▾' : 'Add'}</td>
+              </tr>
+              {open === p.id && <tr><td colSpan={6} className="bg-panel/60"><div className="flex flex-wrap gap-1.5 py-1">
+                {p.colours!.map((c) => <button key={c.name + c.code} onClick={() => pick(p, c)} className={'btn-fx h-8 px-3 rounded-full border text-sm ' + (added.includes(p.id + c.name) ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg hover:border-fg')}>{c.name}{c.code ? <span className="opacity-60 text-xs"> {c.code}</span> : null}</button>)}
+                <button onClick={() => pick(p)} className="btn-fx h-8 px-3 rounded-full border border-dashed border-line text-sm text-muted">No colour</button>
+              </div></td></tr>}
+            </React.Fragment>);
         })}</tbody>
-      </table>
+      </table></div>
     </Modal>
   );
 }
