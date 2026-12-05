@@ -3,9 +3,9 @@ export const LEVELS: Level[] = ['view', 'create', 'edit', 'delete', 'export'];
 
 export type Module =
   | 'dashboard' | 'customers' | 'products' | 'import' | 'quotations'
-  | 'orders' | 'postcards' | 'settings' | 'audit';
+  | 'orders' | 'postcards' | 'samples' | 'settings' | 'audit';
 export const MODULES: Module[] = [
-  'dashboard', 'customers', 'products', 'import', 'quotations', 'orders', 'postcards', 'settings', 'audit',
+  'dashboard', 'customers', 'products', 'import', 'quotations', 'orders', 'postcards', 'samples', 'settings', 'audit',
 ];
 
 export interface Visibility {
@@ -75,9 +75,6 @@ export interface Product {
 }
 export interface Colour { name: string; code?: string }
 export interface Collection { id: string; brand: string; name: string; use?: string | null; price?: number | null; unit?: string | null; notes?: string; active?: boolean; created_at?: string; updated_at?: string }
-export type SampleKind = 'book' | 'hanger';
-export interface SampleStock { id: string; kind: SampleKind; collection_id: string | null; product_id?: string | null; in_stock: number; low_at: number; notes?: string; created_at?: string }
-export interface Sample { id: string; stock_id?: string | null; kind: SampleKind; collection_id: string | null; product_id?: string | null; customer_id: string; qty: number; given_on: string; given_by?: string | null; return_by?: string | null; status: 'out' | 'returned' | 'lost'; returned_on?: string | null; note?: string; created_at?: string }
 
 export interface PriceHistory { id: string; product_id: string; sku: string; old_price: number; new_price: number; changed_at: string; }
 export interface GroupPrice { id: string; product_id: string; group_name: string; price: number; }
@@ -104,7 +101,7 @@ export interface Sale {
 export interface ImportRecord {
   id: string;
   filename: string;
-  kind: 'sales' | 'customers' | 'products';
+  kind: 'sales' | 'customers' | 'products' | 'samples';
   uploaded_by: string;
   uploaded_by_name?: string;
   row_count: number;
@@ -180,3 +177,49 @@ export interface Doc {
 }
 export interface Layout { id: string; name: string; kind: DocKind; grid: any; is_default?: boolean; created_by?: string; created_at?: string }
 export interface Comment { id: string; entity: 'customer' | 'quotation' | 'order'; entity_id: string; body: string; mentions: string[]; by: string; by_name: string; created_at: string }
+
+// ---------- Samples books ----------
+export interface SampleBook {
+  id: string;
+  code?: string; // ISBN or own code (barcode)
+  title: string;
+  subject?: string;
+  grade?: string;
+  publisher?: string;
+  photo?: string | null; // cover photo: web address or small data URL
+  low_stock?: number | null; // warn when the balance falls to this
+  notes?: string;
+  active?: boolean;
+  created_at?: string;
+}
+/** in = new samples received, delivered = given to a customer, returned = a customer gave back, adjust = stock count correction (qty may be negative) */
+export type SampleKind = 'in' | 'delivered' | 'returned' | 'adjust';
+export interface SampleMove {
+  id: string;
+  date: string; // yyyy-mm-dd
+  kind: SampleKind;
+  book_id: string;
+  customer_id?: string | null; // a Samples customer (sample_customers), not a CRM customer
+  qty: number;
+  photo?: string | null;
+  signature?: string | null; // small PNG data URL
+  received_by?: string; // name of the person who signed
+  note?: string;
+  by?: string;
+  by_name?: string;
+  import_id?: string | null;
+  created_at?: string;
+}
+/** Samples keeps its own customer list (schools, teachers, shops), separate from the CRM customers. */
+export interface SampleCustomer {
+  id: string;
+  name: string;
+  company?: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  notes?: string;
+  active?: boolean;
+  created_at?: string;
+}

@@ -109,7 +109,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (data.session && !(aal.data?.nextLevel === 'aal2' && aal.data?.currentLevel !== 'aal2')) pid = data.session.user.id;
     } else pid = localStorage.getItem('crm:session');
     if (pid) {
-      const p = await db.get<Profile>('profiles', pid);
+      let p: Profile | null = null;
+      try {
+        p = await db.get<Profile>('profiles', pid);
+        if (p && supabase) { const { mfa_secret, password, ...safe } = p as any; try { localStorage.setItem('crm:me-cache', JSON.stringify(safe)); } catch {} }
+      } catch (e) {
+        // no internet: open with the profile saved last time, so samples can still be recorded and synced later
+        try { const c = JSON.parse(localStorage.getItem('crm:me-cache') || 'null'); if (c?.id === pid) p = c; else throw e; } catch { throw e; }
+      }
       if (p && p.active !== false) {
         await loadSettings(true);
         setRates(await db.list('exchange_rates').catch(() => []));
@@ -132,10 +139,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meId]);
 
-  const skin: Skin = mySkin || (settings.skin === 'lavender' ? 'lavender' : 'mono');
+  const skin: Skin = mySkin || (settings.skin === 'mono' ? 'mono' : 'lavender');
   useEffect(() => {
     document.documentElement.dataset.skin = skin;
-    try { localStorage.setItem('crm:skin-default', settings.skin || 'mono'); } catch {}
+    try { localStorage.setItem('crm:skin-default', settings.skin || 'lavender'); } catch {}
   }, [skin, settings.skin]);
   // the brand colour belongs to the Monochrome theme; Lavender has its own violet
   useEffect(() => { applyBrand(skin === 'mono' ? settings.brand_color : null, theme === 'dark'); }, [settings.brand_color, theme, skin]);

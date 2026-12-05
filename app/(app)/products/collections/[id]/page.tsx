@@ -7,7 +7,6 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select, Textarea } from '@/components/ui';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
-import { CollectionSamples } from '@/components/Samples';
 import { coloursText, designFinder, parseColours, setCollectionPrice, USES } from '@/lib/catalog';
 import { addDays, cls, today } from '@/lib/utils';
 import type { Collection, Product } from '@/lib/types';
@@ -91,8 +90,6 @@ export default function CollectionPage() {
         </table></div> : <Empty icon="box" action={can('products', 'create') ? <Btn variant="primary" onClick={() => setPaste(true)}>Paste a list of designs</Btn> : null}>No designs in this collection yet.</Empty>}
         <p className="text-xs text-muted px-5 py-3 border-t border-line/70">Leave a design’s price empty to use the collection price. Colours: separate with commas, a colour code can go in brackets, e.g. “Charcoal (01), Taupe (02)”. Click any cell to change it.</p>
       </Card>
-
-      <CollectionSamples collection={col} designs={designs} customers={customers} sales={sales} />
 
       {paste && <PasteDesigns col={col} onClose={() => setPaste(false)} onDone={() => { setPaste(false); reload(); }} />}
     </div>

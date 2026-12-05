@@ -8,8 +8,8 @@ let push: ((t: T) => void) | null = null;
 let n = 0;
 
 /** Show a small message in the corner, e.g. toast('Saved') or toast('Import failed: …', 'bad'). */
-const COLUMN_MIGRATION: Record<string, string> = { colours: '010_collections_samples.sql', price_own: '010_collections_samples.sql', collection_id: '010_collections_samples.sql', accepted_at: '008_live_team.sql', accepted_by: '008_live_team.sql', contact_person: '004_customer_contact.sql', logo: '005_customer_logo.sql', avatar: '007_staff_photos.sql' };
-const MIGRATION: Record<string, string> = { collections: '010_collections_samples.sql', samples: '010_collections_samples.sql', sample_stock: '010_collections_samples.sql', comments: '008_live_team.sql', documents: '002_documents_layouts.sql', layouts: '002_documents_layouts.sql' };
+const COLUMN_MIGRATION: Record<string, string> = { colours: '012_collections.sql', price_own: '012_collections.sql', collection_id: '012_collections.sql', accepted_at: '008_live_team.sql', accepted_by: '008_live_team.sql', contact_person: '004_customer_contact.sql', logo: '005_customer_logo.sql', avatar: '007_staff_photos.sql' };
+const MIGRATION: Record<string, string> = { collections: '012_collections.sql', comments: '008_live_team.sql', documents: '002_documents_layouts.sql', layouts: '002_documents_layouts.sql' };
 
 export function toast(text: string, tone: Tone = 'ok', opts?: { action?: { label: string; onClick: () => void }; life?: number }) {
   // a missing table means a database update (supabase/migrations) has not been run yet
