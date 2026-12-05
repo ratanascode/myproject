@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { DEMO, db, supabase } from './db';
 import { translate, Lang } from './i18n';
 import type { ExchangeRate, Level, Module, Profile } from './types';
-import { DEFAULT_SETTINGS, seedDemo } from './seed';
+import { DEFAULT_SETTINGS, seedDemo, seedSamplesDemo } from './seed';
 import { fmtKHR, fmtUSD, rateOn, today } from './utils';
 import { Appearance, DEFAULT_APPEARANCE } from './backgrounds';
 import { applyBrand, applyFavicon } from './brand';
@@ -66,6 +66,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try { const k = localStorage.getItem('pref:skin'); if (k === 'mono' || k === 'lavender') setMySkinS(k); } catch {}
     (async () => {
       if (DEMO && !localStorage.getItem('crm:seeded')) await seedDemo();
+      if (DEMO) await seedSamplesDemo().catch(() => {});
       await loadSession();
       setReady(true);
     })();
@@ -109,14 +110,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (data.session && !(aal.data?.nextLevel === 'aal2' && aal.data?.currentLevel !== 'aal2')) pid = data.session.user.id;
     } else pid = localStorage.getItem('crm:session');
     if (pid) {
-      let p: Profile | null = null;
-      try {
-        p = await db.get<Profile>('profiles', pid);
-        if (p && supabase) { const { mfa_secret, password, ...safe } = p as any; try { localStorage.setItem('crm:me-cache', JSON.stringify(safe)); } catch {} }
-      } catch (e) {
-        // no internet: open with the profile saved last time, so samples can still be recorded and synced later
-        try { const c = JSON.parse(localStorage.getItem('crm:me-cache') || 'null'); if (c?.id === pid) p = c; else throw e; } catch { throw e; }
-      }
+      try { localStorage.removeItem('crm:me-cache'); } catch {}
+      const p = await db.get<Profile>('profiles', pid);
       if (p && p.active !== false) {
         await loadSettings(true);
         setRates(await db.list('exchange_rates').catch(() => []));

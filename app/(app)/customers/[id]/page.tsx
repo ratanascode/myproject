@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
+import { CustomerSamples } from '@/components/Samples';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Growth, Badge, Btn, Card, Crumbs, Denied, Empty, Input, Select, Tabs, Textarea, PageSkeleton } from '@/components/ui';
@@ -202,6 +203,7 @@ export default function CustomerPage() {
               <TimelineList items={timeline.slice(0, 6)} money={money} />
             </Card>
         ) },
+        ...(can('samples') ? [{ id: 'samples', label: 'Samples', node: <CustomerSamples customer={c} /> }] : []),
         { id: 'comments', label: 'Team comments', node: <Comments entity="customer" id={c.id} profiles={profiles} /> },
         ...(aiOn ? [{ id: 'ai', label: 'AI helper', size: 'full' as const, node: <AiCustomer c={c} sales={cs} orders={open} quotations={cq} acts={acts} tasks={tasks} /> }] : []),
       ]} />}

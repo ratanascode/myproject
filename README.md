@@ -33,9 +33,9 @@ When the app gets new features that need new tables, run the matching file from 
 - `008_live_team.sql` — team comments & @mentions, live updates, team leaderboard, customer portal (accept quotes online).
 - `009_new_look.sql` — photo storage for slides, and the theme and slides on the login page.
 - `003_public_branding.sql` — company name/look on the login screen and installed app; staff logins.
-- `010_samples.sql` — Samples books: books catalogue, sample records with photos and signatures, team access, live updates.
-- `011_samples_customers.sql` — Samples gets its own customer list, separate from the CRM customers (run after 010).
-- `012_collections.sql` — fabric collections (Brand → Collection → Design, colours inside a design, collection prices with per-design overrides) and the legal name for the copyright line (run after 011).
+- `012_collections.sql` — fabric collections (Brand → Collection → Design, colours inside a design, collection prices with per-design overrides) and the legal name for the copyright line.
+- `013_fabric_samples.sql` — fabric sample books and hangers: stock per collection, who has which sample, return-by dates; uses the Samples permission (run after 012).
+- (Updates 010 and 011 belonged to an earlier Samples books module that was removed. You don't need them; if you already ran them, their tables are simply unused.)
 
 ## Where things are
 
@@ -51,8 +51,8 @@ When the app gets new features that need new tables, run the matching file from 
 | Orders, deliveries, payments | `app/(app)/orders` |
 | Settings: rates, permissions matrix, visibility, targets, labels, 2FA | `app/(app)/settings` |
 | Activity log | `app/(app)/audit` |
-| Samples books: home, records, books, customer samples, monthly report + email draft, import (Excel/PDF/text) | `app/(app)/samples/…`, `components/samples/` |
-| Samples logic: balances, monthly report, email draft, offline queue | `lib/samples.ts` |
+| Fabric samples: books and hangers given to customers, stock, who doesn't have the newest book | `app/(app)/samples`, `components/Samples.tsx` |
+| Collections, designs and colours | `app/(app)/products/…`, `lib/catalog.ts` |
 | Data layer (Supabase or demo) | `lib/db.ts` |
 | Schema and RLS | `supabase/schema.sql` |
 
@@ -62,11 +62,9 @@ When the app gets new features that need new tables, run the matching file from 
 - **Telegram/email** sharing uses Telegram's share link and `mailto:`. Sending straight from a Telegram bot needs a bot token and a server function.
 - **Grid formulas** support `+ - * /`, `SUM/AVG/MIN/MAX/COUNT(range)`, cell references, and `RATE`.
 
-## Samples books
-- **Record on the phone**: Deliver / Return / New in / Correction, with book search or barcode/ISBN scan, a photo, and an optional customer signature.
-- **Balance** = opening + new in + returned − delivered (+ corrections). Low-stock warning per book.
-- **Samples customers**: a separate customer list just for samples (not the CRM customers): what each one received, returned and still holds.
-- **Monthly report**: by book, by customer, by team member; Excel and PDF; email draft (opens in the phone's mail app, or copy with tables). A reminder shows on the Samples home in the first week of each month.
-- **Import**: Excel/CSV, PDF (typed or scanned, via OCR) and pasted text such as `Math Grade 5, Sunrise School, 12`. Every import can be undone.
-- **Offline**: with Supabase connected, records saved without signal stay on the phone and are sent automatically when it is back online. Open the Samples pages once while online so the phone keeps a copy of them.
-- Staff need the **Samples** permission (Settings → Users & Permissions). Update 010 gives it to existing staff.
+## Fabric samples
+- **Sample books and hangers**: count how many you have for each collection. A hanger can be for one design or the whole collection.
+- **Give a sample** to a customer from the Samples page, the customer's page or the collection page, with an optional return-by date. Stock goes down by one; mark it Returned (stock goes back up) or Lost.
+- **Overdue returns** show in the notification bell.
+- **Who doesn't have the newest book**: regular customers (bought in the last 12 months) who haven't received the newest collection's book, biggest buyers first.
+- Staff need the **Samples** permission (Settings → Company → Team). Update 013 gives it to existing staff.
