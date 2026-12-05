@@ -115,6 +115,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     { kind: 'Setting', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', href: '', keywords: 'theme dark light night', run: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
     ...(['USD', 'KHR', 'BOTH'] as const).filter((c) => c !== currency).map((c) => ({ kind: 'Setting', label: c === 'USD' ? 'Show money in US dollars' : c === 'KHR' ? 'Show money in riel (៛)' : 'Show money in dollars and riel', href: '', keywords: 'currency usd khr riel dollar', run: () => setCurrency(c) })),
     { kind: 'Setting', label: 'Display settings', href: '/settings?tab=appearance', keywords: 'appearance currency theme dark background' },
+    ...(me?.role === 'admin' ? [{ kind: 'Setting', label: 'Assign sales people to customers', href: '/customers/assign', keywords: 'assign sales person salesperson territory unassigned owner' }] : []),
   ];
 
   const editMenu = (

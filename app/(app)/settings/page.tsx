@@ -3,6 +3,7 @@ import { deleteWithUndo } from '@/lib/undo';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useApp } from '@/lib/store';
 import { DEMO, db, supabase } from '@/lib/db';
@@ -55,7 +56,7 @@ export default function Settings() {
     { id: 'branding', tab: 'co', show: admin, icon: 'brush', title: 'Branding and slides', desc: 'Logo, brand colour, app icon, login page and Home slides',
       keys: 'logo brand colour color app icon favicon login welcome slides home slides slider news promotions new collections photos supporters', parts: [{ id: 'brand', node: <div className="max-w-xl"><BrandCard /></div> }, { id: 'slides', node: <SlidesSettings /> }] },
     { id: 'team', tab: 'co', show: admin, icon: 'groups', title: 'Team', desc: owner ? 'People, what each person can see and do, and sales targets' : 'Monthly sales targets',
-      keys: 'users staff people salespeople add user permissions roles access visibility matrix brands customers targets monthly goals quota', parts: [...(owner ? [{ id: 'people', title: 'People and permissions', node: <Users /> }] : []), { id: 'targets', title: 'Sales targets', node: <Targets /> }] },
+      keys: 'assign customers territory unassigned users staff people salespeople add user permissions roles access visibility matrix brands customers targets monthly goals quota', parts: [...(owner ? [{ id: 'assign', node: <Card><div className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted">Give customers to sales people in bulk: tick many at once, or drag them onto a person.</p><Link href="/customers/assign"><Btn variant="primary">Assign sales people</Btn></Link></div></Card> }, { id: 'people', title: 'People and permissions', node: <Users /> }] : []), { id: 'targets', title: 'Sales targets', node: <Targets /> }] },
     { id: 'selling', tab: 'co', show: admin, icon: 'sell', title: 'Selling', desc: 'Brand names and automatic follow-ups',
       keys: 'brands rename merge duplicates spelling automations automatic follow up follow-ups reminders tasks quotation sent', parts: [{ id: 'brands', title: 'Brands', node: <BrandSettings /> }, { id: 'automations', title: 'Automatic follow-ups', node: <AutomationSettings /> }] },
     { id: 'data', tab: 'co', show: admin && (owner || DEMO), icon: 'database', title: 'Data', desc: 'Download a backup, restore one' + (DEMO ? ', reset the demo' : ''),

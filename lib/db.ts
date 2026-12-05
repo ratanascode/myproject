@@ -151,6 +151,22 @@ export const db = {
       return out;
     });
   },
+  /** Give many rows the same change at once (e.g. assign 300 customers to one sales person). */
+  async updateIds(t: string, ids: string[], patch: any): Promise<void> {
+    if (!ids.length) return;
+    const set = new Set(ids);
+    mutate(t, (c) => c.map((r) => (set.has(r.id) ? { ...r, ...patch } : r)));
+    return tracked(t, async () => {
+      if (supabase) {
+        for (let i = 0; i < ids.length; i += 200) {
+          const { error } = await supabase.from(t).update(patch).in('id', ids.slice(i, i + 200));
+          if (error) throw error;
+        }
+        return;
+      }
+      writeLocal(t, readLocal(t).map((r) => (set.has(r.id) ? { ...r, ...patch } : r)));
+    });
+  },
   /** Update every row matching the filter (e.g. rename a brand everywhere). Returns rows changed (demo mode) or -1. */
   async updateWhere(t: string, f: Filter, patch: any): Promise<number> {
     mutate(t, (c) => c.map((r) => (match(r, f) ? { ...r, ...patch } : r)));

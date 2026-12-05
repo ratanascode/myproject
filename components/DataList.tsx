@@ -75,6 +75,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
       {bulk && selected.length > 0 && (
         <div className="surface px-4 py-2.5 flex flex-wrap items-center gap-2 text-sm sticky top-14 md:top-2 z-20">
           <span><b>{selected.length}</b> selected</span>
+          {selected.length < sorted.length && allOn && <button type="button" className="underline text-brand" onClick={() => setSel(new Set(sorted.map(rowKey)))}>Select all {sorted.length.toLocaleString()}</button>}
           {bulk(selected, () => setSel(new Set()))}
           <Btn variant="ghost" onClick={() => setSel(new Set())}>Clear</Btn>
         </div>

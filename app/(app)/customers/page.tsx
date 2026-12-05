@@ -10,6 +10,7 @@ import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, Select } fro
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { CustomerForm } from '@/components/CustomerForm';
 import { Person } from '@/components/Avatar';
+import { assignCustomers, salesPeople } from '@/components/AssignSales';
 import { MergeCustomersModal, findDuplicateGroups } from '@/components/CustomerMerge';
 import { cls, daysBetween, download, toCSV, today } from '@/lib/utils';
 import { ViewToggle, useViewMode } from '@/components/Board';
@@ -48,6 +49,7 @@ export default function Customers() {
   const stats = useMemo(() => statsFor(sales, settings.inactive_days || 60), [sales, settings.inactive_days]);
 
   const pname = new Map(profiles.map((p) => [p.id, p.name]));
+  const unassigned = customers.filter((c) => !c.assigned_to).length;
   const allGroups = Array.from(new Set(customers.map((c) => c.group_name).filter(Boolean))) as string[];
   const inactiveDays = settings.inactive_days || 60;
   const isInactive = (id: string) => { const l = stats.get(id)?.last; return !l || daysBetween(l, today()) > inactiveDays; };
@@ -59,7 +61,7 @@ export default function Customers() {
   const rows = customers
     .filter((c) => !dupView || dupIndex.has(c.id))
     .filter((c) => (!q || [c.name, c.company, c.contact_person, c.phone, c.telegram, c.email, ...(c.tags || [])].join(' ').toLowerCase().includes(q.toLowerCase()))
-      && (!groups.length || groups.includes(c.group_name || '')) && (!people.length || people.includes(c.assigned_to || ''))
+      && (!groups.length || groups.includes(c.group_name || '')) && (!people.length || people.includes(c.assigned_to || '__none'))
       && (!onlyInactive || isInactive(c.id)) && (!health.length || health.includes(stats.get(c.id)?.health || 'none')))
     .map((c) => ({ c, ytd: stats.get(c.id)?.ytd || 0, last: stats.get(c.id)?.last || '', st: stats.get(c.id) }))
     .sort((a, b) => (dupView ? dupIndex.get(a.c.id)! - dupIndex.get(b.c.id)! : 0));
@@ -92,7 +94,7 @@ export default function Customers() {
     payment_terms: { value: (r: typeof rows[number]) => r.c.payment_terms || '', save: (r: typeof rows[number], v: string) => save(r.c, { payment_terms: v }), placeholder: 'Add…' },
     group: { value: (r: typeof rows[number]) => r.c.group_name || '', save: (r: typeof rows[number], v: string) => save(r.c, { group_name: v }), placeholder: 'Add…', options: allGroups.map((g) => ({ value: g, label: g })) },
     credit_limit: { value: (r: typeof rows[number]) => r.c.credit_limit ? String(r.c.credit_limit) : '', save: (r: typeof rows[number], v: string) => save(r.c, { credit_limit: +v.replace(/[^\d.]/g, '') || 0 }), placeholder: 'Add…', type: 'text' },
-    ...(me?.role === 'admin' ? { sales_person: { value: (r: typeof rows[number]) => r.c.assigned_to || '', save: (r: typeof rows[number], v: string) => save(r.c, { assigned_to: v || null }), options: profiles.map((p) => ({ value: p.id, label: p.name })) } } : {}),
+    ...(me?.role === 'admin' ? { sales_person: { value: (r: typeof rows[number]) => r.c.assigned_to || '', save: (r: typeof rows[number], v: string) => save(r.c, { assigned_to: v || null }), options: salesPeople(profiles).map((p) => ({ value: p.id, label: p.name })) } } : {}),
   };
   const di = drawer ? rows.findIndex((r) => r.c.id === drawer) : -1;
 
@@ -107,12 +109,13 @@ export default function Customers() {
         actions={<>
           <ViewToggle value={view} onChange={setView} options={['list', 'gallery']} />
           {can('customers', 'export') && <Btn onClick={() => exportCsv()}>{t('export')} CSV</Btn>}
+          {me?.role === 'admin' && <Link href="/customers/assign"><Btn>Assign sales people{unassigned ? <span className="ml-1.5 rounded-full bg-warn/15 text-warn text-[11px] px-1.5">{unassigned} without</span> : null}</Btn></Link>}
           {can('customers', 'create') && <Btn variant="primary" onClick={() => setForm(true)}>+ {t('new')}</Btn>}
         </>} />
       <div className="flex flex-wrap gap-2 mb-4 items-center">
         <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <MultiSelect label={t('group')} options={allGroups.map((g) => ({ value: g, label: g }))} value={groups} onChange={setGroups} />
-        {me?.role === 'admin' && <MultiSelect label={t('sales_person')} options={profiles.map((p) => ({ value: p.id, label: p.name }))} value={people} onChange={setPeople} />}
+        {me?.role === 'admin' && <MultiSelect label={t('sales_person')} options={[{ value: '__none', label: 'No sales person' }, ...profiles.map((p) => ({ value: p.id, label: p.name }))]} value={people} onChange={setPeople} />}
         <MultiSelect label="Health" options={HEALTHS.map((h) => ({ value: h, label: HEALTH_INFO[h].label }))} value={health} onChange={setHealth} />
         <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={onlyInactive} onChange={(e) => setOnlyInactive(e.target.checked)} /> {t('inactive')} &gt; {inactiveDays}d</label>
         <div className="md:ml-auto flex flex-wrap gap-2 items-center"><SavedViews page="customers" state={{ q, groups, people, onlyInactive, health }} apply={(v) => { setQ(v.q); setGroups(v.groups); setPeople(v.people); setOnlyInactive(v.onlyInactive); setHealth(v.health || []); }} />{view === 'list' && <MultiSelect label="Columns" options={COLS.map((c) => ({ value: c, label: label(c) }))} value={cols} onChange={(v) => savePrefs({ customerCols: v.length ? COLS.filter((c) => v.includes(c)) : DEFAULT_COLS, customerColsV2: true })} />}</div>
@@ -127,7 +130,7 @@ export default function Customers() {
         ...health.map((h) => ({ label: HEALTH_INFO[h as Health].label, onRemove: () => setHealth(health.filter((x) => x !== h)) })),
         ...(q ? [{ label: `“${q}”`, onRemove: () => setQ('') }] : []),
         ...groups.map((g) => ({ label: g, onRemove: () => setGroups(groups.filter((x) => x !== g)) })),
-        ...people.map((pid) => ({ label: pname.get(pid) || 'Sales person', onRemove: () => setPeople(people.filter((x) => x !== pid)) })),
+        ...people.map((pid) => ({ label: pid === '__none' ? 'No sales person' : pname.get(pid) || 'Sales person', onRemove: () => setPeople(people.filter((x) => x !== pid)) })),
         ...(onlyInactive ? [{ label: `${t('inactive')} > ${inactiveDays}d`, onRemove: () => setOnlyInactive(false) }] : []),
       ]} />
       {view === 'gallery' && !dupView ? (
@@ -181,8 +184,8 @@ export default function Customers() {
         ]}
         bulk={canMerge || can('customers', 'export') || me?.role === 'admin' ? (selected, clear) => <>
           {canMerge && <Btn variant="primary" disabled={selected.length < 2} title={selected.length < 2 ? 'Tick at least 2 customers' : ''} onClick={() => { setMerging(selected.map((r) => r.c.id)); clear(); }}>Merge</Btn>}
-          {me?.role === 'admin' && <Select value="" aria-label="Assign sales person" onChange={async (e) => { const pid = e.target.value; if (!pid) return; for (const r of selected) await db.update('customers', r.c.id, { assigned_to: pid }); await audit('edit', 'customer', undefined, `${selected.length} assigned to ${pname.get(pid)}`); toast(`${selected.length} customers assigned to ${pname.get(pid)}`); clear(); }}>
-            <option value="">Assign to…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {me?.role === 'admin' && <Select value="" aria-label="Assign sales person" onChange={async (e) => { const v = e.target.value; if (!v) return; await assignCustomers(selected.map((r) => r.c), v === '__none' ? null : v, { audit, nameOf: (id) => (id ? pname.get(id) || 'someone' : 'no one'), onDone: reload }); clear(); }}>
+            <option value="">Give to sales person…</option>{salesPeople(profiles).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="__none">No sales person</option>
           </Select>}
           {can('customers', 'export') && <Btn onClick={() => exportCsv(selected)}>Export selected</Btn>}
         </> : undefined}

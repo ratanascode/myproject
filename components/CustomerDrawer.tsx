@@ -12,6 +12,7 @@ import { Badge, Btn } from './ui';
 import { Spark } from './Spark';
 import { CustomerLogo } from './CustomerLogo';
 import { Person } from './Avatar';
+import { SalesPersonSelect } from './AssignSales';
 import type { Activity, Customer, Order, Profile, Quotation, Task } from '@/lib/types';
 
 /** Customer details sliding in from the right; the list stays where it was. ↑ ↓ move to the next customer, Esc closes. */
@@ -19,7 +20,7 @@ export function CustomerDrawer({ c, stats, profiles, orders, quotations, onClose
   c: Customer | null; stats?: CustomerStats; profiles: Profile[]; orders: Order[]; quotations: Quotation[];
   onClose: () => void; onPrev?: () => void; onNext?: () => void;
 }) {
-  const { money, can, t } = useApp();
+  const { money, can, t, me } = useApp();
   const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [acts, setActs] = useState<Activity[]>([]);
@@ -77,7 +78,7 @@ export function CustomerDrawer({ c, stats, profiles, orders, quotations, onClose
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-semibold tracking-tight leading-tight">{x.name}</h2>
               <p className="text-sm text-muted">{[x.company !== x.name && x.company, x.group_name].filter(Boolean).join(' · ') || '—'}</p>
-              <div className="flex flex-wrap items-center gap-2 mt-1.5"><span title={h.hint}><Badge tone={h.tone}>{h.label}</Badge></span><Person p={profiles.find((p) => p.id === x.assigned_to)} fallback="" /></div>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5"><span title={h.hint}><Badge tone={h.tone}>{h.label}</Badge></span>{me?.role === 'admin' ? <SalesPersonSelect c={x} profiles={profiles} /> : <Person p={profiles.find((p) => p.id === x.assigned_to)} fallback="" />}</div>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
