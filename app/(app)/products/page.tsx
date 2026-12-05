@@ -10,7 +10,7 @@ import { Badge, Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader
 import { toast } from '@/components/Toast';
 import { PdfImport } from './PdfImport';
 import { NewCollection } from '@/components/NewCollection';
-import { coloursText, parseColours, USES, useOf } from '@/lib/catalog';
+import { coloursText, launchLabel, parseColours, USES, useOf } from '@/lib/catalog';
 import { cls, download, toCSV } from '@/lib/utils';
 import type { Collection, GroupPrice, PriceHistory, Product } from '@/lib/types';
 
@@ -125,13 +125,14 @@ export default function Products() {
             <section key={b} className="surface overflow-hidden">
               <header className="flex items-center justify-between px-5 py-3 border-b border-line/70"><h3 className="font-medium">{b}</h3><span className="text-xs text-muted">{(() => { const n = colRows.filter((c) => c.brand === b).length; return `${n} collection${n === 1 ? '' : 's'}`; })()}</span></header>
               <div className="overflow-x-auto"><table className="tbl">
-                <thead><tr><th>Collection</th><th>Use</th><th className="num">Collection price</th><th className="num">Designs</th><th className="num">Colours</th><th className="num">Own prices</th></tr></thead>
+                <thead><tr><th>Collection</th><th>Use</th><th>Launched</th><th className="num">Collection price</th><th className="num">Designs</th><th className="num">Colours</th><th className="num">Own prices</th></tr></thead>
                 <tbody>{colRows.filter((c) => c.brand === b).map((c) => {
                   const ds = designsOf.get(c.id) || [];
                   return (
                     <tr key={c.id} className="cursor-pointer" onClick={() => router.push(`/products/collections/${c.id}`)}>
-                      <td><Link href={`/products/collections/${c.id}`} className="font-medium hover:underline">{c.name}</Link>{c.active === false && <> <Badge tone="warn">removed</Badge></>}</td>
+                      <td><Link href={`/products/collections/${c.id}`} className="font-medium hover:underline">{c.name}</Link>{c.code && <span className="ml-2 text-[11px] text-muted font-mono">{c.code}</span>}{c.active === false && <> <Badge tone="warn">removed</Badge></>}</td>
                       <td>{c.use || <span className="text-muted">—</span>}</td>
+                      <td className="text-muted whitespace-nowrap">{launchLabel(c.launched) || '—'}</td>
                       <td className="num">{c.price != null ? <>{money(c.price)}{c.unit ? <span className="text-muted"> / {c.unit}</span> : null}</> : <span className="text-muted">—</span>}</td>
                       <td className="num">{ds.length}</td>
                       <td className="num">{ds.reduce((a, d) => a + (d.colours?.length || 0), 0)}</td>

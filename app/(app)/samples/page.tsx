@@ -6,6 +6,7 @@ import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
 import { AddStock, GiveSample, KIND, SampleList, stockLabel, StockRow, useSamples, withoutBook } from '@/components/Samples';
 import { today } from '@/lib/utils';
+import { byNewest, launchLabel } from '@/lib/catalog';
 import type { SampleKind } from '@/lib/types';
 
 export default function SamplesPage() {
@@ -26,7 +27,7 @@ export default function SamplesPage() {
   const cname = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const td = today();
   // the newest collection that has a sample book
-  const bookCols = useMemo(() => collections.filter((c) => c.active !== false && stock.some((s) => s.kind === 'book' && s.collection_id === c.id)).sort((a, b) => ((a.created_at || '') < (b.created_at || '') ? 1 : -1)), [collections, stock]);
+  const bookCols = useMemo(() => collections.filter((c) => c.active !== false && stock.some((s) => s.kind === 'book' && s.collection_id === c.id)).sort(byNewest), [collections, stock]);
   const cov = covCol || bookCols[0]?.id || '';
   const coverage = useMemo(() => (cov ? withoutBook(cov, customers, sales, samples) : null), [cov, customers, sales, samples]);
 
@@ -74,7 +75,7 @@ export default function SamplesPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">Collection</span>
-            <Select value={cov} onChange={(e) => setCovCol(e.target.value)}>{!bookCols.length && <option value="">No sample books in stock yet</option>}{bookCols.map((c, i) => <option key={c.id} value={c.id}>{c.brand} · {c.name}{i === 0 ? ' (newest)' : ''}</option>)}</Select>
+            <Select value={cov} onChange={(e) => setCovCol(e.target.value)}>{!bookCols.length && <option value="">No sample books in stock yet</option>}{bookCols.map((c, i) => <option key={c.id} value={c.id}>{c.brand} · {c.name}{c.launched ? ` · ${launchLabel(c.launched)}` : ''}{i === 0 ? ' (newest)' : ''}</option>)}</Select>
           </div>
           {coverage ? <Card title={<span>{coverage.has.length} of {coverage.regular} regular customers have the {cols.get(cov)?.name} book</span>}>
             <div className="h-2.5 rounded-full bg-panel overflow-hidden mb-4"><div className="h-full rounded-full bg-chart" style={{ width: `${coverage.regular ? (Math.min(coverage.has.length, coverage.regular) / coverage.regular) * 100 : 0}%` }} /></div>

@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select, Textarea } from '@/components/ui';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
-import { coloursText, designFinder, parseColours, setCollectionPrice, USES } from '@/lib/catalog';
+import { coloursText, designFinder, launchLabel, launchOf, parseColours, setCollectionPrice, USES } from '@/lib/catalog';
 import { addDays, cls, today } from '@/lib/utils';
 import { CollectionSamples } from '@/components/Samples';
 import type { Collection, Product } from '@/lib/types';
@@ -46,7 +46,7 @@ export default function CollectionPage() {
       <Crumbs items={[{ label: 'Products', href: '/products' }, { label: col.brand, href: `/products?tab=collections` }, { label: col.name }]} />
       <section className="surface p-5 vt-hero">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[240px] flex-1">
             <p className="text-sm text-muted">{col.brand}</p>
             {canEdit ? <input defaultValue={col.name} key={col.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== col.name) saveCol({ name: v }, 'name'); }}
               className="text-2xl font-semibold tracking-tight display bg-transparent outline-none border-b border-transparent focus:border-fg w-full max-w-xl" aria-label="Collection name" />
@@ -55,13 +55,17 @@ export default function CollectionPage() {
               <Badge tone="solid">{designs.filter((d) => d.active !== false).length} designs</Badge>
               <Badge>{designs.reduce((a, d) => a + (d.colours?.length || 0), 0)} colours</Badge>
               {own > 0 && <Badge tone="warn">{own} with their own price</Badge>}
+              {!canEdit && col.code && <Badge>Code {col.code}</Badge>}
+              {!canEdit && col.launched && <Badge>Launched {launchLabel(col.launched)}</Badge>}
               {col.active === false && <Badge tone="bad">removed</Badge>}
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 items-end w-full xl:w-auto xl:min-w-[640px]">
             <Field label="Use"><Select disabled={!canEdit} value={col.use || ''} onChange={(e) => saveCol({ use: e.target.value || null }, 'use')}><option value="">—</option>{USES.map((u) => <option key={u}>{u}</option>)}</Select></Field>
             <Field label="Unit"><Input disabled={!canEdit} defaultValue={col.unit || ''} key={'u' + col.unit} onBlur={(e) => { if (e.target.value !== (col.unit || '')) saveCol({ unit: e.target.value || null }, 'unit'); }} placeholder="m" className="!w-24" /></Field>
-            <Field label="Collection price (USD)" className="col-span-2"><PriceBox col={col} designs={designs} disabled={!canEdit} onDone={reload} /></Field>
+            <Field label="Collection price (USD)" className="col-span-2 sm:col-span-1"><PriceBox col={col} designs={designs} disabled={!canEdit} onDone={reload} /></Field>
+            {canEdit && <Field label="Collection code"><Input defaultValue={col.code || ''} key={'c' + col.code} onBlur={(e) => { const v = e.target.value.trim(); if (v !== (col.code || '')) saveCol({ code: v || null }, 'code'); }} placeholder="C00933" className="font-mono" /></Field>}
+            {canEdit && <Field label="Launched"><Input defaultValue={launchLabel(col.launched)} key={'l' + col.launched} onBlur={(e) => { const v = launchOf(e.target.value); if (v !== (col.launched || '')) saveCol({ launched: v || null }, 'launch date'); }} placeholder="Apr 2026" /></Field>}
           </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-5 pt-4 border-t border-line/70">

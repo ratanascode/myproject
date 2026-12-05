@@ -2,7 +2,44 @@ import { db } from './db';
 import type { Collection, Colour, Product, Sale } from './types';
 
 /** Fabric catalogue helpers: Brand → Collection → Design (with colours inside). */
-export const USES = ['Upholstery', 'Drapery', 'Blackout', 'Sheers'] as const;
+export const USES = ['Upholstery', 'Drapery', 'Sheers', 'Blackout', 'Dimout', 'Sun Block', 'Dual Purpose', 'Multi-purpose', 'Mix & Match'] as const;
+
+/** "upholstery", "UPH", "dual purpose", "Sheers 295 cm", "sunblock" … → one of the uses above (anything else is kept as written). */
+export function useName(v: any): string {
+  const s = String(v ?? '').toLowerCase().replace(/[^a-z0-9& ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (/dim ?out/.test(s)) return 'Dimout';
+  if (/black ?out/.test(s)) return 'Blackout';
+  if (/sun ?block|sunscreen/.test(s)) return 'Sun Block';
+  if (/dual/.test(s)) return 'Dual Purpose';
+  if (/multi/.test(s)) return 'Multi-purpose';
+  if (/mix/.test(s)) return 'Mix & Match';
+  if (/sheer|voile/.test(s)) return 'Sheers';
+  if (/drap|curtain/.test(s)) return 'Drapery';
+  if (/uph|sofa|furniture/.test(s)) return 'Upholstery';
+  return String(v).trim();
+}
+
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** Launch dates as written in price lists → "2016-04" (or "2025" when only the year is known).
+ *  Understands "Apr 2016", "Jun/22", "2025", "Q1 2009", "7/1/2023", Excel date numbers (44713) and real dates. */
+export function launchOf(v: any): string {
+  if (v == null || v === '') return '';
+  if (v instanceof Date && !isNaN(+v)) return v.toISOString().slice(0, 7);
+  let s = String(v).trim().replace(/^[‘'’`]+/, '');
+  if (/^\d{4,5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(+s) * 864e5).toISOString().slice(0, 7);
+  let m = s.match(/^(\d{4})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  if (/^\d{4}$/.test(s)) return s;
+  m = s.match(/^([A-Za-z]{3})[a-z]*[\s\/\-.']*(\d{2,4})$/);
+  if (m && MON.includes(m[1].toLowerCase())) { const y = m[2].length === 2 ? '20' + m[2] : m[2]; return `${y}-${String(MON.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}`; }
+  m = s.match(/^q([1-4])\s*(\d{4})$/i); if (m) return `${m[2]}-${String((+m[1] - 1) * 3 + 1).padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return `${m[3]}-${m[1].padStart(2, '0')}`;
+  m = s.match(/(19|20)\d{2}/); return m ? m[0] : '';
+}
+/** "2016-04" → "Apr 2016"; "2025" → "2025". */
+export const launchLabel = (l?: string | null) => { if (!l) return ''; const [y, mo] = l.split('-'); return mo ? `${MON[+mo - 1][0].toUpperCase()}${MON[+mo - 1].slice(1)} ${y}` : y; };
+/** Newest collections first: by launch date, then by when they were added. */
+export const byNewest = (a: Collection, b: Collection) => (b.launched || '').localeCompare(a.launched || '') || (b.created_at || '').localeCompare(a.created_at || '');
 
 /** "Charcoal (01), Taupe, Olive (03)" → colours. Separate with commas, new lines or " / ". */
 export function parseColours(text: string): Colour[] {

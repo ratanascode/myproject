@@ -3,7 +3,8 @@
 --   * collections (Brand → Collection → Design); designs keep their colours inside
 --   * a design uses its collection's price unless it has its own
 --   * the legal company name for the copyright line on the login page
--- Run once in Supabase → SQL Editor, after updates 10 and 11. Safe to run again.
+--   * the supplier's collection code and launch date
+-- Run in Supabase → SQL Editor. Safe to run again (run it again if you ran an earlier copy).
 -- =====================================================================
 
 create table if not exists collections (
@@ -19,6 +20,9 @@ create table if not exists collections (
   updated_at timestamptz
 );
 create index if not exists collections_brand on collections (lower(brand));
+-- the supplier's collection code and when it was launched (newest first for "who doesn't have the newest book")
+alter table collections add column if not exists code text;
+alter table collections add column if not exists launched text;   -- "2016-04", or "2025" when only the year is known
 alter table collections enable row level security;
 drop policy if exists co_sel on collections;
 create policy co_sel on collections for select to authenticated using (crm_brand_ok(brand));
