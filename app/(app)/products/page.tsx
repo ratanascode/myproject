@@ -10,6 +10,7 @@ import { Badge, Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader
 import { toast } from '@/components/Toast';
 import { PdfImport } from './PdfImport';
 import { NewCollection } from '@/components/NewCollection';
+import { StockLookup } from '@/components/StockLookup';
 import { coloursText, launchLabel, parseColours, USES, useOf } from '@/lib/catalog';
 import { cls, download, toCSV } from '@/lib/utils';
 import type { Collection, GroupPrice, PriceHistory, Product } from '@/lib/types';
@@ -102,7 +103,7 @@ export default function Products() {
           {can('products', 'create') && <Link href="/import?kind=products"><Btn>Import Excel</Btn></Link>}
           {can('products', 'create') && <Btn variant="primary" onClick={() => setNewCol({})}>+ Collection</Btn>}
         </>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'collections', label: `Collections (${collections.length})` }, { id: 'designs', label: 'Designs' }, ...(can('products', 'create') ? [{ id: 'pdf', label: 'Upload price list (PDF)' }] : []), { id: 'history', label: 'Price history' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'collections', label: `Collections (${collections.length})` }, { id: 'designs', label: 'Designs' }, { id: 'stock', label: 'Price & stock' }, ...(can('products', 'create') ? [{ id: 'pdf', label: 'Upload price list (PDF)' }] : []), { id: 'history', label: 'Price history' }]} />
 
       {(tab === 'collections' || tab === 'designs') && (
         <div className="flex flex-wrap gap-2 mb-3 items-center">
@@ -208,6 +209,7 @@ export default function Products() {
         </>
       )}
 
+      {tab === 'stock' && <StockLookup products={products} collections={collections} />}
       {tab === 'pdf' && <PdfImport existing={products} onDone={() => { reload(); setTab('designs'); }} />}
 
       {tab === 'history' && (
