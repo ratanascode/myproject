@@ -1,0 +1,28 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/800.css';
+@import '@fontsource/kantumruy-pro/khmer-400.css';
+@import '@fontsource/kantumruy-pro/khmer-600.css';
+@import '@fontsource/kantumruy-pro/khmer-700.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { background: #fbf7f2; color: #1f1a24; -webkit-tap-highlight-color: transparent; }
+input[type='number']::-webkit-inner-spin-button { opacity: .4; }
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #e7ddd3; border-radius: 9px; }
+
+/* Printing: only the element marked .print-area is printed. */
+.print-only { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; display: block !important; }
+  .no-print { display: none !important; }
+  @page { margin: 8mm; }
+}
+.receipt { width: 72mm; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: #000; }
