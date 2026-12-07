@@ -104,7 +104,7 @@ export interface Sale {
 export interface ImportRecord {
   id: string;
   filename: string;
-  kind: 'sales' | 'customers' | 'products';
+  kind: 'sales' | 'customers' | 'products' | 'samples';
   uploaded_by: string;
   uploaded_by_name?: string;
   row_count: number;

@@ -8,6 +8,7 @@ import { AddStock, GiveSample, KIND, SampleList, stockLabel, StockRow, useSample
 import { today } from '@/lib/utils';
 import { byNewest, launchLabel } from '@/lib/catalog';
 import type { SampleKind } from '@/lib/types';
+import { SampleImport } from '@/components/SampleImport';
 
 export default function SamplesPage() {
   const { can, money } = useApp();
@@ -19,6 +20,7 @@ export default function SamplesPage() {
   const [status, setStatus] = useState('out');
   const [give, setGive] = useState<null | { customerId?: string; collectionId?: string; kind?: SampleKind }>(null);
   const [add, setAdd] = useState(false);
+  const [imp, setImp] = useState(false);
   const [covCol, setCovCol] = useState('');
   useEffect(() => { const p = new URLSearchParams(location.search); if (p.get('tab')) setTab(p.get('tab')!); if (p.get('c')) setCovCol(p.get('c')!); if (p.get('filter') === 'overdue') { setTab('out'); setStatus('overdue'); } }, []);
 
@@ -44,7 +46,7 @@ export default function SamplesPage() {
   return (
     <div>
       <PageHeader title="Samples" subtitle={`${outN} with customers${overdue ? ` · ${overdue} overdue` : ''} · ${stock.reduce((a, s) => a + s.in_stock, 0)} in stock`}
-        actions={<>{can('samples', 'edit') && <Btn onClick={() => setAdd(true)}>+ Add stock</Btn>}{can('samples', 'create') && <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn>}</>} />
+        actions={<>{can('samples', 'create') && <Btn onClick={() => setImp(true)}>⤒ Import</Btn>}{can('samples', 'edit') && <Btn onClick={() => setAdd(true)}>+ Add stock</Btn>}{can('samples', 'create') && <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn>}</>} />
       {missing && <div className="surface px-4 py-3 mb-4 text-sm">Samples need a small database update. Ask the admin to run <code>supabase/migrations/013_fabric_samples.sql</code> in Supabase → SQL Editor.</div>}
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'out', label: `With customers (${outN})` }, { id: 'stock', label: `Stock${low ? ` · ${low} low` : ''}` }, { id: 'coverage', label: 'Who doesn’t have the newest book' }]} />
 
@@ -90,6 +92,7 @@ export default function SamplesPage() {
 
       {give && <GiveSample {...give} onClose={() => setGive(null)} />}
       {add && <AddStock onClose={() => setAdd(false)} />}
+      {imp && <SampleImport onClose={() => setImp(false)} />}
     </div>
   );
 }
