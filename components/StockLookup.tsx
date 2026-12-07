@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { supabase } from '@/lib/db';
 import { Swatch } from '@/components/Swatch';
-import { Empty, Input } from '@/components/ui';
+import { Btn, Empty, Input } from '@/components/ui';
+import { StockCard, type StockCardRow } from '@/components/StockCard';
+import { nodeToPng, downloadDataUrl } from '@/lib/exporter';
+import { toast } from '@/components/Toast';
 import type { Collection, Colour, Product } from '@/lib/types';
 import type { ColourStock } from '@/app/api/stock/route';
 
@@ -29,7 +32,14 @@ function webColour(list: ColourStock[], c: Colour) {
 
 /** Products → Price & stock: type what the customer wrote, see your price and the stock on the Acacia website. */
 export function StockLookup({ products, collections }: { products: Product[]; collections: Collection[] }) {
-  const { money } = useApp();
+  const { money, settings, audit } = useApp();
+  const [card, setCard] = useState<Hit[]>([]); // colours picked for the picture to send
+  const [cardPrice, setCardPrice] = useState(true);
+  const [busy, setBusy] = useState('');
+  const cardRef = useRef<HTMLDivElement>(null);
+  const hk = (h: Hit) => `${h.p.id}|${h.c.code || ''}|${h.c.name}`;
+  const inCard = (h: Hit) => card.some((x) => hk(x) === hk(h));
+  const toggle = (h: Hit) => setCard((l) => (l.some((x) => hk(x) === hk(h)) ? l.filter((x) => hk(x) !== hk(h)) : [...l, h]));
   const [q, setQ] = useState('');
   const [res, setRes] = useState<Record<string, Result>>({});
   const asked = useRef(new Set<string>());
@@ -79,23 +89,67 @@ export function StockLookup({ products, collections }: { products: Product[]; co
   function retry(k: string) { setRes((r) => { const n = { ...r }; delete n[k]; return n; }); setQ((x) => x + ' '); setTimeout(() => setQ((x) => x.trimEnd()), 0); }
 
   const shown = hits.filter((h) => designs.includes(h.p.id));
+  const stockOf = (h: Hit) => { const r = res[dKey(h)]; return r ? webColour(r.colours, h.c)?.w : undefined; };
+  const cardRows: StockCardRow[] = card.map((h) => ({ label: colourLabel(h.p.name, h.c), c: h.c, w: stockOf(h),
+    info: [h.p.width_cm ? `Width ${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · '),
+    price: cardPrice && h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : undefined }));
+  const waiting = card.some((h) => !stockOf(h) && (res[dKey(h)]?.loading || 0) > 0);
+  const company = settings.company.name, logo = (settings.company as any).logo as string | undefined;
+  const fileName = () => `stock_${card.map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 60)}.png`;
+
+  async function picture() {
+    if (!cardRef.current) throw new Error('no card');
+    await Promise.all(Array.from(cardRef.current.querySelectorAll('img')).map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+    return nodeToPng(cardRef.current, 2);
+  }
+  async function act(kind: 'png' | 'copy' | 'share') {
+    setBusy(kind);
+    try {
+      const url = await picture();
+      if (kind === 'png') downloadDataUrl(url, fileName());
+      else {
+        const blob = await (await fetch(url)).blob();
+        if (kind === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Picture copied: paste it in the Telegram chat (Ctrl+V)', 'ok'); }
+        else { const file = new File([blob], fileName(), { type: 'image/png' }); await navigator.share({ files: [file], title: 'Price & stock' }); }
+      }
+      audit('export', 'product', card[0]?.p.id || '', `Stock card PNG: ${card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}`);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') toast(kind === 'copy' ? 'This browser cannot copy pictures. Use “Save PNG” instead.' : 'Could not make the picture. Try “Save PNG”.', 'bad');
+    } finally { setBusy(''); }
+  }
+  const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] });
   return (
     <div className="space-y-3">
       <div className="card p-4">
         <label className="text-sm font-medium" htmlFor="stock-q">Design and colour, as the customer wrote it</label>
         <Input id="stock-q" autoFocus className="mt-1.5 !h-10 !text-base" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Moonglade 01-Cactus" />
-        <p className="text-xs text-muted mt-1.5">Stock comes live from the Acacia website: Belgium stock (ready in about 7–10 working days) and new production. Malaysia stock is not shown.</p>
+        <p className="text-xs text-muted mt-1.5">Stock comes live from the Acacia website: Belgium stock (ready in about 7–10 working days) and new production. Malaysia stock is not shown. Tick colours to make a picture (PNG) to send the customer; you can search again and tick more.</p>
       </div>
+      {card.length > 0 && (
+        <div className="card p-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">Picture for the customer: {card.length} colour{card.length === 1 ? '' : 's'}</span>
+          <span className="text-xs text-muted truncate max-w-[40ch]">{card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</span>
+          <label className="flex items-center gap-1.5 ml-auto"><input type="checkbox" checked={cardPrice} onChange={(e) => setCardPrice(e.target.checked)} />Show price</label>
+          {canShare && <Btn variant="primary" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}
+          <Btn variant={canShare ? undefined : 'primary'} disabled={!!busy || waiting} onClick={() => act('png')}>{busy === 'png' ? 'Making…' : waiting ? 'Checking stock…' : 'Save PNG'}</Btn>
+          {typeof ClipboardItem !== 'undefined' && <Btn disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
+          <Btn onClick={() => setCard([])}>Clear</Btn>
+        </div>
+      )}
+      {card.length > 0 && <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0 }}>
+        <StockCard ref={cardRef} rows={cardRows} company={company} contact={settings.company.phone} logo={logo} date={new Date().toISOString().slice(0, 10)} />
+      </div>}
       {!terms.length ? null : !hits.length ? <Empty>No colour matches “{q.trim()}”. Check the design name and colour, or import the catalogue first.</Empty> : (
         <div className="card overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-muted"><th className="p-3">Design and colour</th><th className="p-3 text-right">Price</th><th className="p-3">Belgium stock</th><th className="p-3">New production</th></tr></thead>
+            <thead><tr className="text-left text-xs text-muted"><th className="p-3 w-8"><span className="sr-only">Add to picture</span></th><th className="p-3">Design and colour</th><th className="p-3 text-right">Price</th><th className="p-3">Belgium stock</th><th className="p-3">New production</th></tr></thead>
             <tbody>
               {shown.map((h) => {
                 const r = res[dKey(h)]; const w = r ? webColour(r.colours, h.c)?.w : undefined;
                 const from = w?.updated || new Date().toISOString().slice(0, 10);
                 return (
                   <tr key={h.p.id + h.c.name + h.c.code} className="border-t border-line align-top">
+                    <td className="p-3 pr-0 pt-4"><input type="checkbox" checked={inCard(h)} onChange={() => toggle(h)} aria-label={`Add ${colourLabel(h.p.name, h.c)} to the picture`} title="Add to the picture for the customer" /></td>
                     <td className="p-3">
                       <div className="flex items-center gap-2"><Swatch c={h.c} size={32} />
                         <div><div className="font-medium">{colourLabel(h.p.name, h.c)}</div>
