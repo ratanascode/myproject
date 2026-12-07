@@ -70,6 +70,9 @@ export interface Product {
   collection_id?: string | null;
   colours?: Colour[];
   use?: string | null;
+  /** usable width in cm, and the fibre composition */
+  width_cm?: number | null;
+  composition?: string | null;
   /** false = the design uses its collection's price (kept in `price` automatically) */
   price_own?: boolean;
 }

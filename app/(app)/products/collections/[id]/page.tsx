@@ -90,7 +90,7 @@ export default function CollectionPage() {
           }}>+ Design</Btn></>}
         </div>} bodyClass="p-0">
         {shown.length ? <div className="overflow-x-auto"><table className="tbl">
-          <thead><tr><th>Code</th><th>Design</th><th>Colours</th><th>Use</th><th className="num">Price</th><th className="num">Sales 12 m</th><th /></tr></thead>
+          <thead><tr><th>Code</th><th>Design</th><th>Colours</th><th>Use</th><th>Width</th><th>Composition</th><th className="num">Price</th><th className="num">Sales 12 m</th><th /></tr></thead>
           <tbody>{shown.map((d) => <DesignRow key={d.id} d={d} col={col} sold={byDesign.get(d.id)?.amount || 0} canEdit={canEdit} canDelete={can('products', 'delete')} onChanged={reload} />)}</tbody>
         </table></div> : <Empty icon="box" action={can('products', 'create') ? <Btn variant="primary" onClick={() => setPaste(true)}>Paste a list of designs</Btn> : null}>No designs in this collection yet.</Empty>}
         <p className="text-xs text-muted px-5 py-3 border-t border-line/70">Leave a design’s price empty to use the collection price. Colours: separate with commas, a colour code can go in brackets, e.g. “Charcoal (01), Taupe (02)”. Click any cell to change it.</p>
@@ -142,6 +142,10 @@ function DesignRow({ d, col, sold, canEdit, canDelete, onChanged }: { d: Product
         {(d.colours?.length || 0) > 0 && <div className="flex flex-wrap gap-1 mt-1">{d.colours!.slice(0, 8).map((c) => <span key={c.name + c.code} className="text-[10.5px] rounded-full bg-soft px-2 py-0.5">{c.name}</span>)}{d.colours!.length > 8 && <span className="text-[10.5px] text-muted">+{d.colours!.length - 8}</span>}</div>}</td>
       <td className="w-36">{canEdit ? <select className={cls('bg-transparent outline-none text-sm w-full', !d.use && 'text-muted')} title={d.use ? 'Own use' : 'Same as the collection'} value={d.use || ''} onChange={(e) => save({ use: e.target.value || null }, 'use')} aria-label="Use">
         <option value="">{col.use || '—'}</option>{USES.map((u) => <option key={u}>{u}</option>)}</select> : (d.use || col.use)}</td>
+      <td className="w-24 text-sm">{canEdit ? <span className="flex items-center gap-1"><input type="number" className={cls(box, 'min-w-[3.5rem] text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')} defaultValue={d.width_cm ?? ''} placeholder="—" aria-label="Width in cm"
+        onBlur={(e) => { const v = e.target.value === '' ? null : +e.target.value; if (v !== (d.width_cm ?? null)) save({ width_cm: v }, `width ${v ?? '—'}`); }} /><span className="text-xs text-muted">cm</span></span> : d.width_cm ? `${d.width_cm} cm` : '—'}</td>
+      <td className="min-w-[180px] text-xs">{canEdit ? <input className={cls(box, 'text-xs')} defaultValue={d.composition || ''} title={d.composition || ''} placeholder="e.g. 100% Polyester" aria-label="Composition"
+        onBlur={(e) => { const v = e.target.value.trim(); if (v !== (d.composition || '')) save({ composition: v || null }, 'composition'); }} /> : d.composition || '—'}</td>
       <td className="num w-36">{canEdit ? <span className="flex items-center gap-1.5 justify-end">
         {follows ? <span className="text-[10.5px] text-muted">collection</span> : col.price != null && d.price !== col.price ? <span className="text-[10.5px] text-warn">own</span> : null}
         <input type="number" step="0.01" className={cls(box, 'w-20 text-right', follows && 'text-muted')} defaultValue={follows ? '' : d.price} key={`${d.price}-${follows}`} placeholder={col.price != null ? String(col.price) : '0'} aria-label="Price"

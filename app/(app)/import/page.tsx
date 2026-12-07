@@ -36,6 +36,8 @@ const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: strin
     { k: 'colour', label: 'Colour', syn: ['colour', 'color', 'colourway', 'colorway', 'shade', 'ពណ៌'] },
     { k: 'colour_code', label: 'Colour code', syn: ['colour code', 'color code', 'colour no', 'color no', 'shade no'] },
     { k: 'use', label: 'Use', syn: ['use', 'usage', 'application', 'type', 'category'] },
+    { k: 'width', label: 'Width (cm)', syn: ['width', 'width cm', 'usable width', 'useable width', 'usable width cm', 'width (cm)'] },
+    { k: 'composition', label: 'Composition', syn: ['composition', 'content', 'fibre content', 'fiber content', 'material'] },
     { k: 'price', label: 'Price (USD)', syn: ['price', 'unit price', 'selling price', 'rate', 'តម្លៃ'] },
     { k: 'unit', label: 'Unit', syn: ['unit', 'uom'] },
     { k: 'cost', label: 'Cost (USD)', syn: ['cost', 'buying price'] },
@@ -129,10 +131,10 @@ export default function ImportPage() {
 
   async function preview() {
     const [sales, customers, profiles] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers'), db.list<Profile>('profiles')]);
-    const pmeta = { cols: new Map<string, Collection>(), designs: new Map<string, Product>(), skus: new Map<string, Product>() };
+    const pmeta = { cols: new Map<string, Collection>(), byName: new Map<string, Collection[]>(), designs: new Map<string, Product>(), skus: new Map<string, Product>() };
     if (kind === 'products') {
       const [cs, ps] = await Promise.all([db.list<Collection>('collections').catch(() => [] as Collection[]), db.list<Product>('products')]);
-      cs.forEach((c) => pmeta.cols.set(norm(c.brand) + '|' + norm(c.name), c));
+      cs.forEach((c) => { pmeta.cols.set(norm(c.brand) + '|' + norm(c.name), c); pmeta.byName.set(norm(c.name), [...(pmeta.byName.get(norm(c.name)) || []), c]); });
       ps.forEach((p) => { if (p.collection_id) pmeta.designs.set(p.collection_id + '|' + norm(p.name), p); if (p.sku) pmeta.skus.set(norm(p.sku), p); });
       setDupAction('overwrite');
     }
@@ -165,7 +167,7 @@ export default function ImportPage() {
         for (const k of ['price', 'cost']) { const n = num(d[k]); if (Number.isNaN(n)) errors.push(`Bad number in ${k}`); d[k] = Number.isNaN(n) ? null : n; }
         d.use = useName(d.use);
         const ck = norm(d.brand) + '|' + norm(d.collection);
-        const col = pmeta.cols.get(ck);
+        const col = pmeta.cols.get(ck) || (pmeta.byName.get(norm(d.collection))?.length === 1 ? pmeta.byName.get(norm(d.collection))![0] : undefined);
         if (col && pmeta.designs.has(col.id + '|' + norm(d.design))) dup = 'Design already exists: colours and price will be updated';
         else if (d.code && pmeta.skus.has(norm(d.code))) dup = `Code ${d.code} already exists: it will be updated and put in this collection`;
       } else {
@@ -251,7 +253,7 @@ export default function ImportPage() {
 
   function sample(k: Kind) {
     const ws = k === 'products'
-      ? XLSX.utils.aoa_to_sheet([['Brand', 'Collection', 'Design', 'Design code', 'Colour', 'Colour code', 'Use', 'Price', 'Unit'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Charcoal', '01', 'Upholstery', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Taupe', '02', 'Upholstery', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Fine', 'BC-300', 'Olive', '', 'Upholstery', 13.8, 'm'], ['Acacia Home', 'Linen Sheer', 'Linen Voile', '', 'Ivory', '', 'Sheers', 6.2, 'm']])
+      ? XLSX.utils.aoa_to_sheet([['Brand', 'Collection', 'Design', 'Design code', 'Colour', 'Colour code', 'Use', 'Width (cm)', 'Composition', 'Price', 'Unit'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Charcoal', '01', 'Upholstery', 140, '100% Polyester', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Chunky', 'BC-210', 'Taupe', '02', 'Upholstery', 140, '100% Polyester', 12.5, 'm'], ['Acacia Home', 'Bouclé 2026', 'Bouclé Fine', 'BC-300', 'Olive', '', 'Upholstery', 140, '80% Polyester, 20% Wool', 13.8, 'm'], ['Acacia Home', 'Linen Sheer', 'Linen Voile', '', 'Ivory', '', 'Sheers', 300, '100% Linen', 6.2, 'm']])
       : k === 'sales'
       ? XLSX.utils.aoa_to_sheet([['Invoice No.', 'Date', 'Customer', 'Brand', 'Product', 'SKU', 'Quantity', 'Unit Price', 'Amount', 'Sales Person'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Angkor Foods', 'Fish Sauce 700ml', 'AF-101', 20, 1.1, 22, 'Dara'], ['INV-2001', '15/01/2026', 'Sokha Mini Mart', 'Sun Paper', 'Toilet Roll 10-pack', 'SP-602', 10, 3.9, 39, 'Dara']])
       : XLSX.utils.aoa_to_sheet([['Name', 'Company', 'Contact Person', 'Phone', 'Telegram', 'Email', 'Address', 'Group', 'Payment Terms', 'Credit Limit', 'Sales Person', 'Tags', 'Notes'], ['Sokha Mini Mart', 'Sokha Co., Ltd.', 'Ms. Sokha', '012 345 678', '@sokhamart', '', 'Phnom Penh', 'Mini Mart', 'Net 15', 1000, 'Dara', 'VIP', '']]);
@@ -392,6 +394,8 @@ function BrandMonth() {
 async function importCatalog(rows: Record<string, any>[], created: string[], backup: any[]) {
   const [cols, prods] = await Promise.all([db.list<Collection>('collections'), db.list<Product>('products')]);
   const colBy = new Map(cols.map((c) => [norm(c.brand) + '|' + norm(c.name), c]));
+  // the same collection name under a differently spelled brand ("Fibre Guard" / "FibreGuard") counts as the same collection
+  const byName = new Map<string, Collection[]>(); cols.forEach((c) => byName.set(norm(c.name), [...(byName.get(norm(c.name)) || []), c]));
   const desBy = new Map(prods.filter((p) => p.collection_id).map((p) => [p.collection_id + '|' + norm(p.name), p]));
   const bySku = new Map(prods.filter((p) => p.sku).map((p) => [norm(p.sku), p]));
   const first = (xs: string[]) => xs.filter(Boolean).sort()[0] || null;
@@ -408,7 +412,7 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
   let updated = 0, colours = 0;
   for (const [ck, g] of Array.from(groups)) {
     const all = Array.from(g.designs.values()).flat();
-    let col = colBy.get(ck);
+    let col = colBy.get(ck) || (byName.get(norm(g.name))?.length === 1 ? byName.get(norm(g.name))![0] : undefined);
     if (!col) {
       const designPrices = Array.from(g.designs.values()).map((rs) => mode(rs.map((r) => r.price).filter((x) => x != null)));
       col = { id: uid(), brand: g.brand, name: g.name, code: mode(all.map((r) => r.collection_code).filter(Boolean)) || null, launched: first(all.map((r) => r.launch)), price: mode(designPrices.filter((x) => x != null)) ?? null, use: mode(all.map((r) => r.use).filter(Boolean)) || null, unit: mode(all.map((r) => r.unit).filter(Boolean)) || 'm', active: true, created_at: now } as Collection;
@@ -426,6 +430,8 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
       const price = mode(rs.map((r) => r.price).filter((x) => x != null)) as number | undefined;
       const use = mode(rs.map((r) => r.use).filter(Boolean)) as string | undefined;
       const code = rs.find((r) => r.code)?.code as string | undefined;
+      const width = mode(rs.map((r) => (r.width === '' || r.width == null ? null : Number(String(r.width).replace(/[^0-9.]/g, '')))).filter((x) => x != null && !isNaN(x as number) && (x as number) > 0)) as number | undefined;
+      const composition = mode(rs.map((r) => String(r.composition ?? '').trim()).filter(Boolean)) as string | undefined;
       // the same design already in this collection, or the same code anywhere (e.g. added before collections existed)
       const ex = desBy.get(col.id + '|' + dk) || (code ? bySku.get(norm(code)) : undefined);
       if (ex) {
@@ -434,6 +440,8 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
         const patch: any = { colours: [...(ex.colours || []), ...add], updated_at: now };
         if (price != null) { patch.price = price; patch.price_own = price !== col.price; }
         if (code && !ex.sku) patch.sku = code;
+        if (width != null && width !== ex.width_cm) patch.width_cm = width;
+        if (composition && composition !== ex.composition) patch.composition = composition;
         if (ex.collection_id !== col.id) { patch.collection_id = col.id; patch.name = rs[0].design; patch.brand = col.brand; if (use) patch.use = use !== col.use ? use : null; }
         backup.push({ table: 'products', row: ex });
         await db.update('products', ex.id, patch);
@@ -442,7 +450,8 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
       } else {
         const seen = new Set<string>(); const uniq = cs.filter((c) => (seen.has(norm(c.name)) ? false : (seen.add(norm(c.name)), true)));
         const d = { id: uid(), brand: col.brand, collection_id: col.id, sku: rs.find((r) => r.code)?.code || '', name: rs[0].design, colours: uniq, use: use && use !== col.use ? use : null,
-          unit: rs.find((r) => r.unit)?.unit || col.unit || '', price: price ?? col.price ?? 0, price_own: price != null && price !== col.price, cost: rs.find((r) => r.cost != null)?.cost ?? null, active: true, updated_at: now };
+          unit: rs.find((r) => r.unit)?.unit || col.unit || '', price: price ?? col.price ?? 0, price_own: price != null && price !== col.price, cost: rs.find((r) => r.cost != null)?.cost ?? null, active: true, updated_at: now,
+          ...(width != null ? { width_cm: width } : {}), ...(composition ? { composition } : {}) };
         newDesigns.push(d); desBy.set(col.id + '|' + dk, d as any); created.push('products:' + d.id); colours += uniq.length;
       }
     }

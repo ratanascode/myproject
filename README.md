@@ -36,6 +36,7 @@ When the app gets new features that need new tables, run the matching file from 
 - `012_collections.sql` — fabric collections (Brand → Collection → Design, colours inside a design, collection prices with per-design overrides) and the legal name for the copyright line.
 - `013_fabric_samples.sql` — fabric sample books and hangers: stock per collection, who has which sample, return-by dates; uses the Samples permission (run after 012).
 - `014_samples_discontinued.sql` — mark sample books and hangers discontinued (run after 013).
+- `015_design_details.sql` — width and composition for each design (run after 014).
 - (Updates 010 and 011 belonged to an earlier Samples books module that was removed. You don't need them; if you already ran them, their tables are simply unused.)
 
 ## Where things are

@@ -461,6 +461,9 @@ alter table products add column if not exists collection_id text references coll
 alter table products add column if not exists colours jsonb not null default '[]';
 alter table products add column if not exists use text;
 alter table products add column if not exists price_own boolean not null default true;
+-- update 15: usable width (cm) and composition of each design
+alter table products add column if not exists width_cm numeric;
+alter table products add column if not exists composition text;
 alter table products alter column sku set default '';
 create index if not exists products_collection on products (collection_id);
 
