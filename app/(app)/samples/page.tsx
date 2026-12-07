@@ -10,6 +10,8 @@ import { today } from '@/lib/utils';
 import { byNewest, launchLabel } from '@/lib/catalog';
 import type { SampleKind } from '@/lib/types';
 import { SampleImport } from '@/components/SampleImport';
+import { SampleReport } from '@/components/SampleReport';
+import { EditStock } from '@/components/SampleEdit';
 
 export default function SamplesPage() {
   const { can, money } = useApp();
@@ -23,6 +25,8 @@ export default function SamplesPage() {
   const [add, setAdd] = useState(false);
   const [imp, setImp] = useState(false);
   const [show, setShow] = useState<'current' | 'disc' | 'all'>('current');
+  const [sq, setSq] = useState('');
+  const [editSt, setEditSt] = useState<null | typeof stock[number]>(null);
   const [covCol, setCovCol] = useState('');
   useEffect(() => { const p = new URLSearchParams(location.search); if (p.get('tab')) setTab(p.get('tab')!); if (p.get('c')) setCovCol(p.get('c')!); if (p.get('filter') === 'overdue') { setTab('out'); setStatus('overdue'); } }, []);
 
@@ -41,7 +45,7 @@ export default function SamplesPage() {
   if (!can('samples')) return <Denied />;
   const list = samples.filter((s) => (!kinds.length || kinds.includes(s.kind))
     && (status === 'all' || (status === 'overdue' ? s.status === 'out' && s.return_by && s.return_by < td : s.status === status))
-    && (!q || `${cname.get(s.customer_id) || ''} ${cols.get(s.collection_id || '')?.name || ''} ${prods.get(s.product_id || '')?.name || ''}`.toLowerCase().includes(q.toLowerCase())))
+    && (!q || q.toLowerCase().split(/\s+/).every((w) => `${cname.get(s.customer_id) || ''} ${cols.get(s.collection_id || '')?.name || ''} ${cols.get(s.collection_id || '')?.brand || ''} ${prods.get(s.product_id || '')?.name || ''} ${s.note || ''} ${s.given_on}`.toLowerCase().includes(w))))
     .sort((a, b) => (a.given_on < b.given_on ? 1 : -1));
   const outN = samples.filter((s) => s.status === 'out').length;
   const overdue = samples.filter((s) => s.status === 'out' && s.return_by && s.return_by < td).length;
@@ -63,11 +67,11 @@ export default function SamplesPage() {
       <PageHeader title="Samples" subtitle={`${outN} with customers${overdue ? ` · ${overdue} overdue` : ''} · ${stock.reduce((a, s) => a + s.in_stock, 0)} in stock`}
         actions={<>{can('samples', 'create') && <Btn onClick={() => setImp(true)}>⤒ Import</Btn>}{can('samples', 'edit') && <Btn onClick={() => setAdd(true)}>+ Add stock</Btn>}{can('samples', 'create') && <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn>}</>} />
       {missing && <div className="surface px-4 py-3 mb-4 text-sm">Samples need a small database update. Ask the admin to run <code>supabase/migrations/013_fabric_samples.sql</code> in Supabase → SQL Editor.</div>}
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'out', label: `With customers (${outN})` }, { id: 'stock', label: `Stock${low ? ` · ${low} low` : ''}` }, { id: 'coverage', label: 'Who doesn’t have the newest book' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'out', label: `With customers (${outN})` }, { id: 'stock', label: `Stock${low ? ` · ${low} low` : ''}` }, { id: 'coverage', label: 'Who doesn’t have the newest book' }, { id: 'report', label: 'Monthly report' }]} />
 
       {tab === 'out' && <>
         <div className="flex flex-wrap gap-2 mb-3 items-center">
-          <Input placeholder="Search customer, collection or design…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+          <Input placeholder="Search customer, collection, brand, note or date…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
           <MultiSelect label="Type" value={kinds} onChange={setKinds} options={[{ value: 'book', label: 'Sample book' }, { value: 'hanger', label: 'Hanger' }]} />
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="out">With customer</option><option value="overdue">Return overdue</option><option value="returned">Returned</option><option value="lost">Lost</option><option value="all">All</option></Select>
         </div>
@@ -76,6 +80,7 @@ export default function SamplesPage() {
 
       {tab === 'stock' && <>
         <div className="flex flex-wrap gap-2 mb-3 items-center">
+          <Input placeholder="Search collection or brand…" value={sq} onChange={(e) => setSq(e.target.value)} className="max-w-xs" aria-label="Search stock" />
           <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg border border-line overflow-hidden">
             {([['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={show === k ? 'h-8 px-3 text-sm bg-brand text-brandfg' : 'h-8 px-3 text-sm hover:bg-panel'}>{l}</button>)}
           </div>
@@ -84,10 +89,10 @@ export default function SamplesPage() {
         </div>
         <div className="grid lg:grid-cols-2 gap-4 items-start">
           {(['book', 'hanger'] as SampleKind[]).map((k) => {
-            const rows = stock.filter((s) => s.kind === k && (show === 'all' || (show === 'disc') === isDisc(s.id))).sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods)));
+            const rows = stock.filter((s) => s.kind === k && (show === 'all' || (show === 'disc') === isDisc(s.id)) && (!sq || `${cols.get(s.collection_id || '')?.name || ''} ${cols.get(s.collection_id || '')?.brand || ''} ${prods.get(s.product_id || '')?.name || ''}`.toLowerCase().includes(sq.toLowerCase()))).sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods)));
             return (
               <Card key={k} title={<span>{KIND[k]}s <span className="text-muted font-normal text-xs">{rows.length} · {rows.reduce((a, s) => a + s.in_stock, 0)} in stock</span></span>}>
-                {rows.length ? <ul className="divide-y divide-line">{rows.map((st) => <StockRow key={st.id} st={st} out={outOf(st)} status={stStatus.get(st.id)} label={<><Link href={`/products/collections/${st.collection_id}`} className="font-medium hover:underline">{cols.get(st.collection_id || '')?.name || 'Collection'}</Link>{st.product_id && <span className="text-muted"> · {prods.get(st.product_id)?.name}</span>}<span className="text-xs text-muted"> · {cols.get(st.collection_id || '')?.brand}</span></>} />)}</ul>
+                {rows.length ? <ul className="divide-y divide-line">{rows.map((st) => <StockRow key={st.id} st={st} out={outOf(st)} status={stStatus.get(st.id)} onEdit={() => setEditSt(st)} label={<><Link href={`/products/collections/${st.collection_id}`} className="font-medium hover:underline">{cols.get(st.collection_id || '')?.name || 'Collection'}</Link>{st.product_id && <span className="text-muted"> · {prods.get(st.product_id)?.name}</span>}<span className="text-xs text-muted"> · {cols.get(st.collection_id || '')?.brand}</span></>} />)}</ul>
                   : <p className="text-sm text-muted">{show === 'disc' ? `No discontinued ${KIND[k].toLowerCase()}s.` : `No ${KIND[k].toLowerCase()}s counted yet. Use “+ Add stock”.`}</p>}
               </Card>
             );
@@ -115,6 +120,8 @@ export default function SamplesPage() {
       {give && <GiveSample {...give} onClose={() => setGive(null)} />}
       {add && <AddStock onClose={() => setAdd(false)} />}
       {imp && <SampleImport onClose={() => setImp(false)} />}
+      {editSt && <EditStock st={editSt} onClose={() => setEditSt(null)} />}
+      {tab === 'report' && <SampleReport />}
     </div>
   );
 }

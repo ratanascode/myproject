@@ -7,6 +7,7 @@ import { useData } from '@/lib/useData';
 import { addDays, cls, today } from '@/lib/utils';
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Select, Textarea } from './ui';
 import { toast } from './Toast';
+import { EditSample } from './SampleEdit';
 import type { Collection, Customer, Product, Sale, Sample, SampleKind, SampleStock } from '@/lib/types';
 
 export const KIND: Record<SampleKind, string> = { book: 'Sample book', hanger: 'Hanger' };
@@ -96,13 +97,16 @@ export async function setSampleStatus(s: Sample, status: Sample['status'], stock
 
 /** A list of samples (customer page, Samples page). */
 export function SampleList({ list, showCustomer = true, compact = false }: { list: Sample[]; showCustomer?: boolean; compact?: boolean }) {
-  const { audit, can } = useApp();
+  const { audit, can, me } = useApp();
   const { customers, collections, products } = useData(['customers', 'collections', 'products']);
   const { stock } = useSamples();
+  const [edit, setEdit] = useState<Sample | null>(null);
   const cols = new Map(collections.map((c) => [c.id, c])), prods = new Map(products.map((p) => [p.id, p])), cname = new Map(customers.map((c) => [c.id, c.name]));
   const td = today();
   if (!list.length) return <p className="text-sm text-muted">No samples yet.</p>;
   return (
+    <>
+    {edit && <EditSample sample={edit} onClose={() => setEdit(null)} />}
     <ul className="divide-y divide-line">
       {list.map((s) => {
         const late = s.status === 'out' && s.return_by && s.return_by < td;
@@ -117,10 +121,12 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
               <Btn className="h-7 text-xs" onClick={async () => { await setSampleStatus(s, 'returned', stock, audit); toast('Marked returned · back in stock'); }}>Returned</Btn>
               <Btn variant="ghost" className="h-7 text-xs text-muted" onClick={async () => { await setSampleStatus(s, 'lost', stock, audit); toast('Marked lost'); }}>Lost</Btn>
             </span>}
+            {(can('samples', 'edit') || (s.given_by && s.given_by === me?.id)) && <Btn variant="ghost" className="h-7 text-xs" onClick={() => setEdit(s)} aria-label="Edit sample">Edit</Btn>}
           </li>
         );
       })}
     </ul>
+    </>
   );
 }
 
@@ -183,7 +189,7 @@ export function CollectionSamples({ collection, designs, customers, sales }: { c
   );
 }
 
-export function StockRow({ st, out, label, status }: { st: SampleStock; out: number; label: React.ReactNode; status?: { discontinued: boolean; auto: boolean; notOnList: boolean } }) {
+export function StockRow({ st, out, label, status, onEdit }: { st: SampleStock; out: number; label: React.ReactNode; status?: { discontinued: boolean; auto: boolean; notOnList: boolean }; onEdit?: () => void }) {
   const { can, audit } = useApp();
   const disc = !!status?.discontinued;
   const low = !disc && st.in_stock <= st.low_at;
@@ -204,6 +210,7 @@ export function StockRow({ st, out, label, status }: { st: SampleStock; out: num
         {can('samples', 'edit') && <Btn className="h-7 w-7 !px-0" onClick={() => change(1)} aria-label="One more">+</Btn>}
       </span>
       <span className="text-xs text-muted w-14">in stock</span>
+      {onEdit && can('samples', 'edit') && <Btn variant="ghost" className="h-7 text-xs" onClick={onEdit} aria-label="Edit stock line">Edit</Btn>}
     </li>
   );
 }
