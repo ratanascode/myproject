@@ -1,6 +1,6 @@
-# BrewDesk — Café POS (free cloud)
+# Acacia Cambodia Cafe — café POS (free cloud)
 
-Point of sale and management for cafés and kiosks: touch POS for phone or tablet, dollars + riel + KHQR,
+Point of sale for the café in front of the Acacia Cambodia showroom (coffee + a fabric library): touch POS for phone or tablet, dollars + riel + KHQR,
 printable receipts, tables, menu with photos, ingredient stock with low-stock alerts, staff and QR check-in,
 expenses, day closing (cash count + Z-report), reports with Excel export, a customer Mini App (scan the QR and order),
 and a daily report on Telegram. English and Khmer.

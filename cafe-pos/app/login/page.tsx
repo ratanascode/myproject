@@ -41,12 +41,13 @@ export default function Login() {
       <div className="hidden lg:flex flex-col justify-between p-10 bg-gradient-to-br from-plum-900 via-plum-800 to-plum-700 text-white">
         <Logo light />
         <div>
-          <h1 className="text-4xl font-extrabold leading-tight">Ring up a sale in seconds.<br /><span className="text-orange-300">See your café from anywhere.</span></h1>
+          <h1 className="text-4xl font-extrabold leading-tight">Coffee for everyone.<br /><span className="text-orange-300">A fabric library to explore.</span></h1>
+          <p className="mt-3 text-white/70 max-w-md">The café in front of the Acacia Cambodia showroom: sit down, enjoy a coffee and learn about fabrics.</p>
           <ul className="mt-6 space-y-2 text-white/80">
             {['Touch-friendly POS for phone & tablet', 'Dollars, riel and KHQR — change worked out', 'Customers scan a QR and order from their phone', 'Staff check-in by QR, stock alerts, day closing', 'Daily report on Telegram'].map((x) => <li key={x}>✓ {x}</li>)}
           </ul>
         </div>
-        <p className="text-white/50 text-sm">Free cloud with Supabase · works offline in demo mode</p>
+        <p className="text-white/50 text-sm">© Acacia Cambodia · Café POS</p>
       </div>
 
       <div className="flex flex-col items-center justify-center p-6">
@@ -68,7 +69,7 @@ export default function Login() {
           ) : (
             <>
               <h2 className="text-2xl font-bold">{mode === 'in' ? 'Welcome back' : 'Start free'}</h2>
-              <p className="text-stone-500 mb-6">{mode === 'in' ? 'Sign in to your café.' : 'Your data is kept safely in the cloud.'}</p>
+              <p className="text-stone-500 mb-6">{mode === 'in' ? 'Sign in to Acacia Cambodia Cafe.' : 'Your data is kept safely in the cloud.'}</p>
               {CLOUD_CONFIGURED ? (
                 <form onSubmit={auth} className="space-y-3">
                   {mode === 'up' && <Field label={t('Your name')}><input className={inputCls} value={f.name} onChange={set('name')} required /></Field>}

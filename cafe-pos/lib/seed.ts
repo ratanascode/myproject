@@ -106,8 +106,8 @@ export function seedDemo() {
   const byId = (a: any[]) => Object.fromEntries(a.map((x) => [x.id, x]));
   demoWrite({
     shop: {
-      id: DEMO_SHOP, name: 'Morning Brew Café', join_code: 'DEMO42',
-      settings: { name_km: 'កាហ្វេ ព្រឹកព្រលឹម', address: 'St. 240, Phnom Penh', phone: '012 000 111', rate: 4100, receipt_footer: 'Thank you! Free Wi-Fi: morningbrew', khqr: { bakong_id: 'morningbrew@aclb', merchant_name: 'Morning Brew Cafe', city: 'Phnom Penh' }, late_grace_min: 5, mini_open: true },
+      id: DEMO_SHOP, name: 'Acacia Cambodia Cafe', join_code: 'DEMO42',
+      settings: { name_km: 'អាកាស្យា កម្ពុជា កាហ្វេ', address: 'St. 240, Phnom Penh', phone: '012 000 111', rate: 4100, receipt_footer: 'Thank you! Enjoy our fabric library. Wi-Fi: acaciacafe', welcome: 'Enjoy your coffee and browse our fabric library while you wait. Ask us for samples!', khqr: { bakong_id: 'acaciacafe@aclb', merchant_name: 'Acacia Cambodia Cafe', city: 'Phnom Penh' }, late_grace_min: 5, mini_open: true },
     },
     records: {
       categories: byId(cats), items: byId(items), tables: byId(tables), ingredients: byId(ing), staff: byId(staff),

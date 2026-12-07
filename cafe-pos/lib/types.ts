@@ -41,6 +41,8 @@ export interface ShopSettings {
   khqr?: { bakong_id?: string; merchant_name?: string; city?: string; image?: string };
   telegram?: { token?: string; chat_id?: string; enabled?: boolean };
   late_grace_min?: number; mini_open?: boolean;
+  /** shown to customers in the Mini App, e.g. an invitation to the fabric library */
+  welcome?: string;
 }
 export interface Shop { id: string; name: string; join_code?: string; settings: ShopSettings }
 export interface Member { user_id: string; name: string; role: 'owner' | 'manager' | 'cashier' }

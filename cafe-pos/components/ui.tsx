@@ -78,13 +78,27 @@ export function Thumb({ photo, emoji, color, className = 'w-12 h-12', rounded = 
   return <div className={cls(className, rounded, 'grid place-items-center', className.includes('w-full') ? 'text-5xl' : 'text-2xl')} style={{ background: (color || '#f97316') + '1a' }}>{emoji || '☕'}</div>;
 }
 
+/** Acacia leaf (a stem with paired leaflets) above a coffee cup. */
+export function LogoMark({ size = 36 }: { size?: number }) {
+  return (
+    <div style={{ width: size, height: size }} className="rounded-xl bg-gradient-to-br from-orange-400 to-pink-500 grid place-items-center text-white shadow shrink-0">
+      <svg width={size * 0.62} height={size * 0.62} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 13h12v2.5A4.5 4.5 0 0 1 12.5 20h-3A4.5 4.5 0 0 1 5 15.5V13zM17 14h1.2a2 2 0 0 1 0 4H16.6" />
+        <path d="M11 11V2.5" />
+        <path d="M11 4.5c-1.4-.2-2.3-.9-2.6-1.9M11 4.5c1.4-.2 2.3-.9 2.6-1.9M11 7c-1.6-.1-2.7-.9-3.1-2M11 7c1.6-.1 2.7-.9 3.1-2M11 9.5c-1.7 0-2.9-.8-3.4-2M11 9.5c1.7 0 2.9-.8 3.4-2" />
+      </svg>
+    </div>
+  );
+}
+
 export function Logo({ light }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-400 to-pink-500 grid place-items-center text-white shadow">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 9h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V9zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3" /></svg>
+      <LogoMark />
+      <div className="leading-none">
+        <div className={cls('text-xl font-extrabold tracking-tight', light ? 'text-white' : 'text-ink')}>Acacia</div>
+        <div className={cls('text-[10px] font-bold tracking-[.18em] mt-0.5', light ? 'text-orange-300' : 'text-orange-600')}>CAMBODIA CAFE</div>
       </div>
-      <span className={cls('text-xl font-extrabold tracking-tight', light ? 'text-white' : 'text-ink')}>Brew<span className="text-orange-400">Desk</span></span>
     </div>
   );
 }

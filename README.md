@@ -1,6 +1,6 @@
 # Sales CRM — distribution / trading (Cambodia)
 
-> **Also in this repo:** `cafe-pos/`, a café POS (BrewDesk). See `cafe-pos/README.md`.
+> **Also in this repo:** `cafe-pos/`, the Acacia Cambodia Cafe POS. See `cafe-pos/README.md`.
 
 Next.js 14 + Supabase (Postgres, Auth, RLS). Black & white UI with dark/light mode, English/Khmer, and USD/KHR.
 

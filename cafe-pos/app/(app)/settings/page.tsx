@@ -50,6 +50,7 @@ export default function Settings() {
         <Field label="Logo">
           <div className="flex items-center gap-3">{f.logo ? <img src={f.logo} className="w-12 h-12 rounded-xl object-cover" alt="" /> : <div className="w-12 h-12 rounded-xl bg-stone-100 grid place-items-center">☕</div>}<label className="text-orange-600 font-semibold cursor-pointer text-sm">Choose…<input type="file" accept="image/*" className="hidden" onChange={async (e) => { const fl = e.target.files?.[0]; if (fl) set('logo', await readPhoto(fl, 256)); }} /></label>{f.logo && <button className="text-sm text-stone-400" onClick={() => set('logo', '')}>{t('Delete')}</button>}</div>
         </Field>
+        <Field label="Welcome message (Mini App)" hint="Customers see this when they scan the QR"><input className={inputCls} value={f.welcome || ''} onChange={(e) => set('welcome', e.target.value)} placeholder="Browse our fabric library while you wait" /></Field>
         <Field label="Receipt footer"><input className={inputCls} value={f.receipt_footer || ''} onChange={(e) => set('receipt_footer', e.target.value)} /></Field>
       </> })}
 

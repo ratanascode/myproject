@@ -87,6 +87,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'shop', (select jsonb_build_object('name', name, 'settings', jsonb_build_object(
         'name_km', settings->'name_km', 'rate', settings->'rate', 'logo', settings->'logo',
+        'welcome', settings->'welcome',
         'mini_open', coalesce(settings->'mini_open', 'true'::jsonb))) from shops where id = s),
     'categories', coalesce((select jsonb_agg(data) from records where shop_id = s and kind = 'categories'), '[]'),
     'items', coalesce((select jsonb_agg(data - 'cost' - 'recipe') from records where shop_id = s and kind = 'items' and coalesce((data->>'available')::boolean, true)), '[]'),

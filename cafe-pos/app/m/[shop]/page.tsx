@@ -66,6 +66,9 @@ export default function MiniApp() {
         </div>
       </header>
 
+      {s.settings?.welcome && step === 'menu' && (
+        <div className="mx-4 mt-3 mb-5 rounded-2xl bg-white shadow-card p-3 flex gap-3 items-start text-sm text-stone-600"><span className="text-xl">🧵</span><span>{s.settings.welcome}</span></div>
+      )}
       {step === 'sent' && sent ? (
         <div className="p-6 text-center">
           <div className="text-6xl mt-6">{status === 'paid' ? '🎉' : status === 'open' ? '👩‍🍳' : '✅'}</div>
@@ -76,6 +79,7 @@ export default function MiniApp() {
             {status === 'void' && <p className="text-red-600">The shop cancelled this order. Please ask the staff.</p>}
           </div>
           <p className="text-sm text-stone-500 mt-4">Pay at the counter, or scan the shop's KHQR.</p>
+          {s.settings?.welcome && <p className="text-sm text-stone-600 mt-3">🧵 {s.settings.welcome}</p>}
           <Btn className="mt-6" onClick={() => { setStep('menu'); setSent(null); setStatus('new'); }}>Order more</Btn>
         </div>
       ) : step === 'cart' ? (
@@ -98,7 +102,7 @@ export default function MiniApp() {
         </div>
       ) : (
         <>
-          <div className="flex gap-2 overflow-x-auto px-4 -mt-4 pb-2">
+          <div className={cls("flex gap-2 overflow-x-auto px-4 pb-2", !s.settings?.welcome && "-mt-4")}>
             {[{ id: 'all', name: t('All'), emoji: '✨' }, ...cats].map((c: any) => <button key={c.id} onClick={() => setCat(c.id)} className={cls('shrink-0 rounded-full px-4 py-2 font-semibold text-sm shadow-card', cat === c.id ? 'bg-ink text-white' : 'bg-white')}>{c.emoji} {c.id === 'all' ? c.name : nm(c)}</button>)}
           </div>
           {closed && <p className="m-4 rounded-2xl bg-amber-50 text-amber-800 p-3 text-sm">Online ordering is paused right now. Please order at the counter.</p>}
