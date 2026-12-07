@@ -504,6 +504,8 @@ create table if not exists sample_stock (
   created_at timestamptz default now()
 );
 create index if not exists sample_stock_collection on sample_stock (collection_id);
+-- update 14: true = discontinued, false = current, empty = the app decides (not on the price list = discontinued)
+alter table sample_stock add column if not exists discontinued boolean;
 
 create table if not exists samples (
   id text primary key default gen_random_uuid()::text,

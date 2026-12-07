@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
-import { AddStock, GiveSample, KIND, SampleList, stockLabel, StockRow, useSamples, withoutBook } from '@/components/Samples';
+import { AddStock, GiveSample, KIND, priceListNames, SampleList, stockLabel, StockRow, stockStatus, useSamples, withoutBook } from '@/components/Samples';
+import * as XLSX from 'xlsx';
 import { today } from '@/lib/utils';
 import { byNewest, launchLabel } from '@/lib/catalog';
 import type { SampleKind } from '@/lib/types';
@@ -21,6 +22,7 @@ export default function SamplesPage() {
   const [give, setGive] = useState<null | { customerId?: string; collectionId?: string; kind?: SampleKind }>(null);
   const [add, setAdd] = useState(false);
   const [imp, setImp] = useState(false);
+  const [show, setShow] = useState<'current' | 'disc' | 'all'>('current');
   const [covCol, setCovCol] = useState('');
   useEffect(() => { const p = new URLSearchParams(location.search); if (p.get('tab')) setTab(p.get('tab')!); if (p.get('c')) setCovCol(p.get('c')!); if (p.get('filter') === 'overdue') { setTab('out'); setStatus('overdue'); } }, []);
 
@@ -28,8 +30,11 @@ export default function SamplesPage() {
   const prods = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const cname = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const td = today();
+  const onList = useMemo(() => priceListNames(collections, products), [collections, products]);
+  const stStatus = useMemo(() => new Map(stock.map((st) => [st.id, stockStatus(st, cols, onList)])), [stock, cols, onList]);
+  const isDisc = (id: string) => !!stStatus.get(id)?.discontinued;
   // the newest collection that has a sample book
-  const bookCols = useMemo(() => collections.filter((c) => c.active !== false && stock.some((s) => s.kind === 'book' && s.collection_id === c.id)).sort(byNewest), [collections, stock]);
+  const bookCols = useMemo(() => collections.filter((c) => c.active !== false && stock.some((s) => s.kind === 'book' && s.collection_id === c.id && !isDisc(s.id))).sort(byNewest), [collections, stock, stStatus]);
   const cov = covCol || bookCols[0]?.id || '';
   const coverage = useMemo(() => (cov ? withoutBook(cov, customers, sales, samples) : null), [cov, customers, sales, samples]);
 
@@ -40,8 +45,18 @@ export default function SamplesPage() {
     .sort((a, b) => (a.given_on < b.given_on ? 1 : -1));
   const outN = samples.filter((s) => s.status === 'out').length;
   const overdue = samples.filter((s) => s.status === 'out' && s.return_by && s.return_by < td).length;
-  const low = stock.filter((s) => s.in_stock <= s.low_at).length;
+  const low = stock.filter((s) => !isDisc(s.id) && s.in_stock <= s.low_at).length;
+  const discN = stock.filter((s) => isDisc(s.id)).length;
   const outOf = (st: typeof stock[number]) => samples.filter((s) => s.status === 'out' && s.kind === st.kind && s.collection_id === st.collection_id && (s.product_id || null) === (st.product_id || null)).reduce((a, s) => a + (s.qty || 1), 0);
+
+  function exportStock() {
+    const rows = stock.slice().sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods))).map((st) => {
+      const c = cols.get(st.collection_id || ''), x = stStatus.get(st.id)!;
+      return { Brand: c?.brand || '', Collection: c?.name || '', Design: st.product_id ? prods.get(st.product_id)?.name || '' : '', Type: KIND[st.kind], 'In stock': st.in_stock, 'With customers': outOf(st),
+        'On price list': x.notOnList ? 'No' : 'Yes', Status: x.discontinued ? 'Discontinued' : 'Current', 'Set by': x.auto ? 'Price list check' : 'By hand' };
+    });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Sample stock'); XLSX.writeFile(wb, `Sample stock ${td}.xlsx`);
+  }
 
   return (
     <div>
@@ -59,19 +74,26 @@ export default function SamplesPage() {
         <div className="surface px-5 py-2">{list.length ? <SampleList list={list} /> : <Empty icon={samples.length ? 'search' : 'box'} action={!samples.length && can('samples', 'create') ? <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn> : null}>{samples.length ? 'No samples match.' : 'No samples recorded yet. Each sample book or hanger you give to a customer appears here.'}</Empty>}</div>
       </>}
 
-      {tab === 'stock' && (
+      {tab === 'stock' && <>
+        <div className="flex flex-wrap gap-2 mb-3 items-center">
+          <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg border border-line overflow-hidden">
+            {([['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={show === k ? 'h-8 px-3 text-sm bg-brand text-brandfg' : 'h-8 px-3 text-sm hover:bg-panel'}>{l}</button>)}
+          </div>
+          <Btn className="h-8" onClick={exportStock}>Excel</Btn>
+          <span className="text-xs text-muted">Discontinued = the collection’s name isn’t on your price list, or marked with “Discon.”{onList.size ? '' : ' (no price list yet, so nothing is discontinued automatically)'}</span>
+        </div>
         <div className="grid lg:grid-cols-2 gap-4 items-start">
           {(['book', 'hanger'] as SampleKind[]).map((k) => {
-            const rows = stock.filter((s) => s.kind === k).sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods)));
+            const rows = stock.filter((s) => s.kind === k && (show === 'all' || (show === 'disc') === isDisc(s.id))).sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods)));
             return (
-              <Card key={k} title={<span>{KIND[k]}s <span className="text-muted font-normal text-xs">{rows.reduce((a, s) => a + s.in_stock, 0)} in stock</span></span>}>
-                {rows.length ? <ul className="divide-y divide-line">{rows.map((st) => <StockRow key={st.id} st={st} out={outOf(st)} label={<><Link href={`/products/collections/${st.collection_id}`} className="font-medium hover:underline">{cols.get(st.collection_id || '')?.name || 'Collection'}</Link>{st.product_id && <span className="text-muted"> · {prods.get(st.product_id)?.name}</span>}<span className="text-xs text-muted"> · {cols.get(st.collection_id || '')?.brand}</span></>} />)}</ul>
-                  : <p className="text-sm text-muted">No {KIND[k].toLowerCase()}s counted yet. Use “+ Add stock”.</p>}
+              <Card key={k} title={<span>{KIND[k]}s <span className="text-muted font-normal text-xs">{rows.length} · {rows.reduce((a, s) => a + s.in_stock, 0)} in stock</span></span>}>
+                {rows.length ? <ul className="divide-y divide-line">{rows.map((st) => <StockRow key={st.id} st={st} out={outOf(st)} status={stStatus.get(st.id)} label={<><Link href={`/products/collections/${st.collection_id}`} className="font-medium hover:underline">{cols.get(st.collection_id || '')?.name || 'Collection'}</Link>{st.product_id && <span className="text-muted"> · {prods.get(st.product_id)?.name}</span>}<span className="text-xs text-muted"> · {cols.get(st.collection_id || '')?.brand}</span></>} />)}</ul>
+                  : <p className="text-sm text-muted">{show === 'disc' ? `No discontinued ${KIND[k].toLowerCase()}s.` : `No ${KIND[k].toLowerCase()}s counted yet. Use “+ Add stock”.`}</p>}
               </Card>
             );
           })}
         </div>
-      )}
+      </>}
 
       {tab === 'coverage' && (
         <div className="space-y-3">

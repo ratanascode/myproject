@@ -27,6 +27,21 @@ export function useSamples() {
 export const stockLabel = (st: Pick<SampleStock, 'kind' | 'collection_id' | 'product_id'>, cols: Map<string, Collection>, prods: Map<string, Product>) =>
   `${cols.get(st.collection_id || '')?.name || 'Collection'}${st.product_id ? ' · ' + (prods.get(st.product_id)?.name || 'design') : ''}`;
 
+const nameKey = (s: string) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\u1780-\u17ff]+/g, '');
+
+/** Collection names on the price list: collections that have designs or a price. */
+export function priceListNames(collections: Collection[], products: Product[]) {
+  const withDesigns = new Set(products.map((p) => p.collection_id).filter(Boolean));
+  return new Set(collections.filter((c) => withDesigns.has(c.id) || c.price != null).map((c) => nameKey(c.name)));
+}
+
+/** Is this stock line discontinued? Set by hand, or else: its collection's name is not on the price list. */
+export function stockStatus(st: SampleStock, cols: Map<string, Collection>, onList: Set<string>) {
+  const c = cols.get(st.collection_id || '');
+  const auto = onList.size > 0 && (!c || !onList.has(nameKey(c.name)));
+  return { discontinued: st.discontinued ?? auto, auto: st.discontinued == null, notOnList: auto };
+}
+
 const findStock = (stock: SampleStock[], kind: SampleKind, collectionId: string, productId?: string | null) =>
   stock.find((x) => x.kind === kind && x.collection_id === collectionId && (x.product_id || null) === (productId || null));
 
@@ -143,11 +158,13 @@ export function CollectionSamples({ collection, designs, customers, sales }: { c
   const out = (st: SampleStock) => samples.filter((s) => s.status === 'out' && s.kind === st.kind && s.collection_id === st.collection_id && (s.product_id || null) === (st.product_id || null)).reduce((a, s) => a + (s.qty || 1), 0);
   const cov = useMemo(() => withoutBook(collection.id, customers, sales, samples), [collection.id, customers, sales, samples]);
   const prods = new Map(designs.map((d) => [d.id, d]));
+  const all = useData(['collections', 'products']);
+  const onList = useMemo(() => priceListNames(all.collections, all.products), [all.collections, all.products]);
   if (missing) return <Card title="Sample books and hangers"><p className="text-sm text-muted">Samples need a small database update. Ask the admin to run supabase/migrations/013_fabric_samples.sql in Supabase → SQL Editor.</p></Card>;
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start">
       <Card title="Sample stock" actions={can('samples', 'edit') && <Btn className="h-7 text-xs" onClick={() => setAdd(true)}>+ Add stock</Btn>}>
-        {mine.length ? <ul className="divide-y divide-line">{mine.map((st) => <StockRow key={st.id} st={st} out={out(st)} label={`${KIND[st.kind]}${st.product_id ? ' · ' + (prods.get(st.product_id)?.name || 'design') : ''}`} />)}</ul>
+        {mine.length ? <ul className="divide-y divide-line">{mine.map((st) => <StockRow key={st.id} st={st} out={out(st)} status={stockStatus(st, new Map([[collection.id, collection]]), onList)} label={`${KIND[st.kind]}${st.product_id ? ' · ' + (prods.get(st.product_id)?.name || 'design') : ''}`} />)}</ul>
           : <p className="text-sm text-muted">No sample books or hangers counted for this collection yet.</p>}
       </Card>
       <Card title={<span>Who has the sample book <span className="text-muted font-normal text-xs">{cov.has.length} of {cov.regular} regular customers</span></span>}>
@@ -166,14 +183,21 @@ export function CollectionSamples({ collection, designs, customers, sales }: { c
   );
 }
 
-export function StockRow({ st, out, label }: { st: SampleStock; out: number; label: React.ReactNode }) {
+export function StockRow({ st, out, label, status }: { st: SampleStock; out: number; label: React.ReactNode; status?: { discontinued: boolean; auto: boolean; notOnList: boolean } }) {
   const { can, audit } = useApp();
-  const low = st.in_stock <= st.low_at;
+  const disc = !!status?.discontinued;
+  const low = !disc && st.in_stock <= st.low_at;
   const change = async (d: number) => { await db.update('sample_stock', st.id, { in_stock: Math.max(0, st.in_stock + d) }); await audit('edit', 'sample_stock', st.id, `${d > 0 ? '+' : ''}${d}`); };
+  const toggle = async () => {
+    try { await db.update('sample_stock', st.id, { discontinued: !disc }); await audit('edit', 'sample_stock', st.id, disc ? 'current again' : 'discontinued'); toast(disc ? 'Marked current' : 'Marked discontinued'); }
+    catch (e: any) { toast(/discontinued/.test(e?.message || '') ? 'This needs a small database update. Ask the admin to run supabase/migrations/014_samples_discontinued.sql in Supabase → SQL Editor.' : 'Could not save: ' + (e?.message || e), 'bad', { life: 8000 }); }
+  };
   return (
-    <li className="py-2 flex flex-wrap items-center gap-3 text-sm">
-      <span className="flex-1 min-w-0">{label}<span className="block text-xs text-muted">{out} with customers</span></span>
+    <li className={cls('py-2 flex flex-wrap items-center gap-3 text-sm', disc && 'opacity-70')}>
+      <span className="flex-1 min-w-0">{label}<span className="block text-xs text-muted">{out} with customers{status?.notOnList && ' · not on the price list'}</span></span>
+      {disc && <Badge tone="bad">Discontinued</Badge>}
       {low && <Badge tone="warn">Low</Badge>}
+      {status && can('samples', 'edit') && <Btn variant="ghost" className="h-7 text-xs" onClick={toggle} title={disc ? 'Show it as a current sample again' : 'Mark this sample discontinued'}>{disc ? 'Not discon.' : 'Discon.'}</Btn>}
       <span className="flex items-center gap-1">
         {can('samples', 'edit') && <Btn className="h-7 w-7 !px-0" onClick={() => change(-1)} aria-label="One less">−</Btn>}
         <b className="w-10 text-center tabular-nums display text-base">{st.in_stock}</b>

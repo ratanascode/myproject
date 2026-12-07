@@ -75,7 +75,7 @@ export interface Product {
 }
 export interface Colour { name: string; code?: string }
 export type SampleKind = 'book' | 'hanger';
-export interface SampleStock { id: string; kind: SampleKind; collection_id: string | null; product_id?: string | null; in_stock: number; low_at: number; notes?: string; created_at?: string }
+export interface SampleStock { id: string; kind: SampleKind; collection_id: string | null; product_id?: string | null; in_stock: number; low_at: number; discontinued?: boolean | null; notes?: string; created_at?: string }
 export interface Sample { id: string; stock_id?: string | null; kind: SampleKind; collection_id: string | null; product_id?: string | null; customer_id: string; qty: number; given_on: string; given_by?: string | null; return_by?: string | null; status: 'out' | 'returned' | 'lost'; returned_on?: string | null; note?: string; created_at?: string }
 export interface Collection { id: string; brand: string; name: string; code?: string | null; launched?: string | null; use?: string | null; price?: number | null; unit?: string | null; notes?: string; active?: boolean; created_at?: string; updated_at?: string }
 
