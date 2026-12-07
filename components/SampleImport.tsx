@@ -204,6 +204,7 @@ export function SampleImport({ onClose }: { onClose: () => void }) {
         <input type="file" accept=".xlsx,.xls,.csv,.ods" aria-label="Choose file" onChange={(e) => e.target.files?.[0] && open(e.target.files[0])} />
         {p && plan && <>
           <p className="text-muted">Read: {p.sheets.join(' · ') || 'no sheet with a Collection column and a Customer or Stock column'}</p>
+          {!p.stock.length && <p className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-bad">This file has no <b>Stock</b> sheet (Brand, Collection, Type, In stock), so stock counts won’t change.{p.skipped.some((x) => x.endsWith('no customer')) ? ' It looks like the earlier file made for the old Samples page: use Samples_Nov_2026_for_fabric_samples.xlsx instead.' : ''}</p>}
           <ul className="grid sm:grid-cols-2 gap-2">
             <li className="surface px-3 py-2"><b className="display text-lg">{plan.stockRows.length}</b> stock lines <span className="text-muted">({plan.stockRows.filter((s) => s.kind === 'book').length} books, {plan.stockRows.filter((s) => s.kind === 'hanger').length} hangers · {plan.stockRows.reduce((a, s) => a + s.stock, 0)} pieces)</span></li>
             <li className="surface px-3 py-2"><b className="display text-lg">{g.length - plan.skippedNoCust}</b> samples given <span className="text-muted">to {new Set(g.map((x) => norm(x.customer))).size} customers</span></li>
