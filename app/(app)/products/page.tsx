@@ -66,7 +66,7 @@ export default function Products() {
         if ((patch.price as any) === '' && col) { clean.price = col.price ?? old?.price ?? 0; clean.price_own = false; } else { clean.price = +patch.price || 0; clean.price_own = true; }
       }
       if (patch.cost !== undefined) clean.cost = patch.cost === null || (patch.cost as any) === '' ? null : +patch.cost;
-      if (ct !== undefined) clean.colours = parseColours(ct);
+      if (ct !== undefined) clean.colours = parseColours(ct, old?.colours);
       if (patch.collection_id !== undefined) clean.collection_id = patch.collection_id || null;
       Object.keys(clean).forEach((k) => clean[k] === undefined && delete clean[k]);
       if (id.startsWith('new-')) {

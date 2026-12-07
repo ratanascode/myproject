@@ -76,7 +76,7 @@ export interface Product {
   /** false = the design uses its collection's price (kept in `price` automatically) */
   price_own?: boolean;
 }
-export interface Colour { name: string; code?: string }
+export interface Colour { name: string; code?: string; image?: string } // image: a picture link (e.g. the supplier's swatch photo)
 export type SampleKind = 'book' | 'hanger';
 export interface SampleStock { id: string; kind: SampleKind; collection_id: string | null; product_id?: string | null; in_stock: number; low_at: number; discontinued?: boolean | null; notes?: string; created_at?: string }
 export interface Sample { id: string; stock_id?: string | null; kind: SampleKind; collection_id: string | null; product_id?: string | null; customer_id: string; qty: number; given_on: string; given_by?: string | null; return_by?: string | null; status: 'out' | 'returned' | 'lost'; returned_on?: string | null; note?: string; created_at?: string }

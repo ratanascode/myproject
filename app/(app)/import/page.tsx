@@ -35,6 +35,7 @@ const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: strin
     { k: 'launch', label: 'Launch', syn: ['launch', 'launched', 'launch date', 'introduced', 'release date'] },
     { k: 'colour', label: 'Colour', syn: ['colour', 'color', 'colourway', 'colorway', 'shade', 'ពណ៌'] },
     { k: 'colour_code', label: 'Colour code', syn: ['colour code', 'color code', 'colour no', 'color no', 'shade no'] },
+    { k: 'image', label: 'Colour picture (link)', syn: ['image', 'image url', 'picture', 'photo', 'swatch', 'colour image', 'color image', 'image link'] },
     { k: 'use', label: 'Use', syn: ['use', 'usage', 'application', 'type', 'category'] },
     { k: 'width', label: 'Width (cm)', syn: ['width', 'width cm', 'usable width', 'useable width', 'usable width cm', 'width (cm)'] },
     { k: 'composition', label: 'Composition', syn: ['composition', 'content', 'fibre content', 'fiber content', 'material'] },
@@ -162,7 +163,7 @@ export default function ImportPage() {
         d.customer = String(d.customer).trim(); d.brand = String(d.brand).trim();
         if (pd && d.invoice_no !== '' && invKeys.has(`${norm(d.invoice_no)}|${norm(d.customer)}|${pd}`)) dup = `Invoice ${d.invoice_no} already exists`;
       } else if (kind === 'products') {
-        for (const k of ['brand', 'collection', 'design', 'code', 'collection_code', 'colour', 'colour_code', 'unit']) d[k] = String(d[k] ?? '').trim();
+        for (const k of ['brand', 'collection', 'design', 'code', 'collection_code', 'colour', 'colour_code', 'unit', 'image']) d[k] = String(d[k] ?? '').trim();
         d.launch = launchOf(d.launch);
         for (const k of ['price', 'cost']) { const n = num(d[k]); if (Number.isNaN(n)) errors.push(`Bad number in ${k}`); d[k] = Number.isNaN(n) ? null : n; }
         d.use = useName(d.use);
@@ -426,7 +427,7 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
       if (Object.keys(patch).length) { backup.push({ table: 'collections', row: col }); await db.update('collections', col.id, patch); Object.assign(col, patch); }
     }
     for (const [dk, rs] of Array.from(g.designs)) {
-      const cs = rs.filter((r) => r.colour).map((r) => ({ name: r.colour, ...(r.colour_code ? { code: String(r.colour_code) } : {}) }));
+      const cs = rs.filter((r) => r.colour).map((r) => ({ name: r.colour, ...(r.colour_code ? { code: String(r.colour_code) } : {}), ...(/^https?:\/\//i.test(r.image || '') ? { image: r.image } : {}) }));
       const price = mode(rs.map((r) => r.price).filter((x) => x != null)) as number | undefined;
       const use = mode(rs.map((r) => r.use).filter(Boolean)) as string | undefined;
       const code = rs.find((r) => r.code)?.code as string | undefined;
@@ -437,7 +438,10 @@ async function importCatalog(rows: Record<string, any>[], created: string[], bac
       if (ex) {
         const have = new Set((ex.colours || []).map((c) => norm(c.name)));
         const add = cs.filter((c) => !have.has(norm(c.name)));
-        const patch: any = { colours: [...(ex.colours || []), ...add], updated_at: now };
+        // colours already there get the file's picture when they have none (or a different one)
+        const pic = new Map(cs.filter((c) => c.image).map((c) => [norm(c.name), c.image!]));
+        const kept = (ex.colours || []).map((c) => (pic.get(norm(c.name)) && pic.get(norm(c.name)) !== c.image ? { ...c, image: pic.get(norm(c.name)) } : c));
+        const patch: any = { colours: [...kept, ...add], updated_at: now };
         if (price != null) { patch.price = price; patch.price_own = price !== col.price; }
         if (code && !ex.sku) patch.sku = code;
         if (width != null && width !== ex.width_cm) patch.width_cm = width;

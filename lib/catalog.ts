@@ -42,12 +42,18 @@ export const launchLabel = (l?: string | null) => { if (!l) return ''; const [y,
 export const byNewest = (a: Collection, b: Collection) => (b.launched || '').localeCompare(a.launched || '') || (b.created_at || '').localeCompare(a.created_at || '');
 
 /** "Charcoal (01), Taupe, Olive (03)" → colours. Separate with commas, new lines or " / ". */
-export function parseColours(text: string): Colour[] {
+/** Colours typed as text, e.g. "Charcoal (01), Taupe". Pass the old colours so their pictures are kept. */
+export function parseColours(text: string, prev?: Colour[]): Colour[] {
+  const pics = new Map((prev || []).filter((c) => c.image).map((c) => [c.name.trim().toLowerCase(), c.image!]));
   return String(text || '').split(/[,\n;]|\s\/\s/).map((s) => s.trim()).filter(Boolean).map((s) => {
     const m = s.match(/^(.*?)\s*\(([^)]+)\)$/);
-    return m ? { name: m[1].trim(), code: m[2].trim() } : { name: s };
+    const c: Colour = m ? { name: m[1].trim(), code: m[2].trim() } : { name: s };
+    const image = pics.get(c.name.toLowerCase());
+    return image ? { ...c, image } : c;
   });
 }
+/** A colour picture at another size: Thumbnail (600 px) or Preview (1600 px) for supplier links that have them. */
+export const colourImage = (url: string, size: 'Thumbnail' | 'Preview') => url.replace(/\/(Thumbnail|Preview|Large)\.jpg$/i, `/${size}.jpg`);
 export const coloursText = (cs?: Colour[]) => (cs || []).map((c) => (c.code ? `${c.name} (${c.code})` : c.name)).join(', ');
 
 /** How a design (and colour) is written on quotations and sales lines. */

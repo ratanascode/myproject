@@ -4,6 +4,7 @@ import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { celebrate } from '@/components/Celebrate';
 import { coloursText, designLabel, lineCode } from '@/lib/catalog';
+import { Swatch } from '@/components/Swatch';
 import { ShareQuoteModal } from '@/components/ShareQuote';
 import { Comments } from '@/components/Comments';
 import { Viewers } from '@/components/Viewers';
@@ -249,7 +250,7 @@ function ProductPicker({ products, collections, onPick, onClose, groupName, grou
                 <td className="text-right text-xs whitespace-nowrap">{n ? `✓ ×${n}` : p.colours?.length ? 'Choose colour ▾' : 'Add'}</td>
               </tr>
               {open === p.id && <tr><td colSpan={6} className="bg-panel/60"><div className="flex flex-wrap gap-1.5 py-1">
-                {p.colours!.map((c) => <button key={c.name + c.code} onClick={() => pick(p, c)} className={'btn-fx h-8 px-3 rounded-full border text-sm ' + (added.includes(p.id + c.name) ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg hover:border-fg')}>{c.name}{c.code ? <span className="opacity-60 text-xs"> {c.code}</span> : null}</button>)}
+                {p.colours!.map((c) => <button key={c.name + c.code} onClick={() => pick(p, c)} className={'btn-fx h-8 px-3 rounded-full border text-sm inline-flex items-center gap-1.5 ' + (c.image ? 'pl-1 ' : '') + (added.includes(p.id + c.name) ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg hover:border-fg')}><Swatch c={c} size={24} />{c.name}{c.code ? <span className="opacity-60 text-xs"> {c.code}</span> : null}</button>)}
                 <button onClick={() => pick(p)} className="btn-fx h-8 px-3 rounded-full border border-dashed border-line text-sm text-muted">No colour</button>
               </div></td></tr>}
             </React.Fragment>);

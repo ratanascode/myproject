@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select, Textarea } from '@/components/ui';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
+import { ColourTiles } from '@/components/Swatch';
 import { coloursText, designFinder, launchLabel, launchOf, parseColours, setCollectionPrice, USES } from '@/lib/catalog';
 import { addDays, cls, today } from '@/lib/utils';
 import { CollectionSamples } from '@/components/Samples';
@@ -137,9 +138,11 @@ function DesignRow({ d, col, sold, canEdit, canDelete, onChanged }: { d: Product
     <tr className={cls(flash && 'cell-saved', d.active === false && 'opacity-50')}>
       <td className="w-24 font-mono text-xs">{canEdit ? <input className={box} defaultValue={d.sku} placeholder="—" onBlur={(e) => { if (e.target.value !== d.sku) save({ sku: e.target.value.trim() }, 'code'); }} aria-label="Code" /> : d.sku}</td>
       <td className="min-w-[160px]">{canEdit ? <input className={cls(box, 'font-medium')} defaultValue={d.name} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.name) save({ name: v }, 'name'); }} aria-label="Design name" /> : d.name}</td>
-      <td className="min-w-[220px]">{canEdit ? <input className={cls(box, 'text-xs')} defaultValue={coloursText(d.colours)} placeholder="Add colours…" onBlur={(e) => { if (e.target.value !== coloursText(d.colours)) save({ colours: parseColours(e.target.value) }, 'colours'); }} aria-label="Colours" />
+      <td className="min-w-[220px]">{canEdit ? <input className={cls(box, 'text-xs')} defaultValue={coloursText(d.colours)} placeholder="Add colours…" onBlur={(e) => { if (e.target.value !== coloursText(d.colours)) save({ colours: parseColours(e.target.value, d.colours) }, 'colours'); }} aria-label="Colours" />
         : <span className="text-xs">{coloursText(d.colours)}</span>}
-        {(d.colours?.length || 0) > 0 && <div className="flex flex-wrap gap-1 mt-1">{d.colours!.slice(0, 8).map((c) => <span key={c.name + c.code} className="text-[10.5px] rounded-full bg-soft px-2 py-0.5">{c.name}</span>)}{d.colours!.length > 8 && <span className="text-[10.5px] text-muted">+{d.colours!.length - 8}</span>}</div>}</td>
+        {(d.colours?.length || 0) > 0 && (d.colours!.some((c) => c.image)
+          ? <ColourTiles colours={d.colours!} />
+          : <div className="flex flex-wrap gap-1 mt-1">{d.colours!.slice(0, 8).map((c) => <span key={c.name + c.code} className="text-[10.5px] rounded-full bg-soft px-2 py-0.5">{c.name}</span>)}{d.colours!.length > 8 && <span className="text-[10.5px] text-muted">+{d.colours!.length - 8}</span>}</div>)}</td>
       <td className="w-36">{canEdit ? <select className={cls('bg-transparent outline-none text-sm w-full', !d.use && 'text-muted')} title={d.use ? 'Own use' : 'Same as the collection'} value={d.use || ''} onChange={(e) => save({ use: e.target.value || null }, 'use')} aria-label="Use">
         <option value="">{col.use || '—'}</option>{USES.map((u) => <option key={u}>{u}</option>)}</select> : (d.use || col.use)}</td>
       <td className="w-24 text-sm">{canEdit ? <span className="flex items-center gap-1"><input type="number" className={cls(box, 'min-w-[3.5rem] text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')} defaultValue={d.width_cm ?? ''} placeholder="—" aria-label="Width in cm"

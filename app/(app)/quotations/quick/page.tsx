@@ -14,6 +14,7 @@ import { layoutValues } from '@/lib/documents';
 import { addDays, cls, rateOn, today } from '@/lib/utils';
 import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
 import { coloursText, designLabel, lineCode } from '@/lib/catalog';
+import { Swatch } from '@/components/Swatch';
 
 interface Line { p: Product; qty: number; price: number; colour?: Colour }
 
@@ -136,7 +137,7 @@ function QuickQuote() {
                   </button>
                   {openP === p.id && <div className="px-4 pb-3 flex flex-wrap gap-1.5">{p.colours!.map((c) => {
                     const k = lines.find((l) => l.p.id === p.id && l.colour?.name === c.name);
-                    return <button key={c.name + c.code} onClick={() => add(p, c)} className={cls('btn-fx h-9 px-3 rounded-full border text-sm', k ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg')}>{c.name}{k ? ` ×${k.qty}` : ''}</button>;
+                    return <button key={c.name + c.code} onClick={() => add(p, c)} className={cls('btn-fx h-9 px-3 rounded-full border text-sm inline-flex items-center gap-1.5', c.image && 'pl-1', k ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg')}><Swatch c={c} size={28} />{c.name}{k ? ` ×${k.qty}` : ''}</button>;
                   })}</div>}
                 </div>
               );
