@@ -27,7 +27,7 @@ export default function SampleBooks() {
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase();
     return (showOld ? s.allBooks : s.books)
-      .filter((b) => !ql || `${b.title} ${b.code} ${b.subject} ${b.grade} ${b.publisher}`.toLowerCase().includes(ql))
+      .filter((b) => !ql || `${b.title} ${b.code} ${b.subject || ""} ${b.grade || ""} ${b.publisher || ""}`.toLowerCase().includes(ql))
       .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title) : ((s.bal.get(a.id) || 0) - (s.bal.get(b.id) || 0)) * (sort === 'low' ? 1 : -1));
   }, [s.books, s.allBooks, s.bal, q, sort, showOld]);
 
@@ -57,7 +57,7 @@ export default function SampleBooks() {
       <OfflineBar online={s.online} pending={s.pending} fromCopy={s.fromCopy} />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="flex flex-1 min-w-[220px] gap-2">
-          <Input className="h-10" placeholder="Search title, code, subject, grade" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search books" />
+          <Input className="h-10" placeholder="Search title, code, brand, category" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search books" />
           <Btn className="h-10 w-10 px-0" onClick={() => setScan('search')} aria-label="Scan barcode to find a book" title="Scan barcode"><Icon name="barcode_scanner" size={20} /></Btn>
         </div>
         <Select className="h-10" value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label="Sort">
@@ -102,9 +102,9 @@ export default function SampleBooks() {
               <dl className="grid grid-cols-[90px_1fr] gap-y-1 mt-2">
                 <dt className="text-muted">In stock</dt><dd className="font-semibold">{(s.bal.get(vb.id) || 0).toLocaleString('en-US')}</dd>
                 {vb.code && <><dt className="text-muted">Code</dt><dd>{vb.code}</dd></>}
-                {vb.subject && <><dt className="text-muted">Subject</dt><dd>{vb.subject}</dd></>}
+                {vb.subject && <><dt className="text-muted">Category</dt><dd>{vb.subject}</dd></>}
                 {vb.grade && <><dt className="text-muted">Grade</dt><dd>{vb.grade}</dd></>}
-                {vb.publisher && <><dt className="text-muted">Publisher</dt><dd>{vb.publisher}</dd></>}
+                {vb.publisher && <><dt className="text-muted">Brand</dt><dd>{vb.publisher}</dd></>}
                 {vb.low_stock != null && <><dt className="text-muted">Warn at</dt><dd>{vb.low_stock}</dd></>}
               </dl>
               {vb.notes && <p className="text-muted">{vb.notes}</p>}
@@ -129,9 +129,9 @@ export default function SampleBooks() {
                 <Btn type="button" className="h-11 w-11 px-0" onClick={() => setScan('edit')} aria-label="Scan the code"><Icon name="barcode_scanner" size={20} /></Btn></div>
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Subject"><Input className="h-11" value={edit.subject || ''} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} /></Field>
+              <Field label="Category"><Input className="h-11" value={edit.subject || ''} onChange={(e) => setEdit({ ...edit, subject: e.target.value })} /></Field>
               <Field label="Grade / level"><Input className="h-11" value={edit.grade || ''} onChange={(e) => setEdit({ ...edit, grade: e.target.value })} /></Field>
-              <Field label="Publisher"><Input className="h-11" value={edit.publisher || ''} onChange={(e) => setEdit({ ...edit, publisher: e.target.value })} /></Field>
+              <Field label="Brand"><Input className="h-11" value={edit.publisher || ''} onChange={(e) => setEdit({ ...edit, publisher: e.target.value })} /></Field>
               <Field label="Warn when stock is at or below"><Input className="h-11" type="number" inputMode="numeric" value={edit.low_stock ?? ''} onChange={(e) => setEdit({ ...edit, low_stock: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
             </div>
             <Field label="Notes"><Textarea rows={2} value={edit.notes || ''} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
