@@ -106,7 +106,7 @@ function Orders() {
             {can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-6 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}
           </span> },
         ]}
-        cardFooter={(o) => <span className="flex gap-2"><Btn className="h-7 text-xs" onClick={() => setDocsFor(o)}>Documents</Btn>{can('orders', 'edit') && bal(o) > 0.009 && <Btn className="h-7 text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}</span>}
+        cardFooter={(o) => <span className="flex gap-2"><Btn className="text-xs" onClick={() => setDocsFor(o)}>Documents</Btn>{can('orders', 'edit') && bal(o) > 0.009 && <Btn className="text-xs" onClick={() => setPay(o)}>+ Payment</Btn>}</span>}
         bulk={can('orders', 'edit') || can('orders', 'export') ? (selected, clear) => <>
           {can('orders', 'edit') && <Btn onClick={async () => { for (const o of selected) await db.update('orders', o.id, { delivery_status: 'in_transit', delivered_at: null }); await audit('edit', 'order', undefined, `${selected.length} orders → in transit`); toast(`${selected.length} orders marked in transit`); clear(); }}>Mark in transit</Btn>}
           {can('orders', 'edit') && <Btn variant="primary" onClick={async () => { for (const o of selected) await db.update('orders', o.id, { delivery_status: 'delivered', delivered_at: td }); await audit('edit', 'order', undefined, `${selected.length} orders → delivered`); toast(`${selected.length} orders marked delivered`); clear(); }}>Mark delivered</Btn>}

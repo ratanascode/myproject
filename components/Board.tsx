@@ -64,7 +64,7 @@ export function ViewToggle<V extends ViewMode>({ value, onChange, options = ['li
   return (
     <div className="inline-flex rounded-lg border border-line bg-bg overflow-hidden" role="group" aria-label="View">
       {options.map((v) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('h-8 px-3 text-sm transition-colors', value === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{VIEW_LABEL[v]}</button>
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('h-9 px-3 text-sm transition-colors', value === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{VIEW_LABEL[v]}</button>
       ))}
     </div>
   );

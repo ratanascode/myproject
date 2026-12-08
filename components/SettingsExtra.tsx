@@ -45,7 +45,7 @@ export function AppearanceSettings() {
             <div className="inline-flex rounded-lg border border-line overflow-hidden bg-bg">
               {(['subtle', 'medium', 'strong'] as Strength[]).map((s) => (
                 <button key={s} onClick={() => set({ strength: s })} aria-pressed={appearance.strength === s}
-                  className={cls('px-3 h-8 text-sm capitalize', appearance.strength === s ? 'bg-fg text-bg' : 'hover:bg-panel')}>{s}</button>
+                  className={cls('px-3 h-8 text-sm capitalize', appearance.strength === s ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{s}</button>
               ))}
             </div>
           </div>
@@ -191,7 +191,7 @@ export function BrandSettings() {
                   <Btn variant="primary" disabled={busy} onClick={() => rename(r.brand, to)}>Save</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></div>
               ) : r.brand}</td>
               <td className="num">{r.sales.toLocaleString()}</td><td className="num">{r.products}</td>
-              <td className="text-right">{edit !== r.brand && <Btn className="h-7 text-xs" onClick={() => { setEdit(r.brand); setTo(r.brand); }}>Rename / merge</Btn>}</td>
+              <td className="text-right">{edit !== r.brand && <Btn className="text-xs" onClick={() => { setEdit(r.brand); setTo(r.brand); }}>Rename / merge</Btn>}</td>
             </tr>))}</tbody>
         </table></div>
         <datalist id="brandlist">{(rows || []).map((r) => <option key={r.brand} value={r.brand} />)}</datalist>
@@ -240,14 +240,14 @@ export function LayoutSettings() {
       {list === null ? <LinesSkeleton lines={5} /> : kinds.map((kind) => {
         const ls = list.filter((l) => l.kind === kind);
         return (
-          <Card key={kind} title={DOC_INFO[kind].label + ' layouts'} actions={<Btn className="h-7 text-xs" onClick={() => { setNewKind(kind); setName(''); }}>+ New</Btn>} bodyClass="p-0">
+          <Card key={kind} title={DOC_INFO[kind].label + ' layouts'} actions={<Btn className="text-xs" onClick={() => { setNewKind(kind); setName(''); }}>+ New</Btn>} bodyClass="p-0">
             {ls.length ? <ul className="divide-y divide-line">{ls.map((l) => (
               <li key={l.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-2">{l.name}{l.is_default && <Badge tone="brand">Default</Badge>}</span>
                 <span className="flex gap-2">
-                  <Link href={`/layouts/${l.id}`}><Btn className="h-7 text-xs">Edit</Btn></Link>
-                  <Btn className="h-7 text-xs" onClick={() => setDefault(l, !l.is_default)}>{l.is_default ? 'Stop using as default' : 'Make default'}</Btn>
-                  <Btn variant="danger" className="h-7 text-xs" onClick={async () => { await deleteWithUndo({ table: 'layouts', rows: [l], label: `Layout “${l.name}”`, audit, onUndone: load }); load(); }}>Delete</Btn>
+                  <Link href={`/layouts/${l.id}`}><Btn className="text-xs">Edit</Btn></Link>
+                  <Btn className="text-xs" onClick={() => setDefault(l, !l.is_default)}>{l.is_default ? 'Stop using as default' : 'Make default'}</Btn>
+                  <Btn variant="danger" className="text-xs" onClick={async () => { await deleteWithUndo({ table: 'layouts', rows: [l], label: `Layout “${l.name}”`, audit, onUndone: load }); load(); }}>Delete</Btn>
                 </span>
               </li>))}</ul>
               : <p className="px-5 py-4 text-sm text-muted">Using the built-in {DOC_INFO[kind].label.toLowerCase()} design.</p>}

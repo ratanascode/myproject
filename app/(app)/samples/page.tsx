@@ -75,16 +75,16 @@ export default function SamplesPage() {
           <MultiSelect label="Type" value={kinds} onChange={setKinds} options={[{ value: 'book', label: 'Sample book' }, { value: 'hanger', label: 'Hanger' }]} />
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="out">With customer</option><option value="overdue">Return overdue</option><option value="returned">Returned</option><option value="lost">Lost</option><option value="all">All</option></Select>
         </div>
-        <div className="surface px-5 py-2">{list.length ? <SampleList list={list} /> : <Empty icon={samples.length ? 'search' : 'box'} action={!samples.length && can('samples', 'create') ? <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn> : null}>{samples.length ? 'No samples match.' : 'No samples recorded yet. Each sample book or hanger you give to a customer appears here.'}</Empty>}</div>
+        <div className={list.length ? 'surface overflow-hidden md:p-0 px-5 py-2' : 'surface'}>{list.length ? <SampleList list={list} /> : <Empty icon={samples.length ? 'search' : 'box'} action={!samples.length && can('samples', 'create') ? <Btn variant="primary" onClick={() => setGive({})}>+ Give a sample</Btn> : null}>{samples.length ? 'No samples match.' : 'No samples recorded yet. Each sample book or hanger you give to a customer appears here.'}</Empty>}</div>
       </>}
 
       {tab === 'stock' && <>
         <div className="flex flex-wrap gap-2 mb-3 items-center">
           <Input placeholder="Search collection or brand…" value={sq} onChange={(e) => setSq(e.target.value)} className="max-w-xs" aria-label="Search stock" />
-          <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg border border-line overflow-hidden">
-            {([['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={show === k ? 'h-8 px-3 text-sm bg-brand text-brandfg' : 'h-8 px-3 text-sm hover:bg-panel'}>{l}</button>)}
+          <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg border border-line bg-bg overflow-hidden">
+            {([['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={show === k ? 'h-9 px-3 text-sm bg-brand text-brandfg font-medium' : 'h-9 px-3 text-sm text-muted hover:text-fg hover:bg-panel'}>{l}</button>)}
           </div>
-          <Btn className="h-8" onClick={exportStock}>Excel</Btn>
+          <Btn onClick={exportStock}>Excel</Btn>
           <span className="text-xs text-muted">Discontinued = the collection’s name isn’t on your price list, or marked with “Discon.”{onList.size ? '' : ' (no price list yet, so nothing is discontinued automatically)'}</span>
         </div>
         <div className="grid lg:grid-cols-2 gap-4 items-start">
@@ -108,9 +108,9 @@ export default function SamplesPage() {
           </div>
           {coverage ? <Card title={<span>{coverage.has.length} of {coverage.regular} regular customers have the {cols.get(cov)?.name} book</span>}>
             <div className="h-2.5 rounded-full bg-panel overflow-hidden mb-4"><div className="h-full rounded-full bg-chart" style={{ width: `${coverage.regular ? (Math.min(coverage.has.length, coverage.regular) / coverage.regular) * 100 : 0}%` }} /></div>
-            {coverage.missing.length ? <div className="overflow-x-auto"><table className="tbl">
+            {coverage.missing.length ? <div className="table-scroll -mx-5 px-5"><table className="tbl">
               <thead><tr><th>Customer</th><th>Group</th><th className="num">Bought, last 12 months</th><th /></tr></thead>
-              <tbody>{coverage.missing.map((c) => <tr key={c.id}><td><Link className="hover:underline font-medium" href={`/customers/${c.id}`}>{c.name}</Link></td><td className="text-muted">{c.group_name || '—'}</td><td className="num">{money(coverage.spend.get(c.id) || 0)}</td><td className="text-right">{can('samples', 'create') && <Btn className="h-7 text-xs" onClick={() => setGive({ customerId: c.id, collectionId: cov, kind: 'book' })}>Give book</Btn>}</td></tr>)}</tbody>
+              <tbody>{coverage.missing.map((c) => <tr key={c.id}><td><Link className="hover:underline font-medium" href={`/customers/${c.id}`}>{c.name}</Link></td><td className="text-muted">{c.group_name || '—'}</td><td className="num">{money(coverage.spend.get(c.id) || 0)}</td><td className="text-right">{can('samples', 'create') && <Btn className="text-xs" onClick={() => setGive({ customerId: c.id, collectionId: cov, kind: 'book' })}>Give book</Btn>}</td></tr>)}</tbody>
             </table></div> : <p className="text-sm text-muted">Every regular customer has this book. 👏</p>}
             <p className="text-xs text-muted mt-3">Regular customers are those who bought something in the last 12 months.</p>
           </Card> : <Card><p className="text-sm text-muted">Count your sample books on the Stock tab first. The newest collection with a book appears here.</p></Card>}

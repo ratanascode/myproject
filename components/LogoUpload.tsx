@@ -26,8 +26,8 @@ export function LogoUpload({ value, onChange, label = 'Logo', hint, size = 'md' 
       </button>
       <div className="space-y-1.5 min-w-0">
         <div className="flex flex-wrap gap-2">
-          <Btn type="button" className="h-7 text-xs" onClick={() => ref.current?.click()}>{value ? 'Change' : 'Upload'} {label.toLowerCase()}</Btn>
-          {value && <Btn type="button" variant="ghost" className="h-7 text-xs" onClick={() => onChange(null)}>Remove</Btn>}
+          <Btn type="button" className="text-xs" onClick={() => ref.current?.click()}>{value ? 'Change' : 'Upload'} {label.toLowerCase()}</Btn>
+          {value && <Btn type="button" variant="ghost" className="text-xs" onClick={() => onChange(null)}>Remove</Btn>}
         </div>
         {hint && <p className="text-[11px] text-muted leading-snug">{hint}</p>}
       </div>

@@ -102,7 +102,7 @@ export default function DocumentEditor() {
       </div>
       <GridEditor ref={editor} value={grid} rate={d.rate} readOnly={!canEdit} pageRef={pageEl}
         onChange={(g) => { setGrid(g); setDirty(true); }}
-        toolbarExtra={d.kind !== 'receipt' ? <button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button> : undefined} />
+        toolbarExtra={d.kind !== 'receipt' ? <button className="h-7 px-2 rounded text-xs bg-brand text-brandfg" onClick={() => setPicker(true)}>+ Product</button> : undefined} />
       {picker && (
         <ProductPick products={products} onPick={(p) => { editor.current?.insertItem({ sku: p.sku, name: p.name, unit: p.unit || '', qty: 1, price: p.price }); setDirty(true); }} onClose={() => { setPicker(false); editor.current?.focus(); }} />
       )}

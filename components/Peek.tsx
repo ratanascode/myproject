@@ -124,7 +124,7 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
         </div>
         <div className="flex gap-1.5 pt-1">
           {c.phone && <a className="btn-fx h-7 px-2.5 rounded-lg border border-line text-xs grid place-items-center" href={`tel:${c.phone.replace(/\s/g, '')}`}>☎ Call</a>}
-          <button className="btn-fx h-7 px-2.5 rounded-lg bg-fg text-bg text-xs ml-auto" onClick={() => go(`/customers/${c.id}`)}>Open →</button>
+          <button className="btn-fx h-7 px-2.5 rounded-lg bg-brand text-brandfg text-xs ml-auto" onClick={() => go(`/customers/${c.id}`)}>Open →</button>
         </div>
       </div>
     );
@@ -139,7 +139,7 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
         <div className="text-muted truncate">{c?.name || 'No customer'}</div>
         <div className="flex justify-between text-xs text-muted"><span>{q.date}{q.valid_until ? ` · valid until ${q.valid_until}` : ''}</span><span className="text-fg font-semibold text-sm tabular-nums">{money(q.total, q.rate)}</span></div>
         {pname(q.sales_person) && <div className="text-xs text-muted">Sales person: {pname(q.sales_person)}</div>}
-        <button className="btn-fx h-7 w-full rounded-lg bg-fg text-bg text-xs" onClick={() => go(`/quotations/${q.id}`)}>Open →</button>
+        <button className="btn-fx h-7 w-full rounded-lg bg-brand text-brandfg text-xs" onClick={() => go(`/quotations/${q.id}`)}>Open →</button>
       </div>
     );
   }
@@ -156,7 +156,7 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
         <div><div className="text-muted">Balance</div><div className={bal > 0.009 ? 'font-semibold text-sm text-bad tabular-nums' : 'text-sm'}>{bal > 0.009 ? money(bal, o.rate) : 'Paid ✓'}</div></div>
       </div>
       <div className="text-xs text-muted">{o.items.length} item{o.items.length === 1 ? '' : 's'}{o.delivery_due ? ` · delivery ${o.delivery_due}` : ''}</div>
-      <button className="btn-fx h-7 w-full rounded-lg bg-fg text-bg text-xs" onClick={() => go(`/orders?highlight=${o.id}`)}>Open →</button>
+      <button className="btn-fx h-7 w-full rounded-lg bg-brand text-brandfg text-xs" onClick={() => go(`/orders?highlight=${o.id}`)}>Open →</button>
     </div>
   );
 }

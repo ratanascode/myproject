@@ -67,7 +67,7 @@ function SupportersOptions({ cfg, customers, onClose, onSave }: { cfg: Supporter
         <div><span className="text-xs text-muted">Show</span>
           <div className="mt-1 inline-flex rounded-lg border border-line overflow-hidden">
             {([['logo', 'Logo only'], ['logo_name', 'Logo + name']] as const).map(([v, l]) => (
-              <button key={v} className={cls('h-8 px-3', c.mode === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')} onClick={() => setC({ ...c, mode: v })}>{l}</button>
+              <button key={v} className={cls('h-9 px-3', c.mode === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')} onClick={() => setC({ ...c, mode: v })}>{l}</button>
             ))}
           </div></div>
         <div className="flex flex-wrap gap-3">

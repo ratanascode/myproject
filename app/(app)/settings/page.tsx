@@ -320,7 +320,7 @@ function Users() {
     <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
       <div className="space-y-3">
         <Card title="Users" bodyClass="p-1">
-          {users.map((u) => <button key={u.id} onClick={() => setSelId(u.id)} className={`w-full text-left px-3 py-2 rounded-md text-sm ${u.id === selId ? 'bg-fg text-bg' : 'hover:bg-panel'}`}>
+          {users.map((u) => <button key={u.id} onClick={() => setSelId(u.id)} className={`w-full text-left px-3 py-2 rounded-md text-sm ${u.id === selId ? 'bg-brand text-brandfg' : 'hover:bg-panel'}`}>
             <div className="flex justify-between gap-2"><span className="truncate flex items-center gap-2"><Avatar p={u} size={22} />{u.name}</span>{u.role === 'admin' ? <span className="text-[10px] opacity-70">ADMIN</span> : u.active === false ? <span className="text-[10px] opacity-70">disabled</span> : null}</div>
             <div className="text-xs opacity-60 truncate">{u.email}</div></button>)}
         </Card>

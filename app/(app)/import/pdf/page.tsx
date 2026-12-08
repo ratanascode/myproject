@@ -118,7 +118,7 @@ export default function PdfDocsImport() {
       {list.length > 0 && <div className="grid lg:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start">
         <Card title={`Files · ${counts.saved}/${list.length} saved`} bodyClass="p-2">
           <ul className="space-y-1">{list.map((x) => (
-            <li key={x.id}><button onClick={() => setCur(x.id)} className={cls('w-full text-left rounded-lg px-2.5 py-2 text-sm', cur === x.id ? 'bg-fg text-bg' : 'hover:bg-panel')}>
+            <li key={x.id}><button onClick={() => setCur(x.id)} className={cls('w-full text-left rounded-lg px-2.5 py-2 text-sm', cur === x.id ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>
               <span className="block truncate">{x.file.name}</span>
               <span className={cls('block text-[11px]', cur === x.id ? 'opacity-80' : 'text-muted')}>
                 {x.status === 'reading' ? (x.msg || 'Reading…') : x.status === 'ready' ? `${x.doc!.kind === 'quotation' ? 'Quotation' : 'Invoice'} ${x.doc!.number || ''} · check` : x.status === 'saved' ? '✓ Saved' : x.status === 'skipped' ? 'Skipped' : 'Could not read'}
@@ -136,7 +136,7 @@ export default function PdfDocsImport() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <Field label="Save as">
               <div className="inline-flex rounded-lg border border-line overflow-hidden w-full">{(['quotation', 'invoice'] as const).filter((k) => (k === 'quotation' ? canQ : canS)).map((k) => (
-                <button key={k} onClick={() => updDoc(e.id, { kind: k })} className={cls('flex-1 h-9 text-sm', doc.kind === k ? 'bg-fg text-bg' : 'hover:bg-panel')}>{k === 'quotation' ? 'Quotation' : 'Invoice → sales'}</button>))}</div>
+                <button key={k} onClick={() => updDoc(e.id, { kind: k })} className={cls('flex-1 h-9 text-sm', doc.kind === k ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{k === 'quotation' ? 'Quotation' : 'Invoice → sales'}</button>))}</div>
             </Field>
             <Field label={doc.kind === 'quotation' ? 'Quotation no.' : 'Invoice no.'}><Input value={doc.number} onChange={(ev) => updDoc(e.id, { number: ev.target.value })} /></Field>
             <Field label="Date"><Input type="date" value={doc.date} onChange={(ev) => updDoc(e.id, { date: ev.target.value })} /></Field>

@@ -85,7 +85,7 @@ export default function CollectionPage() {
       <Card title={<span className="flex items-center gap-2">Designs <span className="text-muted font-normal text-xs">{shown.length}</span></span>}
         actions={<div className="flex items-center gap-2">
           <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} />Removed</label>
-          {can('products', 'create') && <><Btn className="h-7 text-xs" onClick={() => setPaste(true)}>Paste many</Btn><Btn className="h-7 text-xs" variant="primary" onClick={async () => {
+          {can('products', 'create') && <><Btn className="text-xs" onClick={() => setPaste(true)}>Paste many</Btn><Btn className="text-xs" variant="primary" onClick={async () => {
             await db.insert('products', { brand: col.brand, collection_id: col.id, sku: '', name: 'New design', unit: col.unit || '', price: col.price ?? 0, price_own: col.price == null, colours: [], active: true, updated_at: new Date().toISOString() });
             reload();
           }}>+ Design</Btn></>}

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, PageSkeleton, Select } from '@/components/ui';
+import { Badge, Btn, Card, Check, Denied, Empty, Field, Input, PageHeader, PageSkeleton, Select } from '@/components/ui';
 import { useReducedMotion } from '@/components/motion';
 import { useChartColors } from '@/lib/useChartColors';
 import { Blocks } from '@/components/Rearrange';
@@ -137,31 +137,46 @@ export default function Reports() {
           <a href={`https://t.me/share/url?url=${encodeURIComponent(location.origin + '/reports')}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer"><Btn>✈ Telegram</Btn></a>
         </>} />
       <Blocks page="reports" label="Reports" blocks={[
-        { id: 'saved', label: 'Saved reports', size: 'full', node: (
-      <div className="no-print flex flex-wrap gap-1.5">
-        {saved.map((s) => <span key={s.id} className={cls('inline-flex items-center rounded-full border text-xs h-7 overflow-hidden', r.id === s.id ? 'border-fg bg-fg text-bg' : 'border-line bg-bg')}>
-          <button className="px-2.5 h-full" onClick={() => setR(s)}>★ {s.name}{s.monthly ? ' · monthly' : ''}</button>
-          <button className="px-1.5 h-full opacity-60 hover:opacity-100" aria-label={`Delete ${s.name}`} onClick={() => { savePrefs({ reports: saved.filter((x) => x.id !== s.id) }); if (r.id === s.id) setR({ ...r, id: '' }); }}>×</button></span>)}
-        {PRESETS.filter((p) => !saved.some((s) => s.name === p.name)).map((p) => <button key={p.name} className="text-xs h-7 px-2.5 rounded-full border border-dashed border-line text-muted hover:text-fg hover:border-fg" onClick={() => setR({ ...p, id: '' })}>{p.name}</button>)}
-      </div>
+        { id: 'builder', label: 'Report builder', size: 'full', node: (
+      <section className="no-print surface" aria-label="Report builder">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-line/70">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">Report builder</h2>
+            <p className="text-xs text-muted">Start from a saved or suggested report, adjust it, then save it.</p>
+          </div>
+          {r.id ? <Badge tone="brand" dot>Saved report</Badge> : <Badge>Not saved yet</Badge>}
+        </header>
+        <div className="px-5 py-4 space-y-4">
+          <div>
+            <div className="text-xs text-muted mb-2">Saved and suggested reports</div>
+            <div className="flex flex-wrap gap-1.5">
+              {saved.map((s) => <span key={s.id} className={cls('inline-flex items-center rounded-full border text-xs h-8 overflow-hidden transition-colors', r.id === s.id ? 'border-brand/40 bg-brand/15 text-fg font-medium' : 'border-line bg-bg text-fg hover:bg-panel')}>
+                <button className="pl-3 pr-2 h-full" aria-pressed={r.id === s.id} onClick={() => setR(s)}>★ {s.name}{s.monthly ? ' · monthly' : ''}</button>
+                <button className="pr-2.5 pl-1 h-full text-muted hover:text-bad" aria-label={`Delete ${s.name}`} onClick={() => { savePrefs({ reports: saved.filter((x) => x.id !== s.id) }); if (r.id === s.id) setR({ ...r, id: '' }); }}>×</button></span>)}
+              {PRESETS.filter((p) => !saved.some((s) => s.name === p.name)).map((p) => <button key={p.name} aria-pressed={!r.id && r.name === p.name} className={cls('text-xs h-8 px-3 rounded-full border border-dashed transition-colors', !r.id && r.name === p.name ? 'border-brand/50 text-fg bg-brand/10' : 'border-line text-muted hover:text-fg hover:border-muted')} onClick={() => setR({ ...p, id: '' })}>{p.name}</button>)}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
+            <Field label="Show"><Select className="w-full" value={r.measure} onChange={(e) => setR({ ...r, measure: e.target.value as Measure })}>{(Object.keys(MEASURE) as Measure[]).filter((m) => m !== 'margin' || showCost).map((m) => <option key={m} value={m}>{MEASURE[m]}</option>)}</Select></Field>
+            <Field label="By"><Select className="w-full" value={r.group} onChange={(e) => setR({ ...r, group: e.target.value as Group })}>{(Object.keys(GROUP) as Group[]).map((g) => <option key={g} value={g}>{GROUP[g]}</option>)}</Select></Field>
+            <Field label="Period"><Select className="w-full" value={r.period} onChange={(e) => setR({ ...r, period: e.target.value })}>{Object.entries(PERIOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+            {r.period === 'custom' && <><Field label="From"><Input type="date" value={r.from || data.from} onChange={(e) => setR({ ...r, from: e.target.value })} /></Field><Field label="To"><Input type="date" value={r.to || data.to} onChange={(e) => setR({ ...r, to: e.target.value })} /></Field></>}
+            <Field label="Compare with"><Select className="w-full" value={r.compare} onChange={(e) => setR({ ...r, compare: e.target.value as Compare })}><option value="none">Nothing</option><option value="last_year">Same period last year</option><option value="previous">The period before</option></Select></Field>
+            <Field label="Chart"><Select className="w-full" value={r.chart} onChange={(e) => setR({ ...r, chart: e.target.value as Report['chart'] })}><option value="bar">Bars</option><option value="line">Line</option><option value="table">Table only</option></Select></Field>
+            {!TIME.includes(r.group) && <Field label="Show top"><Select className="w-full" value={r.top} onChange={(e) => setR({ ...r, top: +e.target.value })}>{[5, 10, 15, 20, 30, 50].map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>}
+          </div>
+        </div>
+        <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 border-t border-line/70 bg-panel/50 rounded-b-[var(--radius)]">
+          <Field label="Report name" className="w-full sm:w-72"><Input placeholder="Name this report…" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} /></Field>
+          <Check className="self-end" checked={!!r.monthly} title="On the 1st of each month you get a notification with a link to this report, ready to share"
+            onChange={(v) => { const x = { ...r, monthly: v }; setR(x); if (x.id) savePrefs({ reports: saved.map((s) => (s.id === x.id ? x : s)) }); }}>Remind me monthly</Check>
+          <div className="flex gap-2 ml-auto self-end">
+            {r.id && <Btn onClick={() => { setR({ ...r, id: '' }); }}>Save as new…</Btn>}
+            <Btn variant="primary" onClick={() => save()}>{r.id ? 'Save changes' : 'Save report'}</Btn>
+          </div>
+        </footer>
+      </section>
         ) },
-        { id: 'builder', label: 'Report settings', size: 'full', node: (<div>
-      <div className="no-print surface p-4 mb-3 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 items-end">
-        <Field label="Show"><Select className="w-full" value={r.measure} onChange={(e) => setR({ ...r, measure: e.target.value as Measure })}>{(Object.keys(MEASURE) as Measure[]).filter((m) => m !== 'margin' || showCost).map((m) => <option key={m} value={m}>{MEASURE[m]}</option>)}</Select></Field>
-        <Field label="By"><Select className="w-full" value={r.group} onChange={(e) => setR({ ...r, group: e.target.value as Group })}>{(Object.keys(GROUP) as Group[]).map((g) => <option key={g} value={g}>{GROUP[g]}</option>)}</Select></Field>
-        <Field label="Period"><Select className="w-full" value={r.period} onChange={(e) => setR({ ...r, period: e.target.value })}>{Object.entries(PERIOD).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-        {r.period === 'custom' && <><Field label="From"><Input type="date" value={r.from || data.from} onChange={(e) => setR({ ...r, from: e.target.value })} /></Field><Field label="To"><Input type="date" value={r.to || data.to} onChange={(e) => setR({ ...r, to: e.target.value })} /></Field></>}
-        <Field label="Compare with"><Select className="w-full" value={r.compare} onChange={(e) => setR({ ...r, compare: e.target.value as Compare })}><option value="none">Nothing</option><option value="last_year">Same period last year</option><option value="previous">The period before</option></Select></Field>
-        <Field label="Chart"><Select className="w-full" value={r.chart} onChange={(e) => setR({ ...r, chart: e.target.value as Report['chart'] })}><option value="bar">Bars</option><option value="line">Line</option><option value="table">Table only</option></Select></Field>
-        {!TIME.includes(r.group) && <Field label="Show top"><Select className="w-full" value={r.top} onChange={(e) => setR({ ...r, top: +e.target.value })}>{[5, 10, 15, 20, 30, 50].map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>}
-      </div>
-      <div className="no-print flex flex-wrap items-center gap-2">
-        <Input className="max-w-xs" placeholder="Name this report…" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} />
-        <Btn variant="primary" onClick={() => save()}>{r.id ? 'Save changes' : 'Save report'}</Btn>
-        {r.id && <Btn variant="ghost" onClick={() => { setR({ ...r, id: '' }); }}>Save as new…</Btn>}
-        <label className="text-sm flex items-center gap-1.5 ml-1" title="On the 1st of each month you get a notification with a link to this report, ready to share"><input type="checkbox" checked={!!r.monthly} onChange={(e) => { const x = { ...r, monthly: e.target.checked }; setR(x); if (x.id) savePrefs({ reports: saved.map((s) => (s.id === x.id ? x : s)) }); }} /> Remind me monthly</label>
-      </div>
-        </div>) },
         { id: 'chart', label: 'Chart and table', size: 'full', node: (
       <Card title={<span className="flex flex-wrap items-baseline gap-x-3">{r.name || `${MEASURE[r.measure]} by ${GROUP[r.group].toLowerCase()}`}<span className="text-xs text-muted font-normal">{curLabel}{prevLabel ? ` vs ${prevLabel}` : ''}{mine ? ' · your own sales' : ''}</span></span>}
         actions={<span className="text-sm tabular-nums">{fmt(data.total)}{change !== null && data.cmp && <span className={cls('ml-2 text-xs', change >= 0 ? 'text-ok' : 'text-bad')}>{change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(0)}%</span>}</span>}>

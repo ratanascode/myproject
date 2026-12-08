@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
+import { Badge, Btn, Check, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
 import { toast } from '@/components/Toast';
 import { PdfImport } from './PdfImport';
 import { TidyDesigns } from '@/components/TidyDesigns';
@@ -111,12 +111,12 @@ export default function Products() {
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'collections', label: `Collections (${collections.length})` }, { id: 'designs', label: 'Designs' }, { id: 'stock', label: 'Price & stock' }, ...(can('products', 'create') ? [{ id: 'pdf', label: 'Upload price list (PDF)' }] : []), { id: 'history', label: 'Price history' }]} />
 
       {(tab === 'collections' || tab === 'designs') && (
-        <div className="flex flex-wrap gap-2 mb-3 items-center">
-          <Input placeholder="Search collection, design, colour or code…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <div className="flex flex-wrap gap-x-3 gap-y-2 mb-3 items-center">
+          <Input placeholder="Search collection, design, colour or code…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" aria-label="Search products" />
           <MultiSelect label={t('brand')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} />
           <MultiSelect label="Use" value={uses} onChange={setUses} options={USES.map((u) => ({ value: u, label: u }))} />
-          <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />Show removed</label>
-          {tab === 'designs' && <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={onlyLoose} onChange={(e) => setOnlyLoose(e.target.checked)} />Not in a collection ({loose})</label>}
+          <Check checked={showInactive} onChange={setShowInactive}>Show removed</Check>
+          {tab === 'designs' && <Check checked={onlyLoose} onChange={setOnlyLoose}>Not in a collection ({loose.toLocaleString()})</Check>}
           {tab === 'designs' && <div className="ml-auto flex gap-2">
             {canTidy && tidyN > 0 && <Btn onClick={() => setTidy(true)} title="Merge copies of the same design and put designs into their collection">Tidy up ({tidyN.toLocaleString()})</Btn>}
             {can('products', 'create') && <Btn onClick={() => ed('new-' + Date.now(), 'active', true)}>+ Design</Btn>}
@@ -166,7 +166,7 @@ export default function Products() {
               <Btn variant="ghost" onClick={() => setSel(new Set())}>Clear</Btn>
             </div>
           )}
-          <div className="hidden md:block overflow-x-auto surface">
+          <div className="hidden md:block surface overflow-hidden"><div className="table-scroll">
             <table className="tbl">
               <thead><tr>{canEdit && <th className="w-8"><input type="checkbox" aria-label="Select all shown" checked={rows.length > 0 && rows.slice(0, limit).every((p) => sel.has(p.id))} onChange={(e) => setSel(e.target.checked ? new Set(rows.slice(0, limit).map((p) => p.id)) : new Set())} /></th>}
                 <th>{t('brand')}</th><th>Collection</th><th>Code</th><th>Design</th><th>Colours</th><th>Use</th><th>{t('unit')}</th><th className="num">{t('price')} (USD)</th>{showCost && <th className="num">{t('cost')}</th>}{showMargin && <th className="num">{t('margin')}</th>}<th /></tr></thead>
@@ -186,9 +186,9 @@ export default function Products() {
                       <td className="min-w-[180px] text-xs">{cellInput(p, 'coloursText', '', 'text', 'e.g. Charcoal, Taupe (02)')}</td>
                       <td className="min-w-[110px]">{canEdit ? <select className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'use')} onChange={(e) => ed(p.id, 'use', e.target.value || null)}>
                         <option value="">{col?.use || '—'}</option>{USES.map((u) => <option key={u} value={u}>{u}</option>)}</select> : useOf(p, col)}</td>
-                      <td className="w-16">{cellInput(p, 'unit')}</td>
+                      <td className="min-w-[72px]">{cellInput(p, 'unit')}</td>
                       <td className="num w-32">{canEdit ? <span className="flex items-center gap-1 justify-end">{follows && <span className="text-[10px] text-muted" title="Uses the collection price">coll.</span>}<input type="number" className={cls('w-20 bg-transparent outline-none border-b border-transparent focus:border-fg text-right', follows && 'text-muted')} value={val(p, 'price')} onChange={(e) => ed(p.id, 'price', e.target.value)} placeholder={col?.price != null ? String(col.price) : ''} /></span> : money(p.price)}</td>
-                      {showCost && <td className="num w-24">{cellInput(p, 'cost', 'text-right', 'number')}</td>}
+                      {showCost && <td className="num min-w-[88px]">{cellInput(p, 'cost', 'text-right', 'number')}</td>}
                       {showMargin && <td className="num text-muted">{cost !== '' && cost != null && price ? (((price - +cost) / price) * 100).toFixed(1) + '%' : ''}</td>}
                       <td className="whitespace-nowrap text-right">
                         {!p.id.startsWith('new-') && <button className="text-xs underline text-muted mr-2" onClick={() => setGp(p)}>Group prices</button>}
@@ -198,7 +198,7 @@ export default function Products() {
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
             {!rows.length && <Empty icon={products.length ? 'search' : 'box'} action={products.length ? <Btn variant="primary" onClick={() => setQ('')}>Clear search</Btn> : can('products', 'create') ? <Link href="/import"><Btn variant="primary">Import price list</Btn></Link> : null}>{products.length ? 'No designs match your search. Check the spelling, or search by code.' : 'No designs yet. Import your price list from Excel or PDF.'}</Empty>}
           </div>
           <p className="hidden md:block text-xs text-muted mt-2">Leave the price empty to use the collection price. Colours: separate with commas; a code can go in brackets, e.g. “Charcoal (01)”.</p>
@@ -220,14 +220,14 @@ export default function Products() {
       {tidy && <TidyDesigns products={products} collections={collections} onClose={() => setTidy(false)} onDone={reload} onUploadPdf={() => setTab('pdf')} />}
 
       {tab === 'history' && (
-        <div className="overflow-x-auto surface">
+        <div className="surface overflow-hidden"><div className="table-scroll">
           <table className="tbl">
             <thead><tr><th>{t('date')}</th><th>Code</th><th>Design</th><th className="num">Old</th><th className="num">New</th><th className="num">Change</th></tr></thead>
             <tbody>{hist.slice(0, 500).map((h) => {
               const p = products.find((x) => x.id === h.product_id); const ch = h.old_price ? ((h.new_price - h.old_price) / h.old_price) * 100 : 0;
               return <tr key={h.id}><td>{h.changed_at.slice(0, 10)}</td><td className="font-mono text-xs">{h.sku}</td><td>{p?.name}</td><td className="num">{money(h.old_price)}</td><td className="num">{money(h.new_price)}</td><td className={`num ${ch > 0 ? 'text-bad' : 'text-ok'}`}>{ch > 0 ? '+' : ''}{ch.toFixed(1)}%</td></tr>;
             })}</tbody>
-          </table>
+          </table></div>
           {!hist.length && <Empty>No price changes yet.</Empty>}
         </div>
       )}

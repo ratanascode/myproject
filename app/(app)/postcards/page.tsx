@@ -9,7 +9,7 @@ import { cls } from '@/lib/utils';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db, uid } from '@/lib/db';
-import { Btn, Denied, Field, Modal, MultiSelect, PageHeader, Select, Textarea, Input } from '@/components/ui';
+import { Btn, Check, Denied, Field, Modal, MultiSelect, PageHeader, Select, Textarea, Input } from '@/components/ui';
 import { Postcard, PostcardData } from '@/components/Postcard';
 import { nodeToPng, nodesToPdf, downloadDataUrl } from '@/lib/exporter';
 import { MONTHS, today } from '@/lib/utils';
@@ -103,62 +103,64 @@ function Postcards() {
           <Btn onClick={() => window.print()}>{t('print')}</Btn>
           <Btn variant="primary" onClick={pdfAll} disabled={!!busy || !cards.length}>{busy || `PDF (${cards.length})`}</Btn>
         </>} />
-      <div className="no-print grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-6">
-        <aside className="space-y-3">
-          <div className="surface p-4 space-y-3">
-            <div className="text-sm font-medium">Design</div>
+      <div className="no-print grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
+        <aside className="surface self-start divide-y divide-line/70 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto" aria-label="Postcard settings">
+          <StudioSection n={1} title="Design & Branding">
             <div>
-              <div className="text-xs text-muted mb-1.5">Background</div>
+              <div className="text-xs text-muted mb-1.5">Background · <span className="text-fg">{CARD_BGS.find((b) => b.id === bg)?.name}</span></div>
               <div className="grid grid-cols-5 gap-1.5">
                 {CARD_BGS.map((b) => (
                   <button key={b.id} title={b.name} aria-label={b.name} aria-pressed={bg === b.id} onClick={() => setBg(b.id)}
-                    className={cls('btn-fx aspect-square rounded-lg border bg-white', bg === b.id ? 'border-fg ring-2 ring-fg' : 'border-line')}
+                    className={cls('btn-fx aspect-square rounded-lg border bg-white', bg === b.id ? 'border-brand ring-2 ring-brand ring-offset-2 ring-offset-bg' : 'border-line')}
                     style={{ background: b.thumb.startsWith('#') ? b.thumb : `${b.thumb} center / ${b.id === 'room' ? 'cover' : '28px'} repeat, #f4f1eb` }} />
                 ))}
               </div>
-              <div className="text-xs text-muted mt-1">{CARD_BGS.find((b) => b.id === bg)?.name}</div>
             </div>
             <div>
               <div className="text-xs text-muted mb-1.5">Your logo</div>
               {canBrand
                 ? <LogoUpload size="sm" value={companyLogo} label="Logo" hint="Saved for all postcards." onChange={async (v) => { await saveSettings({ ...settings, company: { ...settings.company, logo: v } as any }); await audit('edit', 'settings', 'app', v ? 'Company logo' : 'Company logo removed'); toast(v ? 'Logo saved' : 'Logo removed'); }} />
                 : companyLogo ? <img src={companyLogo} alt="" className="h-10 object-contain" /> : <p className="text-xs text-muted">Ask the Admin to upload the company logo (Settings → General).</p>}
+              <p className="text-[11px] text-muted mt-1.5">Customer logos are optional. Add one under any card, or in the customer’s details.</p>
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={show.logos} onChange={(e) => setShow({ ...show, logos: e.target.checked })} />Show logos on cards</label>
-            <p className="text-[11px] text-muted">Customer logos are optional. Add one under any card, or in the customer’s details.</p>
-          </div>
-          <MultiSelect label={t('customers')} value={sel} onChange={setSel} options={customers.map((c) => ({ value: c.id, label: c.name }))} />
-          {!sel.length && customers.length > 60 && <p className="text-xs text-warn">Showing first 60 customers — select customers to narrow.</p>}
-          <div className="flex gap-2 items-center"><Select value={ya} onChange={(e) => setYa(+e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</Select><span className="text-sm text-muted">vs</span><Select value={yb} onChange={(e) => setYb(+e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</Select></div>
-          <div className="flex gap-2 items-center">
-            <Select value={m1} onChange={(e) => setM1(+e.target.value)}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select><span className="text-sm text-muted">→</span>
-            <Select value={m2} onChange={(e) => setM2(+e.target.value)}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>
-          </div>
-          <MultiSelect label={t('brands')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} />
-          <Select value={cur} onChange={(e) => setCur(e.target.value as any)}><option value="USD">USD</option><option value="KHR">KHR</option><option value="BOTH">USD + KHR</option></Select>
-          <div className="flex flex-wrap gap-3 text-sm">
-            {(['amounts', 'brands', 'chart'] as const).map((k) => (
-              <label key={k} className="flex items-center gap-1.5"><input type="checkbox" checked={show[k]} onChange={(e) => setShow({ ...show, [k]: e.target.checked })} />{k}</label>
-            ))}
-          </div>
-          <Field label="Message"><Textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
-          <button className="text-xs underline text-muted" onClick={() => setMessage(t('thank_you'))}>Use default thank-you ({t('thank_you')})</button>
+          </StudioSection>
+          <StudioSection n={2} title="Recipients & Date Range">
+            <Field group label="Customers"><MultiSelect wide label={t('customers')} value={sel} onChange={setSel} options={customers.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+            {!sel.length && customers.length > 60 && <p className="text-xs text-warn -mt-1">Showing the first 60 customers. Choose customers to narrow it down.</p>}
+            <Field group label="Compare years"><span className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-center"><Select className="w-full" aria-label="First year" value={ya} onChange={(e) => setYa(+e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</Select><span className="text-xs text-muted">vs</span><Select className="w-full" aria-label="Second year" value={yb} onChange={(e) => setYb(+e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</Select></span></Field>
+            <Field group label="Months"><span className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 items-center">
+              <Select className="w-full" aria-label="From month" value={m1} onChange={(e) => setM1(+e.target.value)}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select><span className="text-xs text-muted">→</span>
+              <Select className="w-full" aria-label="To month" value={m2} onChange={(e) => setM2(+e.target.value)}>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Select>
+            </span></Field>
+            <Field group label="Brands"><MultiSelect wide label={t('brands')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} /></Field>
+          </StudioSection>
+          <StudioSection n={3} title="Card Elements">
+            <div className="grid grid-cols-2 gap-x-3">
+              <Check checked={show.logos} onChange={(v) => setShow({ ...show, logos: v })}>Logos</Check>
+              {(['amounts', 'brands', 'chart'] as const).map((k) => <Check key={k} checked={show[k]} onChange={(v) => setShow({ ...show, [k]: v })}>{k === 'amounts' ? 'Amounts' : k === 'brands' ? 'Brand list' : 'Monthly chart'}</Check>)}
+            </div>
+            <Field label="Currency"><Select className="w-full" value={cur} onChange={(e) => setCur(e.target.value as any)}><option value="USD">USD</option><option value="KHR">KHR</option><option value="BOTH">USD + KHR</option></Select></Field>
+            <Field label="Message"><Textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
+            <button className="text-xs underline text-muted hover:text-fg" onClick={() => setMessage(t('thank_you'))}>Use the default thank-you ({t('thank_you')})</button>
+          </StudioSection>
         </aside>
-        <div className="flex flex-wrap gap-6 items-start min-w-0">
-          {loading && <div className="skeleton" style={{ width: '148mm', maxWidth: '100%', height: '105mm' }} />}
+        <div className="studio-grid rounded-[var(--radius)] border border-line/70 min-w-0 px-4 py-8 sm:px-8 sm:py-12 flex flex-wrap justify-center content-start gap-x-10 gap-y-12 min-h-[60vh]" aria-label="Postcard previews">
+          {loading && <div className="skeleton card-elev" style={{ width: '148mm', maxWidth: '100%', height: '105mm' }} />}
+          {!loading && !cards.length && <p className="self-center text-sm text-muted">No customers to make postcards for yet.</p>}
           {cards.map(({ c, d }) => (
-            <div key={c.id} className="space-y-2 max-w-full">
-              <div className="overflow-x-auto max-w-full p-1"><div className="lift shadow-md rounded-sm w-max"><Postcard d={d} ref={(n) => { refs.current[c.id] = n; }} /></div></div>
-              {canExport && <div className="flex flex-wrap gap-2">
+            <figure key={c.id} className="space-y-3 max-w-full flex flex-col items-center">
+              <div className="overflow-x-auto max-w-full p-3 -m-3"><div className="card-elev rounded-[3px] w-max"><Postcard d={d} ref={(n) => { refs.current[c.id] = n; }} /></div></div>
+              <figcaption className="text-xs text-muted">{c.name}</figcaption>
+              {canExport && <div className="flex flex-wrap justify-center gap-2">
                 <Btn onClick={() => png(c.id, c.name)}>PNG</Btn>
                 <Btn onClick={async () => { const n = refs.current[c.id]; if (n) { await nodesToPdf([n], `postcard_${file(c.name)}.pdf`, { w: 148, h: 105 }); await audit('export', 'postcard', c.id, `PDF ${c.name}`); } }}>PDF</Btn>
                 <Btn onClick={() => makeShare(c, d)}>Share link / Telegram / Email</Btn>
               </div>}
-              {can('customers', 'edit') && <div className="flex flex-wrap gap-2 text-xs">
+              {can('customers', 'edit') && <div className="flex flex-wrap justify-center gap-2 text-xs">
                 <button className="underline text-muted hover:text-fg" onClick={() => { setLogoFor(c.id); logoInput.current?.click(); }}>{c.logo ? 'Change customer logo' : '+ Customer logo (optional)'}</button>
                 {c.logo && <button className="underline text-muted hover:text-bad" onClick={() => saveCustomerLogo(c.id, null)}>Remove</button>}
               </div>}
-            </div>
+            </figure>
           ))}
         </div>
       </div>
@@ -185,5 +187,17 @@ function Postcards() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** One titled group of studio controls. */
+function StudioSection({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className="p-4 space-y-3">
+      <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+        <span className="h-5 w-5 grid place-items-center rounded-md bg-brand/15 text-brand text-[10px] tracking-normal">{n}</span>{title}
+      </h3>
+      {children}
+    </section>
   );
 }

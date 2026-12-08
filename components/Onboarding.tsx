@@ -42,7 +42,7 @@ export function SetupChecklist() {
           <li key={i.label} className="flex items-center gap-2.5 py-1.5 text-sm">
             <span className={cls('h-5 w-5 rounded-full grid place-items-center text-[11px] shrink-0', i.done ? 'bg-ok text-white' : 'border border-line')} aria-hidden="true">{i.done ? '✓' : ''}</span>
             <span className={cls('flex-1 min-w-0', i.done && 'text-muted line-through')}>{i.label}</span>
-            {!i.done && <Link href={i.href}><Btn className="h-7 text-xs">{i.cta}</Btn></Link>}
+            {!i.done && <Link href={i.href}><Btn className="text-xs">{i.cta}</Btn></Link>}
           </li>
         ))}
       </ul>

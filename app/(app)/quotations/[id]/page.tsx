@@ -217,7 +217,7 @@ export default function QuotationEditor() {
         { id: 'document', label: 'Quotation', size: 'full', node: (
       <GridEditor ref={editor} value={grid} rate={q.rate} readOnly={!canEdit} pageRef={pageEl}
         onChange={(g) => { setGrid(g); setDirty(true); }}
-        toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-fg text-bg" onClick={() => setPicker(true)}>+ Product</button>} />
+        toolbarExtra={<button className="h-7 px-2 rounded text-xs bg-brand text-brandfg" onClick={() => setPicker(true)}>+ Product</button>} />
         ) },
         { id: 'customer', label: 'Customer', node: <div className="no-print"><CustomerMini c={customer} sales={sales} orders={orders} /></div> },
         ...(q.id ? [{ id: 'comments', label: 'Team comments', node: <div className="no-print"><Comments entity="quotation" id={q.id} profiles={profiles} /></div> }] : []),

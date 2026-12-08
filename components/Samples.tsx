@@ -107,7 +107,35 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
   return (
     <>
     {edit && <EditSample sample={edit} onClose={() => setEdit(null)} />}
-    <ul className="divide-y divide-line">
+    {/* computers: a table whose header stays in view */}
+    <div className={cls('hidden md:block', !compact && 'table-scroll')}>
+      <table className="tbl">
+        <thead><tr><th>Type</th><th>Sample</th>{showCustomer && <th>Customer</th>}<th>Given</th><th>Return by</th><th className="num">Qty</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <tbody>{list.map((s) => {
+          const late = s.status === 'out' && s.return_by && s.return_by < td;
+          return (
+            <tr key={s.id}>
+              <td><Badge tone="brand">{KIND[s.kind]}</Badge></td>
+              <td className="min-w-[160px]"><span className="font-medium">{cols.get(s.collection_id || '')?.name || 'Collection'}</span>{s.product_id && <span className="text-muted"> · {prods.get(s.product_id)?.name}</span>}{s.note && !compact && <span className="block text-xs text-muted truncate max-w-[260px]" title={s.note}>{s.note}</span>}</td>
+              {showCustomer && <td><Link className="hover:underline" href={`/customers/${s.customer_id}`}>{cname.get(s.customer_id) || '—'}</Link></td>}
+              <td className="whitespace-nowrap text-muted">{s.given_on}</td>
+              <td className={cls('whitespace-nowrap', late ? 'text-bad font-medium' : 'text-muted')}>{s.return_by || '—'}</td>
+              <td className="num">{s.qty || 1}</td>
+              <td>{late ? <Badge tone="bad" dot>Return overdue</Badge> : <Badge tone={STATUS[s.status].tone} dot>{STATUS[s.status].label}</Badge>}</td>
+              <td className="whitespace-nowrap text-right">
+                {s.status === 'out' && can('samples', 'edit') && <>
+                  <Btn className="text-xs" onClick={async () => { await setSampleStatus(s, 'returned', stock, audit); toast('Marked returned · back in stock'); }}>Returned</Btn>{' '}
+                  <Btn variant="ghost" className="text-xs text-muted" onClick={async () => { await setSampleStatus(s, 'lost', stock, audit); toast('Marked lost'); }}>Lost</Btn>
+                </>}
+                {(can('samples', 'edit') || (s.given_by && s.given_by === me?.id)) && <Btn variant="ghost" className="text-xs" onClick={() => setEdit(s)} aria-label="Edit sample">Edit</Btn>}
+              </td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </div>
+    {/* phones: the compact list */}
+    <ul className="md:hidden divide-y divide-line">
       {list.map((s) => {
         const late = s.status === 'out' && s.return_by && s.return_by < td;
         return (
@@ -118,10 +146,10 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
               <span className="block text-xs text-muted">Given {s.given_on}{s.return_by ? ` · return by ${s.return_by}` : ''}{s.note && !compact ? ` · ${s.note}` : ''}</span></span>
             {late ? <Badge tone="bad">Return overdue</Badge> : <Badge tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge>}
             {s.status === 'out' && can('samples', 'edit') && <span className="flex gap-1">
-              <Btn className="h-7 text-xs" onClick={async () => { await setSampleStatus(s, 'returned', stock, audit); toast('Marked returned · back in stock'); }}>Returned</Btn>
-              <Btn variant="ghost" className="h-7 text-xs text-muted" onClick={async () => { await setSampleStatus(s, 'lost', stock, audit); toast('Marked lost'); }}>Lost</Btn>
+              <Btn className="text-xs" onClick={async () => { await setSampleStatus(s, 'returned', stock, audit); toast('Marked returned · back in stock'); }}>Returned</Btn>
+              <Btn variant="ghost" className="text-xs text-muted" onClick={async () => { await setSampleStatus(s, 'lost', stock, audit); toast('Marked lost'); }}>Lost</Btn>
             </span>}
-            {(can('samples', 'edit') || (s.given_by && s.given_by === me?.id)) && <Btn variant="ghost" className="h-7 text-xs" onClick={() => setEdit(s)} aria-label="Edit sample">Edit</Btn>}
+            {(can('samples', 'edit') || (s.given_by && s.given_by === me?.id)) && <Btn variant="ghost" className="text-xs" onClick={() => setEdit(s)} aria-label="Edit sample">Edit</Btn>}
           </li>
         );
       })}
@@ -137,7 +165,7 @@ export function CustomerSamples({ customer }: { customer: Customer }) {
   const [give, setGive] = useState(false);
   const list = samples.filter((s) => s.customer_id === customer.id).sort((a, b) => (a.status === 'out' ? 0 : 1) - (b.status === 'out' ? 0 : 1) || (a.given_on < b.given_on ? 1 : -1));
   return (
-    <Card title={<span className="flex items-center gap-2">Samples <span className="text-muted font-normal text-xs">{list.filter((s) => s.status === 'out').length} with customer</span></span>} actions={!missing && can('samples', 'create') && <Btn className="h-7 text-xs" onClick={() => setGive(true)}>+ Give sample</Btn>}>
+    <Card title={<span className="flex items-center gap-2">Samples <span className="text-muted font-normal text-xs">{list.filter((s) => s.status === 'out').length} with customer</span></span>} actions={!missing && can('samples', 'create') && <Btn className="text-xs" onClick={() => setGive(true)}>+ Give sample</Btn>}>
       {missing ? <p className="text-sm text-muted">Samples need a small database update. Ask the admin to run supabase/migrations/013_fabric_samples.sql in Supabase → SQL Editor.</p> : <SampleList list={list} showCustomer={false} compact />}
       {give && <GiveSample customerId={customer.id} onClose={() => setGive(false)} />}
     </Card>
@@ -169,7 +197,7 @@ export function CollectionSamples({ collection, designs, customers, sales }: { c
   if (missing) return <Card title="Sample books and hangers"><p className="text-sm text-muted">Samples need a small database update. Ask the admin to run supabase/migrations/013_fabric_samples.sql in Supabase → SQL Editor.</p></Card>;
   return (
     <div className="grid lg:grid-cols-2 gap-4 items-start">
-      <Card title="Sample stock" actions={can('samples', 'edit') && <Btn className="h-7 text-xs" onClick={() => setAdd(true)}>+ Add stock</Btn>}>
+      <Card title="Sample stock" actions={can('samples', 'edit') && <Btn className="text-xs" onClick={() => setAdd(true)}>+ Add stock</Btn>}>
         {mine.length ? <ul className="divide-y divide-line">{mine.map((st) => <StockRow key={st.id} st={st} out={out(st)} status={stockStatus(st, new Map([[collection.id, collection]]), onList)} label={`${KIND[st.kind]}${st.product_id ? ' · ' + (prods.get(st.product_id)?.name || 'design') : ''}`} />)}</ul>
           : <p className="text-sm text-muted">No sample books or hangers counted for this collection yet.</p>}
       </Card>
@@ -178,7 +206,7 @@ export function CollectionSamples({ collection, designs, customers, sales }: { c
         {cov.missing.length ? <>
           <p className="text-xs text-muted mb-2">Regular customers without this book (biggest buyers first):</p>
           <ul className="divide-y divide-line">{cov.missing.slice(0, 8).map((c) => (
-            <li key={c.id} className="py-1.5 flex items-center gap-2 text-sm"><Link href={`/customers/${c.id}`} className="flex-1 min-w-0 truncate hover:underline">{c.name}</Link><span className="text-xs text-muted tabular-nums">{money(cov.spend.get(c.id) || 0)}</span>{can('samples', 'create') && <Btn className="h-7 text-xs" onClick={() => setGive({ customerId: c.id, kind: 'book' })}>Give book</Btn>}</li>
+            <li key={c.id} className="py-1.5 flex items-center gap-2 text-sm"><Link href={`/customers/${c.id}`} className="flex-1 min-w-0 truncate hover:underline">{c.name}</Link><span className="text-xs text-muted tabular-nums">{money(cov.spend.get(c.id) || 0)}</span>{can('samples', 'create') && <Btn className="text-xs" onClick={() => setGive({ customerId: c.id, kind: 'book' })}>Give book</Btn>}</li>
           ))}</ul>
           {cov.missing.length > 8 && <Link href={`/samples?tab=coverage&c=${collection.id}`} className="text-xs underline mt-2 inline-block">See all {cov.missing.length}</Link>}
         </> : <p className="text-sm text-muted">{cov.regular ? 'Every regular customer has this book. 👏' : 'No regular customers yet.'}</p>}
@@ -203,14 +231,14 @@ export function StockRow({ st, out, label, status, onEdit }: { st: SampleStock; 
       <span className="flex-1 min-w-0">{label}<span className="block text-xs text-muted">{out} with customers{status?.notOnList && ' · not on the price list'}</span></span>
       {disc && <Badge tone="bad">Discontinued</Badge>}
       {low && <Badge tone="warn">Low</Badge>}
-      {status && can('samples', 'edit') && <Btn variant="ghost" className="h-7 text-xs" onClick={toggle} title={disc ? 'Show it as a current sample again' : 'Mark this sample discontinued'}>{disc ? 'Not discon.' : 'Discon.'}</Btn>}
+      {status && can('samples', 'edit') && <Btn variant="ghost" className="text-xs" onClick={toggle} title={disc ? 'Show it as a current sample again' : 'Mark this sample discontinued'}>{disc ? 'Not discon.' : 'Discon.'}</Btn>}
       <span className="flex items-center gap-1">
-        {can('samples', 'edit') && <Btn className="h-7 w-7 !px-0" onClick={() => change(-1)} aria-label="One less">−</Btn>}
+        {can('samples', 'edit') && <Btn className="w-9 !px-0" onClick={() => change(-1)} aria-label="One less">−</Btn>}
         <b className="w-10 text-center tabular-nums display text-base">{st.in_stock}</b>
-        {can('samples', 'edit') && <Btn className="h-7 w-7 !px-0" onClick={() => change(1)} aria-label="One more">+</Btn>}
+        {can('samples', 'edit') && <Btn className="w-9 !px-0" onClick={() => change(1)} aria-label="One more">+</Btn>}
       </span>
       <span className="text-xs text-muted w-14">in stock</span>
-      {onEdit && can('samples', 'edit') && <Btn variant="ghost" className="h-7 text-xs" onClick={onEdit} aria-label="Edit stock line">Edit</Btn>}
+      {onEdit && can('samples', 'edit') && <Btn variant="ghost" className="text-xs" onClick={onEdit} aria-label="Edit stock line">Edit</Btn>}
     </li>
   );
 }

@@ -86,7 +86,7 @@ export default function CustomerPortal() {
               <p className="font-medium">Happy with this quotation?</p>
               <label className="block text-xs text-muted" htmlFor="nm">Your name</label>
               <input id="nm" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sok Dara" className="w-full h-10 rounded-lg border border-line bg-bg px-3 text-sm field" />
-              <button disabled={busy} onClick={accept} className="btn-fx w-full h-10 rounded-lg bg-fg text-bg text-sm font-medium disabled:opacity-60">{busy ? 'Sending…' : 'Accept quotation'}</button>
+              <button disabled={busy} onClick={accept} className="btn-fx w-full h-10 rounded-lg bg-brand text-brandfg text-sm font-medium disabled:opacity-60">{busy ? 'Sending…' : 'Accept quotation'}</button>
               <p className="text-[11px] text-muted">By accepting, you confirm the order at the prices shown. Questions? Call {c.phone || 'us'}.</p>
             </div> : <p className="text-sm text-muted">{expired ? `This quotation expired on ${p.valid_until}. Please contact us for an updated one.` : `This quotation is ${p.status}.`}</p>}
             {err && <p className="text-sm text-bad mt-2">{err}</p>}

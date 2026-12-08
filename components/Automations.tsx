@@ -63,7 +63,7 @@ export function FeelSettings() {
     <Card title="Celebrations">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={on} onChange={(e) => savePrefs({ celebrate: e.target.checked })} /> Confetti when a deal is won, an invoice is paid in full or a target is reached</label>
-        <Btn className="h-8" onClick={() => { if (!on) toast('Celebrations are off'); else celebrate({ title: '🎉 Deal won!', sub: 'This is what it looks like', big: true }); }}>Try it</Btn>
+        <Btn onClick={() => { if (!on) toast('Celebrations are off'); else celebrate({ title: '🎉 Deal won!', sub: 'This is what it looks like', big: true }); }}>Try it</Btn>
       </div>
     </Card>
   );

@@ -54,7 +54,7 @@ function Row({ children, on, onToggle, onUp, onDown, onDelete, thumb }: { childr
       <div className="min-w-0 flex-1 space-y-2">{children}</div>
       <div className="flex flex-col gap-1 shrink-0">
         <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={on} onChange={onToggle} />Show</label>
-        <div className="flex gap-1"><Btn className="h-7 w-7 !px-0" onClick={onUp} aria-label="Move up">↑</Btn><Btn className="h-7 w-7 !px-0" onClick={onDown} aria-label="Move down">↓</Btn></div>
+        <div className="flex gap-1"><Btn className="w-9 !px-0" onClick={onUp} aria-label="Move up">↑</Btn><Btn className="w-9 !px-0" onClick={onDown} aria-label="Move down">↓</Btn></div>
         {onDelete && <button className="text-xs text-muted hover:text-bad" onClick={onDelete}>Delete</button>}
       </div>
     </li>
@@ -92,7 +92,7 @@ export function SlidesSettings() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-        <Card title="Login page slides" actions={<Btn className="h-7 text-xs" onClick={() => setPick(() => (src: string) => L((x) => [...x, { id: uid(), image: src, title: 'New slide', text: '', on: true }]))}>+ Add slide</Btn>}>
+        <Card title="Login page slides" actions={<Btn className="text-xs" onClick={() => setPick(() => (src: string) => L((x) => [...x, { id: uid(), image: src, title: 'New slide', text: '', on: true }]))}>+ Add slide</Btn>}>
           <div className="rounded-xl overflow-hidden h-56 mb-4">
             <Slider dark label="Preview" className="h-full" slides={login.filter((s) => s.on !== false).map((s) => (
               <figure key={s.id} className="relative h-full m-0"><img src={s.image} alt="" className="absolute inset-0 w-full h-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
@@ -111,7 +111,7 @@ export function SlidesSettings() {
           <button className="text-xs underline text-muted mt-3" onClick={() => L(() => DEFAULT_LOGIN)}>Reset to the built-in room photos</button>
         </Card>
 
-        <Card title="Home slides" actions={<div className="flex gap-1.5"><Btn className="h-7 text-xs" onClick={() => H((x) => [...x, { id: uid(), kind: 'news', title: 'News headline', text: '', on: true }])}>+ News</Btn><Btn className="h-7 text-xs" onClick={() => setPick(() => (src: string) => H((x) => [...x, { id: uid(), kind: 'collection', image: src, title: 'New collection', text: '', on: true }]))}>+ Collection</Btn></div>}>
+        <Card title="Home slides" actions={<div className="flex gap-1.5"><Btn className="text-xs" onClick={() => H((x) => [...x, { id: uid(), kind: 'news', title: 'News headline', text: '', on: true }])}>+ News</Btn><Btn className="text-xs" onClick={() => setPick(() => (src: string) => H((x) => [...x, { id: uid(), kind: 'collection', image: src, title: 'New collection', text: '', on: true }]))}>+ Collection</Btn></div>}>
           <div className="mb-4"><HomeSlides listOverride={home} sales={sales} targets={targets} customers={customers} quotations={quotations} orders={orders} activities={[]} /></div>
           <ul className="space-y-2">
             {home.map((s, i) => {

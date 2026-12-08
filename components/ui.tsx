@@ -9,9 +9,9 @@ export const Btn = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribute
       ref={ref}
       {...p}
       className={cls(
-        'btn-fx inline-flex items-center justify-center gap-1.5 rounded-lg px-3 h-8 text-sm whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed',
+        'btn-fx inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 h-9 text-sm font-medium whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed',
         variant === 'primary' && 'bg-brand text-brandfg hover:opacity-90',
-        variant === 'default' && 'border border-line bg-bg hover:bg-panel',
+        variant === 'default' && 'border border-line bg-bg hover:bg-panel hover:border-muted/40',
         variant === 'ghost' && 'hover:bg-panel',
         variant === 'danger' && 'border border-bad/50 text-bad hover:bg-bad/10',
         className,
@@ -21,18 +21,35 @@ export const Btn = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribute
 });
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} {...p} className={cls('field h-8 rounded-lg border border-line bg-bg px-2.5 text-sm w-full min-w-0 placeholder:text-muted/70', className)} />;
+  return <input ref={ref} {...p} className={cls('field h-9 rounded-lg border border-line bg-bg px-3 text-sm w-full min-w-0 placeholder:text-muted/70', className)} />;
 });
 
 export function Textarea({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...p} className={cls('field rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm w-full placeholder:text-muted/70', className)} />;
+  return <textarea {...p} className={cls('field rounded-lg border border-line bg-bg px-3 py-2 text-sm w-full placeholder:text-muted/70', className)} />;
 }
 
 export function Select({ className, children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...p} className={cls('field h-8 rounded-lg border border-line bg-bg px-2 text-sm min-w-0 cursor-pointer', className)}>{children}</select>;
+  return <select {...p} className={cls('field h-9 rounded-lg border border-line bg-bg pl-3 text-sm min-w-0 cursor-pointer', className)}>{children}</select>;
 }
 
-export function Field({ label, children, className }: { label: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** The same chevron every drop-down uses. */
+export function Chevron({ className }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={cls('shrink-0 text-muted', className)} aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
+}
+
+/** A checkbox with a small muted label (turns full colour when ticked). */
+export function Check({ checked, onChange, children, title, className, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; title?: string; className?: string; disabled?: boolean }) {
+  return <label className={cls('check-label', className)} title={title}><input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />{children}</label>;
+}
+
+export function Field({ label, children, className, group }: { label: React.ReactNode; children: React.ReactNode; className?: string; group?: boolean }) {
+  // group: several controls (or a drop-down with its own ticks) under one heading, so no <label> around them
+  if (group) return (
+    <div role="group" aria-label={typeof label === 'string' ? label : undefined} className={cls('flex flex-col gap-1 text-xs text-muted', className)}>
+      <span>{label}</span>
+      <div className="text-fg">{children}</div>
+    </div>
+  );
   return (
     <label className={cls('flex flex-col gap-1 text-xs text-muted', className)}>
       <span>{label}</span>
@@ -112,7 +129,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
   if (!open) return null;
   return (
     <div className="backdrop-in fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 overflow-y-auto no-print" onMouseDown={onClose}>
-      <div className={cls('modal-in w-full rounded-2xl border border-line bg-bg shadow-2xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
+      <div className={cls('modal-in surface w-full !shadow-2xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h3 className="font-medium">{title}</h3>
           <button onClick={onClose} className="h-8 w-8 -mr-1.5 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel text-lg leading-none transition-colors" aria-label="Close">×</button>
@@ -125,7 +142,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
 }
 
 /** Dropdown with checkboxes. Empty selection = all. */
-export function MultiSelect({ label, options, value, onChange }: { label: string; options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void }) {
+export function MultiSelect({ label, options, value, onChange, wide }: { label: string; options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -135,9 +152,9 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
   }, []);
   const txt = value.length === 0 ? `${label}: All` : value.length === 1 ? `${label}: ${options.find((o) => o.value === value[0])?.label ?? value[0]}` : `${label}: ${value.length}`;
   return (
-    <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="field h-8 rounded-lg border border-line bg-bg px-2.5 text-sm flex items-center gap-1 max-w-[220px] hover:bg-panel">
-        <span className="truncate">{txt}</span><span className="text-muted text-xs">▾</span>
+    <div className={cls('relative', wide && 'w-full')} ref={ref}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cls('field h-9 rounded-lg border border-line bg-bg pl-3 pr-2.5 text-sm flex items-center gap-2 hover:bg-panel', wide ? 'w-full justify-between' : 'max-w-[240px]')}>
+        <span className="truncate">{txt}</span><Chevron />
       </button>
       {open && (
         <div className="modal-in absolute z-40 mt-1 w-64 max-h-72 overflow-auto rounded-xl border border-line bg-bg shadow-xl p-1">

@@ -21,7 +21,9 @@
   --brand: var(--fg); --brand-fg: var(--bg);
   /* chart colours: main series, light series, deep series, soft fill */
   --chart: 17 17 17; --chart-2: 190 190 190; --chart-3: 90 90 90; --soft: 244 244 244;
-  --radius: 16px;
+  --radius: 12px;
+  /* checkbox fill and its tick */
+  --check: var(--brand); --check-fg: var(--brand-fg);
 }
 .dark {
   --bg: 22 22 22; --fg: 237 237 237; --muted: 150 150 150; --line: 44 44 44; --panel: 34 34 34; --canvas: 9 9 9;
@@ -37,15 +39,20 @@ html[data-skin='lavender'] {
   --chart: 124 108 242; --chart-2: 188 180 250; --chart-3: 46 42 90; --soft: 236 233 254;
   --shadow: 0 1px 2px rgb(60 40 160 / .04), 0 10px 28px rgb(70 50 170 / .07);
   --shadow-up: 0 2px 6px rgb(60 40 160 / .06), 0 18px 40px rgb(70 50 170 / .13);
-  --radius: 20px;
+  --radius: 12px;
 }
+/* Lavender dark = obsidian: #0B0C10 page, #13151C cards, hairline 8% white borders */
 html[data-skin='lavender'].dark {
-  --bg: 30 27 45; --fg: 236 235 248; --muted: 160 156 190; --line: 52 48 74; --panel: 40 36 60; --canvas: 19 17 30;
+  --bg: 19 21 28; --fg: 232 233 242; --muted: 150 152 172; --line: 38 40 47; --panel: 27 29 38; --canvas: 11 12 16;
   --brand: 157 144 255; --brand-fg: 20 18 32;
-  --chart: 157 144 255; --chart-2: 98 88 178; --chart-3: 214 208 255; --soft: 44 39 74;
-  --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 10px 28px rgb(0 0 0 / .45);
-  --shadow-up: 0 1px 0 rgb(255 255 255 / .05) inset, 0 18px 40px rgb(0 0 0 / .6);
+  --chart: 157 144 255; --chart-2: 98 88 178; --chart-3: 214 208 255; --soft: 36 33 58;
+  --check: 139 92 246; --check-fg: 255 255 255;
+  --edge: rgb(255 255 255 / .08);
+  --shadow: 0 1px 0 rgb(255 255 255 / .03) inset, 0 8px 24px rgb(0 0 0 / .5);
+  --shadow-up: 0 1px 0 rgb(255 255 255 / .05) inset, 0 16px 36px rgb(0 0 0 / .65);
 }
+html[data-skin='lavender'].dark .surface { border-color: var(--edge); }
+html[data-skin='lavender'].dark .lavender-ground { background: radial-gradient(1100px 620px at 12% -8%, rgb(139 92 246 / .07), transparent 70%), radial-gradient(900px 600px at 100% 100%, rgb(139 92 246 / .04), transparent 70%), rgb(var(--canvas)); }
 html[data-skin='lavender'] :is(h1, h2, h3, .display) { font-family: Poppins, 'Kantumruy Pro', Inter, system-ui, sans-serif; }
 html[data-skin='lavender'] h1 { letter-spacing: -.01em; }
 html[lang='km'][data-skin='lavender'] :is(h1, h2, h3, .display) { font-family: 'Kantumruy Pro', Poppins, Inter, sans-serif; }
@@ -70,6 +77,48 @@ table.tbl tbody tr.is-selected td, table.tbl tbody tr.is-selected:hover td { bac
 @media (max-width: 767px) { table.tbl td { white-space: nowrap; } }
 table.tbl th.num { text-align: right; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* numbers line up in every table */
+table.tbl { font-variant-numeric: tabular-nums; }
+/* sticky header keeps its bottom edge while the rows scroll under it */
+table.tbl thead th { box-shadow: inset 0 -1px 0 rgb(var(--line)); border-bottom-color: transparent; }
+/* a table area that scrolls on its own, so its header stays in view */
+.table-scroll { max-height: min(72vh, calc(100dvh - 200px)); overflow: auto; overscroll-behavior: contain; }
+
+/* ---------- Form controls: custom checkbox and drop-down chevron ---------- */
+:where(input[type='checkbox']) {
+  -webkit-appearance: none; appearance: none; flex: none; margin: 0; width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px;
+  border: 1px solid rgb(var(--muted) / .6); background: rgb(var(--bg)); display: inline-grid; place-content: center; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:where(input[type='checkbox'])::before { content: ''; width: 10px; height: 10px; transform: scale(0); transition: transform .12s ease-out; background: rgb(var(--check-fg));
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); }
+:where(input[type='checkbox']):checked, :where(input[type='checkbox']):indeterminate { background: rgb(var(--check)); border-color: rgb(var(--check)); }
+:where(input[type='checkbox']):checked::before { transform: scale(1); }
+:where(input[type='checkbox']):indeterminate::before { transform: scale(1); clip-path: inset(40% 10% 40% 10%); }
+:where(input[type='checkbox']):hover:not(:disabled):not(:checked) { border-color: rgb(var(--check)); }
+:where(input[type='checkbox']):disabled { opacity: .45; cursor: not-allowed; }
+input[type='radio'] { accent-color: rgb(var(--check)); }
+/* one chevron for every drop-down */
+:where(select):not([multiple]):not([size]) {
+  -webkit-appearance: none; appearance: none; padding-right: 30px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8a99' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px 14px;
+}
+.dark :where(select):not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239698ac' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.dark select option { background: rgb(var(--bg)); color: rgb(var(--fg)); }
+/* small drop-downs inside table cells keep a slim chevron */
+select.bare-field:not([multiple]) { padding-right: 18px; background-position: right 0 center; background-size: 12px 12px; }
+/* a 12px muted label next to a checkbox */
+.check-label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: 12px; line-height: 16px; color: rgb(var(--muted)); cursor: pointer; user-select: none; transition: color .15s ease; }
+.check-label:hover, .check-label:has(input:checked) { color: rgb(var(--fg)); }
+
+/* ---------- Postcard studio: a soft grid with the cards lifted off it ---------- */
+.studio-grid { background-color: rgb(var(--panel)); background-image: radial-gradient(circle at 50% 0%, rgb(var(--bg) / .55), transparent 60%), linear-gradient(rgb(var(--line) / .55) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line) / .55) 1px, transparent 1px); background-size: 100% 100%, 24px 24px, 24px 24px; background-position: 0 0, -1px -1px, -1px -1px; }
+.card-elev { box-shadow: 0 1px 2px rgb(0 0 0 / .10), 0 6px 12px -2px rgb(0 0 0 / .14), 0 22px 44px -12px rgb(0 0 0 / .30); transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
+.card-elev:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgb(0 0 0 / .12), 0 10px 20px -4px rgb(0 0 0 / .18), 0 32px 56px -14px rgb(0 0 0 / .38); }
+.dark .card-elev { box-shadow: 0 0 0 1px rgb(255 255 255 / .06), 0 8px 16px -4px rgb(0 0 0 / .5), 0 28px 56px -12px rgb(0 0 0 / .7); }
 input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 
 /* ---------- Soft depth surfaces ---------- */
@@ -110,6 +159,7 @@ a.surface:active, button.surface:active, .surface[role='button']:active, .surfac
 .dark .pill-bad { --pill-fg: 252 165 165; background: rgb(239 68 68 / .16); }
 .dark .pill-info { --pill-fg: 147 197 253; background: rgb(59 130 246 / .18); }
 .dark .pill-brand { background: rgb(var(--brand) / .2); }
+html[data-skin='lavender'].dark .pill-brand { background: rgb(167 139 250 / .14); color: #ddd6fe; box-shadow: inset 0 0 0 1px rgb(167 139 250 / .30); }
 .dark .pill { box-shadow: inset 0 0 0 1px rgb(var(--pill-edge) / .28); }
 .lift { transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
 .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }

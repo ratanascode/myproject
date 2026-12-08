@@ -72,7 +72,7 @@ export function LeaderboardCard({ profiles, sales, targets }: { profiles: Profil
   const medal = ['🥇', '🥈', '🥉'];
   const hasTargets = rows.some((r) => r.target);
   return (
-    <Card title={`Leaderboard · ${MONTHS[+td.slice(5, 7) - 1]}`} actions={hasTargets ? <div className="inline-flex rounded-md border border-line overflow-hidden text-xs">{[false, true].map((v) => <button key={String(v)} onClick={() => setByPct(v)} className={cls('h-6 px-2', byPct === v ? 'bg-fg text-bg' : 'hover:bg-panel')}>{v ? '% of target' : '$'}</button>)}</div> : undefined}>
+    <Card title={`Leaderboard · ${MONTHS[+td.slice(5, 7) - 1]}`} actions={hasTargets ? <div className="inline-flex rounded-md border border-line overflow-hidden text-xs">{[false, true].map((v) => <button key={String(v)} onClick={() => setByPct(v)} className={cls('h-6 px-2', byPct === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{v ? '% of target' : '$'}</button>)}</div> : undefined}>
       {!seesAll && !server && supabase ? <p className="text-sm text-muted">Ask an admin to run update 008 to show the team ranking.</p> :
       rows.length ? <ol ref={box} className="space-y-2.5">
         {rows.map((r, i) => {
@@ -122,7 +122,7 @@ export function RecapCard({ sales, customers, orders, quotations, activities }: 
         <li className="flex gap-2.5"><span className="text-lg" aria-hidden="true">📦</span><span><span className="block text-xs text-muted">Orders · quotations</span><span className="font-medium">{r.orders} · {r.quotes}</span></span></li>
         <li className="flex gap-2.5"><span className="text-lg" aria-hidden="true">👋</span><span><span className="block text-xs text-muted">New customers · calls & visits</span><span className="font-medium">{r.newCustomers} · {r.calls}</span></span></li>
       </ul>
-      <div className="px-5 pb-4 flex justify-end"><a href={share} target="_blank" rel="noreferrer"><Btn className="h-8 text-xs">✈ Share on Telegram</Btn></a></div>
+      <div className="px-5 pb-4 flex justify-end"><a href={share} target="_blank" rel="noreferrer"><Btn className="text-xs">✈ Share on Telegram</Btn></a></div>
     </section>
   );
 }

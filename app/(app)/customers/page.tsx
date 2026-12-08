@@ -183,7 +183,7 @@ export default function Customers() {
           })),
           ...(dupView && canMerge ? [{ key: 'merge', label: '', card: false, render: (r: typeof rows[number]) => {
             const g = dupIndex.get(r.c.id)!; const first = dupGroups[g][0].id === r.c.id || rows.find((x) => dupIndex.get(x.c.id) === g)?.c.id === r.c.id;
-            return first ? <Btn className="h-7 text-xs" variant="primary" onClick={() => setMerging(dupGroups[g].map((c) => c.id))}>Merge these {dupGroups[g].length}</Btn> : null;
+            return first ? <Btn className="text-xs" variant="primary" onClick={() => setMerging(dupGroups[g].map((c) => c.id))}>Merge these {dupGroups[g].length}</Btn> : null;
           } }] : []),
         ]}
         bulk={canMerge || can('customers', 'export') || me?.role === 'admin' ? (selected, clear) => <>

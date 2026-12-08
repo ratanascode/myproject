@@ -294,7 +294,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
 
   const fmtSel = (f: Fmt) => setStyle({ fmt: f });
   const tb = 'h-7 min-w-7 px-1.5 rounded text-xs border border-line hover:bg-panel disabled:opacity-40';
-  const on = (b?: boolean) => (b ? 'bg-fg text-bg hover:bg-fg' : '');
+  const on = (b?: boolean) => (b ? 'bg-brand text-brandfg hover:bg-brand' : '');
   const formula = editing ? editing.draft : active?.v || '';
 
   return (

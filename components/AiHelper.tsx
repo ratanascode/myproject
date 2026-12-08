@@ -56,8 +56,8 @@ function Output({ text, busy, telegram }: { text: string; busy: boolean; telegra
     <div className="mt-3 rounded-xl border border-line bg-panel/50 p-3.5">
       <div className={cls('text-sm whitespace-pre-wrap leading-relaxed', busy && 'ai-caret')} aria-live="polite" data-no-tr>{text || 'Thinking…'}</div>
       {!busy && text && <div className="flex gap-2 mt-3">
-        <Btn className="h-7 text-xs" onClick={() => { navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Select the text to copy it', 'bad')); }}>Copy</Btn>
-        {telegram && <a href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Btn className="h-7 text-xs">✈ Send on Telegram</Btn></a>}
+        <Btn className="text-xs" onClick={() => { navigator.clipboard?.writeText(text).then(() => toast('Copied'), () => toast('Select the text to copy it', 'bad')); }}>Copy</Btn>
+        {telegram && <a href={`https://t.me/share/url?url=${encodeURIComponent(' ')}&text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Btn className="text-xs">✈ Send on Telegram</Btn></a>}
       </div>}
     </div>
   );
@@ -78,7 +78,7 @@ function SetupNote() {
 }
 
 function LangSwitch({ v, set }: { v: 'en' | 'km'; set: (x: 'en' | 'km') => void }) {
-  return <div className="inline-flex rounded-md border border-line overflow-hidden text-xs" title="Language of the answer">{(['en', 'km'] as const).map((l) => <button key={l} onClick={() => set(l)} className={cls('h-6 px-2', v === l ? 'bg-fg text-bg' : 'hover:bg-panel')}>{l === 'en' ? 'EN' : 'ខ្មែរ'}</button>)}</div>;
+  return <div className="inline-flex rounded-md border border-line overflow-hidden text-xs" title="Language of the answer">{(['en', 'km'] as const).map((l) => <button key={l} onClick={() => set(l)} className={cls('h-6 px-2', v === l ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{l === 'en' ? 'EN' : 'ខ្មែរ'}</button>)}</div>;
 }
 
 // ---------- one customer ----------

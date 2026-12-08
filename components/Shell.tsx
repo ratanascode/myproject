@@ -52,8 +52,8 @@ export function Toggles({ compact }: { compact?: boolean }) {
   return (
     <div className={cls('flex items-center gap-2', compact && 'justify-center')}>
       <div className="flex rounded-md border border-line overflow-hidden" title="Language">
-        <button onClick={() => setLang('en')} className={cls(seg, lang === 'en' ? 'bg-fg text-bg' : 'hover:bg-panel')}>EN</button>
-        <button onClick={() => setLang('km')} className={cls(seg, lang === 'km' ? 'bg-fg text-bg' : 'hover:bg-panel')}>ខ្មែរ</button>
+        <button onClick={() => setLang('en')} className={cls(seg, lang === 'en' ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>EN</button>
+        <button onClick={() => setLang('km')} className={cls(seg, lang === 'km' ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>ខ្មែរ</button>
       </div>
     </div>
   );
@@ -179,7 +179,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md p-3 gap-4 sticky top-0 h-screen overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-56')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-56')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
@@ -193,13 +193,13 @@ function ShellInner({ children }: { children: React.ReactNode }) {
           <div className="flex-1 min-w-0 w-full">{searchBtn(collapsed)}</div>
           <NotificationBell />
         </div>
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">{nav(collapsed && !L.editing)}</div>
-        <div className="border-t border-line pt-3 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{nav(collapsed && !L.editing)}</div>
+        <div className="shrink-0 border-t border-line pt-3 space-y-3">
           {!L.editing && <button onClick={L.start} title="Rearrange this page and the menu" className={cls('btn-fx w-full flex items-center gap-2 rounded-lg h-8 text-sm text-muted hover:text-fg hover:bg-panel', collapsed ? 'justify-center' : 'px-2.5')}>
             <Icon name="edit" size={18} />{!collapsed && <span className="truncate">Customize</span>}{collapsed && <span className="sr-only">Customize</span>}</button>}
           {!collapsed && <Toggles />}
-          <div className={cls('flex items-center', collapsed ? 'justify-center' : 'justify-between px-1')}>
-            {collapsed && <Link href="/settings?tab=security" title="My profile"><Avatar p={me} size={30} /></Link>}
+          <div className={cls('flex items-center', collapsed ? 'flex-col gap-2' : 'justify-between px-1')}>
+            {collapsed && <Link href="/settings?tab=security" title="My profile" className="rounded-full"><Avatar p={me} size={32} /></Link>}
             {!collapsed && <Link href="/settings?tab=security" title="My profile" className="shrink-0 mr-2"><Avatar p={me} size={32} /></Link>}
             {!collapsed && <div className="min-w-0 flex-1">
               <div className="text-sm truncate">{me.name}</div>

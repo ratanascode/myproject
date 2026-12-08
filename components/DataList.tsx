@@ -152,9 +152,9 @@ export function FilterChips({ chips, onClearAll }: { chips: { label: string; onR
   return (
     <div className="flex flex-wrap items-center gap-1.5 -mt-1 mb-3">
       {chips.map((c) => (
-        <span key={c.label} className="inline-flex items-center gap-1 rounded-full bg-fg text-bg text-xs pl-2.5 pr-1 h-6">
+        <span key={c.label} className="inline-flex items-center gap-1 rounded-full bg-brand/15 text-fg ring-1 ring-inset ring-brand/30 text-xs pl-2.5 pr-1 h-6">
           {c.label}
-          <button onClick={c.onRemove} className="h-5 w-5 grid place-items-center rounded-full hover:bg-bg/20" aria-label={`Remove filter ${c.label}`}>×</button>
+          <button onClick={c.onRemove} className="h-5 w-5 grid place-items-center rounded-full text-muted hover:text-fg hover:bg-brand/20" aria-label={`Remove filter ${c.label}`}>×</button>
         </span>
       ))}
       {chips.length > 1 && onClearAll && <button className="text-xs underline text-muted hover:text-fg ml-1" onClick={onClearAll}>Clear all</button>}
