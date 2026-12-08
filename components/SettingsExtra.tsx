@@ -14,6 +14,7 @@ import { Badge, Btn, Card, Empty, Field, Input, Modal, Select } from './ui';
 import { toast } from './Toast';
 import { BRAND_PRESETS } from '@/lib/brand';
 import { LogoUpload } from './LogoUpload';
+import { ReadyMadeQuote } from './ReadyMadeQuote';
 
 // ---------------------------------------------------------------- Appearance
 export function AppearanceSettings() {
@@ -234,6 +235,7 @@ export function LayoutSettings() {
 
   return (
     <div className="space-y-4">
+      {list !== null && <ReadyMadeQuote layouts={list} onDone={load} />}
       <p className="text-sm text-muted max-w-2xl">A layout is a saved page design. The easiest way to make one is to design a quotation, invoice or delivery note the way you like and click <b className="text-fg">Save as layout</b>. The layout marked <b className="text-fg">default</b> is used for every new document of that type.</p>
       {list === null ? <p className="text-sm text-muted">Loading…</p> : kinds.map((kind) => {
         const ls = list.filter((l) => l.kind === kind);

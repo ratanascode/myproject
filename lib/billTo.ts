@@ -38,8 +38,20 @@ export function fillBillTo(g: Grid, c: Partial<Customer>): Grid | null {
     if (s.bb) break; // bottom line of the box
   }
   if (!slots.length) return null;
-  const lines = billToLines(c);
   const cells = { ...g.cells };
+  // boxes whose lines carry their own labels: fill each label
+  const LABEL = /^\s*(Name|Company(?: Name)?|Attn|Contact(?: person)?|Address|Tel|Phone|Mobile)\s*:/i;
+  const labelled = slots.filter((sl) => LABEL.test(cells[sl.k]?.v || ''));
+  if (labelled.length >= 2) {
+    labelled.forEach((sl) => {
+      const label = LABEL.exec(cells[sl.k].v)![1].toLowerCase();
+      const v = label === 'name' || label.startsWith('contact') || label === 'attn' ? c.contact_person || c.name : label.startsWith('company') ? c.company || c.name
+        : label === 'address' ? c.address : c.phone;
+      cells[sl.k] = { ...cells[sl.k], v: `${LABEL.exec(cells[sl.k].v)![0].trim()} ${v || ''}` };
+    });
+    return { ...g, cells };
+  }
+  const lines = billToLines(c);
   let i = 0;
   slots.forEach((slot, si) => {
     const last = si === slots.length - 1;

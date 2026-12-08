@@ -65,7 +65,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
       else if (/^\s*\$\s*-?[\d,.]+\s*$/.test(v)) s = { ...(s || {}), fmt: 'usd' };
       else if (/^\s*៛\s*-?[\d,.]+\s*$/.test(v)) s = { ...(s || {}), fmt: 'khr' };
     }
-    if (s?.fmt && ['usd', 'khr', 'num', 'pct'].includes(s.fmt) && !v.startsWith('=')) { const nn = parseNum(v); if (nn !== null) v = String(nn); }
+    if (s?.fmt && ['usd', 'khr', 'num', 'pct', 'n2', 'acct'].includes(s.fmt) && !v.startsWith('=')) { const nn = parseNum(v); if (nn !== null) v = String(nn); }
     cells[key(r, c)] = { v, s };
     commit({ ...g, cells });
   };
@@ -229,7 +229,8 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
       }
       const put = (c: number, v: string) => { if (c >= 0) cells[key(r, c)] = { v, s: cells[key(r, c)]?.s }; };
       put(col.no, String(r - itemStart + 1));
-      if (col.amount >= 0) cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty)); put(col.price, retailPrice(it.price));
+      if (col.amount >= 0) cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty));
+      if (col.retail !== undefined && col.retail >= 0) { put(col.retail, String(it.price)); put(col.price, `=${ref(r, col.retail)}*(1-DISC)`); } else put(col.price, retailPrice(it.price));
       if (col.amount >= 0 && col.price >= 0 && !cells[key(r, col.amount)]?.v) put(col.amount, `=${ref(r, col.qty)}*${ref(r, col.price)}`);
       commit({ ...grid, cells });
       setSel({ r0: r, c0: col.qty, r1: r, c1: col.qty });
@@ -255,7 +256,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
     const m = g.merges.find((x) => x.r === r && x.c === c);
     const cell = g.cells[k]; const s = cell?.s || {};
     const isF = cell?.v?.startsWith('=');
-    const shown = cell ? (errs.has(k) ? '#ERR' : s.hz && isF && !get(r, c) ? '' : formatValue(cell.v, isF || (s.fmt && s.fmt !== 'text') ? (isF ? get(r, c) : parseNum(cell.v)) : null, s.fmt)) : '';
+    const shown = cell ? (errs.has(k) ? '#ERR' : s.hz && isF && !get(r, c) ? '' : formatValue(cell.v, isF || (s.fmt && s.fmt !== 'text' && s.fmt !== 'dmy') ? (isF ? get(r, c) : parseNum(cell.v)) : null, s.fmt, s.dp)) : '';
     const isEdit = editing && editing.r === r && editing.c === c;
     cellsEls.push(
       <div key={k}
@@ -265,15 +266,17 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
         style={{
           gridRow: `${r + 1} / span ${m?.rs || 1}`, gridColumn: `${c + 1} / span ${m?.cs || 1}`,
           borderTop: bw(s.bt), borderBottom: bw(s.bb), borderLeft: bw(s.bl), borderRight: bw(s.br),
-          background: s.shade || undefined, color: darkShade(s.shade) ? '#fff' : '#000',
+          background: s.shade || undefined, color: s.color || (darkShade(s.shade) ? '#fff' : '#000'),
           fontWeight: s.b ? 700 : 400, fontStyle: s.i ? 'italic' : undefined, textDecoration: s.u ? 'underline' : undefined,
-          fontSize: `${s.size || 9}pt`, fontFamily: s.font ? `'${s.font}', 'Kantumruy Pro', sans-serif` : undefined,
+          fontSize: `${s.size || 9}pt`, fontFamily: s.font ? `'${s.font}', ${/times|georgia|garamond|cambria|serif/i.test(s.font) ? "'Noto Serif Khmer', Georgia, serif" : "'Kantumruy Pro', sans-serif"}` : undefined,
           display: 'flex', alignItems: s.va === 'top' ? 'flex-start' : s.va === 'bottom' ? 'flex-end' : 'center',
           justifyContent: s.ha === 'center' ? 'center' : s.ha === 'right' ? 'flex-end' : 'flex-start',
           textAlign: s.ha || 'left', padding: '0 1.2mm', overflow: 'hidden', position: 'relative', lineHeight: 1.2,
           whiteSpace: s.wrap ? 'pre-wrap' : 'pre', wordBreak: s.wrap ? 'break-word' : undefined, minWidth: 0, minHeight: 0,
         }}>
-        <span style={{ overflow: 'hidden', textOverflow: s.wrap ? undefined : 'clip', maxWidth: '100%' }}>{shown}</span>
+        {s.fmt === 'acct' && shown
+          ? <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: '1mm' }}><span>{s.sym ?? '$'}</span><span>{shown}</span></span>
+          : <span style={{ overflow: 'hidden', textOverflow: s.wrap ? undefined : 'clip', maxWidth: '100%' }}>{shown}</span>}
         {isEdit && (
           <textarea ref={taRef} value={editing!.draft} onChange={(e) => setEditing({ ...editing!, draft: e.target.value })}
             onBlur={() => finishEdit()}
@@ -318,7 +321,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
           </select>
           <select className="h-7 rounded border border-line bg-bg text-xs" value={st.shade || ''} onChange={(e) => setStyle({ shade: e.target.value })}>{SHADES.map((s) => <option key={s.v} value={s.v}>Shade: {s.label}</option>)}</select>
           <select className="h-7 rounded border border-line bg-bg text-xs" value={st.fmt || 'text'} onChange={(e) => fmtSel(e.target.value as Fmt)}>
-            <option value="text">Text</option><option value="num">Number</option><option value="usd">USD $</option><option value="khr">KHR ៛</option><option value="pct">%</option><option value="date">Date</option>
+            <option value="text">Text</option><option value="num">Number</option><option value="usd">USD $</option><option value="khr">KHR ៛</option><option value="pct">%</option><option value="date">Date</option><option value="n2">0.00</option><option value="acct">$ accounting</option><option value="dmy">03-Dec-2026</option>
           </select>
           <span className="w-px h-5 bg-line mx-0.5" />
           <button className={tb} onClick={merge} title="Merge cells">Merge</button>

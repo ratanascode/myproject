@@ -17,9 +17,10 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Badge, Btn, Crumbs, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
-import { Grid, buildTemplate, fillItems, fromLayout, key, readItems, setLineDiscount } from '@/lib/grid';
+import { Grid, buildTemplate, fillItems, fromLayout, key, linesWithRetail, readItems, setLineDiscount } from '@/lib/grid';
+import { acaciaLayout } from '@/lib/quoteDesigns';
 import { DiscountPct } from '@/components/DiscountPct';
-import { layoutValues } from '@/lib/documents';
+import { layoutValues, quoteNumber } from '@/lib/documents';
 import { fillBillTo, missingDetails } from '@/lib/billTo';
 import { SaveLayoutModal } from '@/components/LayoutModal';
 import { CustomerForm } from '@/components/CustomerForm';
@@ -58,11 +59,9 @@ export default function QuotationEditor() {
       db.get<Quotation>('quotations', id).then((x) => { if (x) { setQ(x); setGrid(x.grid); } });
       return;
     }
-    const year = today().slice(0, 4);
-    const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
-    const number = `${settings.quote.prefix}${year}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
-    const c = customers.find((x) => x.id === sp.get('customer'));
     const date = today();
+    const number = quoteNumber(settings, quotations, date);
+    const c = customers.find((x) => x.id === sp.get('customer'));
     const g = newGrid(layouts.find((l) => l.is_default) || null, { number, date, c });
     setQ({ id: '', number, customer_id: c?.id || null, date, valid_until: addDays(date, settings.quote.validity_days), status: 'draft', total: 0, rate: rateOn(rates, date), grid: g, created_by: me?.id, sales_person: c?.assigned_to || me?.id });
     setGrid(g);
@@ -71,7 +70,7 @@ export default function QuotationEditor() {
 
   function newGrid(layout: Layout | null, o: { number: string; date: string; c?: any }) {
     const validUntil = addDays(o.date, settings.quote.validity_days);
-    if (layout) { const g = fromLayout(layout.grid, layoutValues({ number: o.number, date: o.date, ref1: validUntil, customer: o.c, salesPerson: me?.name })); return (o.c && fillBillTo(g, o.c)) || g; }
+    if (layout) { const g = fromLayout(layout.grid, layoutValues({ number: o.number, date: o.date, ref1: validUntil, customer: o.c, salesPerson: me?.name, validDays: settings.quote.validity_days })); return (o.c && fillBillTo(g, o.c)) || g; }
     return buildTemplate({
       company: settings.company, number: o.number, date: o.date, validUntil,
       customer: o.c ? { name: o.c.name, company: o.c.company, contact_person: o.c.contact_person, phone: o.c.phone, address: o.c.address } : undefined,
@@ -145,20 +144,19 @@ export default function QuotationEditor() {
 
   async function applyLayout(lid: string) {
     if (dirty && !(await confirmDialog({ title: 'Switch layout?', message: 'The page design changes. Customer details and item lines are kept.', confirmLabel: 'Switch layout' }))) return;
-    const layout = lid === 'builtin' ? null : (layouts || []).find((l) => l.id === lid) || null;
-    const items = readItems(grid!, q!.rate).items;
-    // keep each line's price as written (retail price with the discount), and the discount itself
-    const m = grid!.meta, raw: string[] = [];
-    for (let r = m.itemStart; r <= m.itemEnd; r++) if (grid!.cells[key(r, m.col.name)]?.v || grid!.cells[key(r, m.col.sku)]?.v) raw.push(m.col.price >= 0 ? grid!.cells[key(r, m.col.price)]?.v || '' : '');
+    // the ready-made Acacia quote, or a saved layout, or the built-in page
+    const layout = lid === 'acacia' ? { grid: acaciaLayout({ company: settings.company as any }) } as Layout : lid === 'builtin' ? null : (layouts || []).find((l) => l.id === lid) || null;
+    // keep each line with its retail price, and the discount
+    const items = linesWithRetail(grid!, q!.rate);
     let g = newGrid(layout, { number: q!.number, date: q!.date, c: customer });
-    g = fillItems(g, items.map((it, i) => ({ sku: it.sku, name: it.name, unit: it.unit, qty: it.qty, price: it.price, ...(raw[i] ? { priceCell: raw[i] } : {}) })));
-    if (m.discountPct !== undefined) g = { ...g, meta: { ...g.meta, discountPct: m.discountPct } };
+    g = fillItems(g, items);
+    if (grid!.meta.discountPct !== undefined) g = { ...g, meta: { ...g.meta, discountPct: grid!.meta.discountPct } };
     setGrid(g); setDirty(true);
   }
 
   async function duplicate() {
     const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
-    const number = `${settings.quote.prefix}${today().slice(0, 4)}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
+    const number = quoteNumber(settings, quotations, today());
     const cells = { ...grid!.cells };
     Object.entries(cells).forEach(([k, c]) => { if (c.v === q!.number) cells[k] = { ...c, v: number }; });
     const [saved] = await db.insert<Quotation>('quotations', { ...q, id: undefined, number, date: today(), status: 'draft', rate: rateOn(rates, today()), grid: { ...grid, cells }, created_by: me?.id } as any);
@@ -175,7 +173,7 @@ export default function QuotationEditor() {
           <p className="text-sm text-muted">{customer?.name || 'No customer'} · {t('total')}: {money(totals.total, q.rate, 'BOTH')}</p>
         </div>
         {canEdit && <Select className="max-w-[200px]" value="" aria-label="Apply a layout" onChange={(e) => { if (e.target.value) applyLayout(e.target.value); }}>
-          <option value="">Layout…</option><option value="builtin">Built-in quotation</option>
+          <option value="">Layout…</option><option value="acacia">Acacia quote (ready-made)</option><option value="builtin">Built-in quotation</option>
           {(layouts || []).map((l) => <option key={l.id} value={l.id}>{l.name}{l.is_default ? ' (default)' : ''}</option>)}
         </Select>}
         {canEdit && <Btn onClick={() => setSaveLayout(true)}>Save as layout</Btn>}

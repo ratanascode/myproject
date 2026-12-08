@@ -2,9 +2,12 @@
 // Renders DOM nodes (A4 quotations, A6 postcards, slides) to PNG / PDF in the browser.
 // Fonts are self-hosted, so Khmer text is embedded correctly.
 
+/** Leave out editing marks (selected cell, grid lines, resize handles): anything marked no-print. */
+const skipNoPrint = (n: HTMLElement) => !(n.classList && n.classList.contains('no-print'));
+
 export async function nodeToPng(node: HTMLElement, scale = 3) {
   const { toPng } = await import('html-to-image');
-  return toPng(node, { pixelRatio: scale, backgroundColor: '#ffffff', cacheBust: true });
+  return toPng(node, { pixelRatio: scale, backgroundColor: '#ffffff', cacheBust: true, filter: skipNoPrint });
 }
 
 /**
@@ -18,12 +21,12 @@ export async function nodesToPdf(nodes: HTMLElement[], filename: string, size: {
   const pdf = new jsPDF({ unit: 'mm', format: [size.w, size.h], orientation: orient, compress: true });
   for (let i = 0; i < nodes.length; i++) {
     const img = opts.jpeg
-      ? await toJpeg(nodes[i], { pixelRatio: opts.scale ?? 2, backgroundColor: '#ffffff', quality: 0.9, cacheBust: true })
+      ? await toJpeg(nodes[i], { pixelRatio: opts.scale ?? 2, backgroundColor: '#ffffff', quality: 0.9, cacheBust: true, filter: skipNoPrint })
       : await nodeToPng(nodes[i], opts.scale ?? 3);
     if (i > 0) pdf.addPage([size.w, size.h], orient);
     pdf.addImage(img, opts.jpeg ? 'JPEG' : 'PNG', 0, 0, size.w, size.h, undefined, 'FAST');
   }
-  pdf.save(filename);
+  pdf.save(filename.replace(/[\/:*?"<>|]+/g, '-'));   // BAF2026/12/000423 → BAF2026-12-000423.pdf
 }
 
 export function downloadDataUrl(url: string, filename: string) {

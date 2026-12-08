@@ -17,6 +17,27 @@ export const DOC_INFO: Record<DocKind, { label: string; km: string; title: strin
 export const prefixFor = (kind: DocKind, s: Settings) =>
   (kind === 'quotation' ? s.quote.prefix : (s.quote as any)[`${kind}_prefix`]) || DOC_INFO[kind].prefix;
 
+/**
+ * The next quotation number. With a pattern in Settings (e.g. "BAF{YYYY}/{MM}/{######}" → BAF2026/12/000424) the
+ * running number continues from the highest one already used, or from "Next number" if that is higher.
+ * Without a pattern: Q-2026-0101 style, as before.
+ */
+export function quoteNumber(s: Settings, existing: { number: string }[], date = today()) {
+  const q = s.quote as any;
+  const pattern = String(q.number_pattern || '').trim();
+  if (!pattern) {
+    const year = date.slice(0, 4);
+    const nums = existing.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
+    return `${s.quote.prefix}${year}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
+  }
+  const parts = pattern.split(/(\{YYYY\}|\{YY\}|\{MM\}|\{#+\})/);
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const re = new RegExp('^' + parts.map((p) => (p === '{YYYY}' ? '\\d{4}' : p === '{YY}' || p === '{MM}' ? '\\d{2}' : /^\{#+\}$/.test(p) ? '(\\d+)' : esc(p))).join('') + '$');
+  const used = existing.map((x) => re.exec(x.number.trim())?.[1]).filter(Boolean).map(Number);
+  const n = Math.max(+q.next_number || 1, used.length ? Math.max(...used) + 1 : 1);
+  return parts.map((p) => (p === '{YYYY}' ? date.slice(0, 4) : p === '{YY}' ? date.slice(2, 4) : p === '{MM}' ? date.slice(5, 7) : /^\{#+\}$/.test(p) ? String(n).padStart(p.length - 2, '0') : p)).join('');
+}
+
 export function nextNumber(kind: DocKind, existing: { number: string }[], s: Settings) {
   const year = today().slice(0, 4);
   const pre = `${prefixFor(kind, s)}${year}-`;
@@ -24,13 +45,13 @@ export function nextNumber(kind: DocKind, existing: { number: string }[], s: Set
   return pre + String((nums.length ? Math.max(...nums) : 0) + 1).padStart(4, '0');
 }
 
-export function layoutValues(o: { number: string; date: string; ref1?: string; ref2?: string; customer?: Customer | null; salesPerson?: string; discount?: number; paid?: number }): LayoutValues {
+export function layoutValues(o: { number: string; date: string; ref1?: string; ref2?: string; customer?: Customer | null; salesPerson?: string; discount?: number; paid?: number; validDays?: number }): LayoutValues {
   return {
     number: o.number, date: o.date, ref1: o.ref1 || '', ref2: o.ref2 || '',
     'customer.name': o.customer?.name || '', 'customer.company': o.customer?.company || '', 'customer.phone': o.customer?.phone || '', 'customer.address': o.customer?.address || '',
     'customer.contact': o.customer?.contact_person || '',
     'customer.line2': [o.customer?.company && o.customer.company !== o.customer.name ? o.customer.company : '', o.customer?.contact_person ? `Attn: ${o.customer.contact_person}` : ''].filter(Boolean).join(' · '),
-    sales_person: o.salesPerson || '', discount: String(o.discount ?? 0), paid: String(o.paid ?? 0),
+    sales_person: o.salesPerson || '', discount: String(o.discount ?? 0), paid: String(o.paid ?? 0), valid_days: String(o.validDays ?? ''),
   };
 }
 

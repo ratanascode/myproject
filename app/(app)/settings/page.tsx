@@ -4,6 +4,7 @@ import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { quoteNumber } from '@/lib/documents';
 import QRCode from 'qrcode';
 import { useApp } from '@/lib/store';
 import { DEMO, db, supabase } from '@/lib/db';
@@ -52,7 +53,7 @@ export default function Settings() {
       keys: 'install phone mobile iphone ipad android computer desktop home screen app icon shortcut pwa', parts: [{ id: 'install', node: <div className="max-w-xl"><InstallCard /></div> }] },
 
     { id: 'company', tab: 'co', show: admin, icon: 'apartment', title: 'Company and documents', desc: 'Company details, quotation numbers and terms, VAT and the exchange rate',
-      keys: 'general company name legal address phone email tagline copyright footer quotation prefix order number validity vat tax terms conditions blank rows alerts inactive due soon delivery days postcard message exchange rate khr usd riel', parts: [{ id: 'company-details', node: <General /> }, { id: 'rates', title: 'Exchange rate', node: <Rates /> }] },
+      keys: 'general company name legal address phone email website tagline copyright footer quotation prefix pattern number format order number validity vat tax terms conditions blank rows alerts inactive due soon delivery days postcard message exchange rate khr usd riel', parts: [{ id: 'company-details', node: <General /> }, { id: 'rates', title: 'Exchange rate', node: <Rates /> }] },
     { id: 'branding', tab: 'co', show: admin, icon: 'brush', title: 'Branding and slides', desc: 'Logo, brand colour, app icon, login page and Home slides',
       keys: 'logo brand colour color app icon favicon login welcome slides home slides slider news promotions new collections photos supporters', parts: [{ id: 'brand', node: <div className="max-w-xl"><BrandCard /></div> }, { id: 'slides', node: <SlidesSettings /> }] },
     { id: 'team', tab: 'co', show: admin, icon: 'groups', title: 'Team', desc: owner ? 'People, what each person can see and do, and sales targets' : 'Monthly sales targets',
@@ -64,7 +65,7 @@ export default function Settings() {
     { id: 'words', tab: 'co', show: admin, more: true, icon: 'translate', title: 'Words and translations', desc: 'Rename any label in English and Khmer',
       keys: 'labels words rename translate translation khmer english app name menu names', parts: [{ id: 'words', node: <Labels /> }] },
     { id: 'layouts', tab: admin ? 'co' : 'me', show: layoutsOk, more: admin, icon: 'description', title: 'Document layouts', desc: 'Saved page designs for quotations, invoices and delivery notes',
-      keys: 'layouts template quotation invoice delivery note receipt design page default print', parts: [{ id: 'layouts', node: <LayoutSettings /> }] },
+      keys: 'layouts template quotation invoice delivery note receipt design page default print ready-made acacia quote blue', parts: [{ id: 'layouts', node: <LayoutSettings /> }] },
   ];
   const visible = all.filter((s) => s.show && s.parts.length);
   const hasCo = visible.some((s) => s.tab === 'co');
@@ -183,7 +184,7 @@ function DemoReset() {
 
 const CO_FIELDS: [string, string, string?][] = [
   ['name', 'Company name'], ['legal_name', 'Legal name', 'Used in the copyright line at the bottom of every page. Leave empty to use the company name.'],
-  ['tagline', 'Tagline'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email'],
+  ['tagline', 'Tagline'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'],
 ];
 
 function General() {
@@ -212,7 +213,10 @@ function General() {
       <div className="space-y-4">
         <Card title="Quotation defaults">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Quotation prefix"><Input value={s.quote.prefix} onChange={(e) => qt('prefix', e.target.value)} /></Field>
+            <Field label="Quotation number pattern" className="col-span-2"><Input placeholder={`${s.quote.prefix}{YYYY}-{####}`} value={(s.quote as any).number_pattern || ''} onChange={(e) => qt('number_pattern', e.target.value)} />
+              <p className="text-[11px] text-muted mt-1">{'{YYYY}'} year · {'{MM}'} month · {'{####}'} running number. Empty: {s.quote.prefix}2026-0101 style. Next: <b className="text-fg font-mono">{quoteNumber(s as any, [])}</b></p></Field>
+            <Field label="Quotation prefix (when no pattern)"><Input value={s.quote.prefix} onChange={(e) => qt('prefix', e.target.value)} /></Field>
+            <Field label="Continue numbering from"><Input inputMode="numeric" value={(s.quote as any).next_number || ''} onChange={(e) => qt('next_number', +e.target.value.replace(/\D/g, '') || '')} /></Field>
             <Field label="Order prefix"><Input value={s.quote.order_prefix} onChange={(e) => qt('order_prefix', e.target.value)} /></Field>
             <Field label="Validity (days)"><Input type="number" value={s.quote.validity_days} onChange={(e) => qt('validity_days', +e.target.value)} /></Field>
             <Field label="VAT %"><Input type="number" value={s.quote.vat_pct} onChange={(e) => qt('vat_pct', +e.target.value)} /></Field>

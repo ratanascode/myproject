@@ -10,7 +10,7 @@ import { CustomerForm } from '@/components/CustomerForm';
 import { toast } from '@/components/Toast';
 import { buildTemplate, fillItems, fromLayout, key, readItems, setLineDiscount } from '@/lib/grid';
 import { fillBillTo } from '@/lib/billTo';
-import { layoutValues } from '@/lib/documents';
+import { layoutValues, quoteNumber } from '@/lib/documents';
 import { addDays, cls, rateOn, today } from '@/lib/utils';
 import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
 import { DiscountPct } from '@/components/DiscountPct';
@@ -32,6 +32,9 @@ function QuickQuote() {
   const [pq, setPq] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [pct, setPct] = useState(0);   // discount off the retail price, the same on every line
+  // the design new quotations use: does it have a VAT line?
+  const [hasVat, setHasVat] = useState(true);
+  useEffect(() => { db.all<Layout>('layouts', 60_000).then((ls) => { const l = ls.find((x) => x.kind === 'quotation' && x.is_default); setHasVat(!l || Object.values(l.grid.cells as Record<string, { v: string }>).some((c) => /VAT/i.test(c.v || ''))); }).catch(() => {}); }, []);
   const [days, setDays] = useState(String(settings.quote.validity_days));
   const [busy, setBusy] = useState(false);
   const [newCust, setNewCust] = useState(false);
@@ -65,7 +68,7 @@ function QuickQuote() {
   if (!can('quotations', 'create')) return <Denied />;
   const net = (price: number) => price * (1 - pct / 100);
   const sub = lines.reduce((a, l) => a + l.qty * net(l.price), 0);
-  const vat = sub * (settings.quote.vat_pct / 100);
+  const vat = hasVat ? sub * (settings.quote.vat_pct / 100) : 0;
   const total = sub + vat;
   const add = (p: Product, colour?: Colour) => setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id && l.colour?.name === colour?.name); if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)); return [...ls, { p, qty: 1, price: priceFor(p), colour }]; });
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
@@ -74,14 +77,12 @@ function QuickQuote() {
     if (!c || !lines.length) return;
     setBusy(true);
     try {
-      const year = today().slice(0, 4);
-      const nums = quotations.map((x) => parseInt(x.number.split('-').pop() || '0')).filter((n) => !isNaN(n));
-      const number = `${settings.quote.prefix}${year}-${String(Math.max(100, ...nums) + 1).padStart(4, '0')}`;
       const date = today(); const valid = addDays(date, +days || settings.quote.validity_days);
+      const number = quoteNumber(settings, quotations, date);
       const layout = (await db.all<Layout>('layouts', 60_000).catch(() => [])).find((l) => l.kind === 'quotation' && l.is_default) || null;
       const itemRows = Math.max(settings.quote.item_rows, lines.length);
       let g = layout
-        ? fromLayout(layout.grid, layoutValues({ number, date, ref1: valid, customer: c, salesPerson: me?.name }))
+        ? fromLayout(layout.grid, layoutValues({ number, date, ref1: valid, customer: c, salesPerson: me?.name, validDays: +days || settings.quote.validity_days }))
         : buildTemplate({ company: settings.company, number, date, validUntil: valid, customer: { name: c.name, company: c.company, contact_person: c.contact_person, phone: c.phone, address: c.address }, salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows });
       if (layout) g = fillBillTo(g, c) || g;
       g = fillItems(g, lines.map((l) => ({ sku: lineCode(l.p, l.colour), name: designLabel(l.p, l.colour), unit: l.p.unit || '', qty: l.qty, price: l.price })));
@@ -176,9 +177,12 @@ function QuickQuote() {
             <Field label="Valid for (days)"><Input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
           </div>
           <div className="surface p-4 text-sm space-y-1">
+            {pct > 0 && <>
+              <div className="flex justify-between text-muted"><span>At retail price</span><span className="tabular-nums">{money(lines.reduce((a, l) => a + l.qty * l.price, 0))}</span></div>
+              <div className="flex justify-between text-muted"><span>Wholesale discount {pct}%</span><span className="tabular-nums">−{money(lines.reduce((a, l) => a + l.qty * l.price, 0) - sub)}</span></div>
+            </>}
             <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{money(sub)}</span></div>
-            {pct > 0 && <div className="flex justify-between text-muted"><span>Wholesale: retail price − {pct}%</span><span className="tabular-nums">−{money(lines.reduce((a, l) => a + l.qty * l.price, 0) - sub)}</span></div>}
-            <div className="flex justify-between"><span>VAT {settings.quote.vat_pct}%</span><span className="tabular-nums">{money(vat)}</span></div>
+            {hasVat && settings.quote.vat_pct > 0 && <div className="flex justify-between"><span>VAT {settings.quote.vat_pct}%</span><span className="tabular-nums">{money(vat)}</span></div>}
             <div className="flex justify-between font-semibold text-base pt-1 border-t border-line"><span>Total</span><span className="tabular-nums">{money(total, undefined, 'BOTH')}</span></div>
           </div>
           <p className="text-xs text-muted">This makes the full A4 quotation. You can still change anything on the page afterwards, then print or download the PDF.</p>
@@ -189,7 +193,7 @@ function QuickQuote() {
       {step > 1 && (
         <div className="fixed inset-x-0 bottom-[60px] md:bottom-0 z-30 border-t border-line/70 bg-bg/95 backdrop-blur px-4 py-3 md:pl-[calc(14rem+1rem)]">
           <div className="max-w-xl mx-auto flex items-center gap-3">
-            <div className="flex-1 min-w-0 text-sm"><div className="font-semibold tabular-nums">{money(total)}</div><div className="text-xs text-muted">{lines.length} item{lines.length === 1 ? '' : 's'} · incl. VAT</div></div>
+            <div className="flex-1 min-w-0 text-sm"><div className="font-semibold tabular-nums">{money(total)}</div><div className="text-xs text-muted">{lines.length} item{lines.length === 1 ? '' : 's'}{hasVat && settings.quote.vat_pct > 0 ? ' · incl. VAT' : ''}</div></div>
             {step === 2 && <Btn variant="primary" className="h-11 px-5" disabled={!lines.length} onClick={() => setStep(3)}>Review →</Btn>}
             {step === 3 && <><Btn className="h-11" onClick={() => setStep(2)}>← Products</Btn><Btn variant="primary" className="h-11 px-5" disabled={busy || !lines.length} onClick={create}>{busy ? 'Creating…' : 'Create quotation'}</Btn></>}
           </div>

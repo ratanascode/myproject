@@ -1,18 +1,20 @@
 // Spreadsheet-on-A4 model used by quotations.
-export type Fmt = 'text' | 'usd' | 'khr' | 'pct' | 'num' | 'date';
+export type Fmt = 'text' | 'usd' | 'khr' | 'pct' | 'num' | 'date' | 'acct' | 'n2' | 'dmy';
 export type BorderW = 0 | 1 | 2;
 export interface CellStyle {
   b?: boolean; i?: boolean; u?: boolean;
   font?: string; size?: number;
   ha?: 'left' | 'center' | 'right'; va?: 'top' | 'middle' | 'bottom';
   wrap?: boolean; fmt?: Fmt; shade?: string; hz?: boolean; // hz = hide zero values
+  color?: string;                // text colour
+  sym?: string; dp?: number;     // accounting format: currency symbol at the left (default $) and decimals (default 2)
   bt?: BorderW; br?: BorderW; bb?: BorderW; bl?: BorderW;
 }
 export interface Cell { v: string; s?: CellStyle }
 export interface Merge { r: number; c: number; rs: number; cs: number }
 export interface GridMeta {
   itemStart: number; itemEnd: number;
-  col: { no: number; sku: number; name: number; unit: number; qty: number; price: number; amount: number };
+  col: { no: number; sku: number; name: number; unit: number; qty: number; price: number; amount: number; retail?: number };
   totalCell?: string; // "r,c"
   discountCell?: string;
   paidCell?: string;
@@ -103,7 +105,10 @@ export function computeAll(g: Grid, names: Record<string, number>) {
   return { get, errs };
 }
 
-export function formatValue(raw: string, num: number | null, fmt: Fmt | undefined) {
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function formatValue(raw: string, num: number | null, fmt: Fmt | undefined, dp?: number) {
+  if (fmt === 'dmy') { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw); return m ? `${m[3]}-${MON[+m[2] - 1]}-${m[1]}` : raw; }
+  if (fmt === 'acct' && num !== null && Math.abs(num) >= 0.005) return num.toLocaleString('en-US', { minimumFractionDigits: dp ?? 2, maximumFractionDigits: dp ?? 2 });
   if (!fmt || fmt === 'text') return raw.startsWith('=') ? (num ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) : raw;
   if (num === null) return raw;
   if (fmt === 'usd') return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -111,6 +116,8 @@ export function formatValue(raw: string, num: number | null, fmt: Fmt | undefine
   if (fmt === 'pct') return (num * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%';
   if (fmt === 'num') return num.toLocaleString('en-US', { maximumFractionDigits: 4 });
   if (fmt === 'date') return raw;
+  if (fmt === 'n2') return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (fmt === 'acct') return Math.abs(num) < 0.005 ? '-' : num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return raw;
 }
 
@@ -345,18 +352,48 @@ export function setLineDiscount(g: Grid, pct: number): Grid {
   return { ...g, cells, meta: { ...g.meta, discountPct: Math.max(0, Math.min(100, +pct || 0)) } };
 }
 
+/** A quotation's lines with their retail price (before the discount), to move them to another design. */
+export function linesWithRetail(g: Grid, rate: number) {
+  const { get } = computeAll(g, { RATE: rate });
+  const { col, itemStart, itemEnd } = g.meta, d = (g.meta.discountPct || 0) / 100;
+  const out: { sku: string; name: string; unit: string; qty: number; price: number; retail: number }[] = [];
+  for (let r = itemStart; r <= itemEnd; r++) {
+    const v = (c: number) => (c >= 0 ? g.cells[key(r, c)]?.v || '' : '');
+    if (!v(col.name) && !v(col.sku)) continue;
+    const price = col.price >= 0 ? get(r, col.price) : 0;
+    const raw = v(col.price), m = /^=\s*(-?[\d.]+)\s*\*\s*\(1-DISC\)\s*$/i.exec(raw);
+    const retail = col.retail !== undefined && col.retail >= 0 ? get(r, col.retail) : m ? +m[1] : g.meta.discountPct === undefined || d >= 1 ? price : price / (1 - d);
+    out.push({ sku: v(col.sku), name: v(col.name), unit: v(col.unit), qty: get(r, col.qty), price, retail: +retail.toFixed(4) });
+  }
+  return out;
+}
+
 /** Put product lines into item rows (used when creating a quotation programmatically). */
-export function fillItems(g: Grid, items: { sku: string; name: string; unit: string; qty: number; price: number; priceCell?: string }[]) {
+/** Add item rows until there are `count` of them (same look, formulas and merged cells as the row above). */
+export function growItems(g: Grid, count: number): Grid {
+  while (g.meta.itemEnd - g.meta.itemStart + 1 < count) {
+    const at = g.meta.itemEnd;
+    g = insertRow(g, at);
+    const merges = [...g.merges, ...g.merges.filter((m) => m.r === at - 1 && m.rs === 1).map((m) => ({ ...m, r: at }))];
+    const cells = { ...g.cells }, { col } = g.meta;
+    const set = (c: number, v: string) => { if (c >= 0) cells[key(at, c)] = { v, s: cells[key(at, c)]?.s }; };
+    if (col.retail !== undefined && col.retail >= 0) set(col.price, `=${ref(at, col.retail)}*(1-DISC)`);
+    if (col.amount >= 0 && col.price >= 0) set(col.amount, `=${ref(at, col.qty)}*${ref(at, col.price)}`);
+    g = { ...g, cells, merges };
+  }
+  return g;
+}
+
+export function fillItems(g: Grid, items: { sku: string; name: string; unit: string; qty: number; price: number; priceCell?: string; retail?: number }[]) {
+  g = growItems(g, items.length);
   const cells = { ...g.cells };
+  const { col } = g.meta;
   items.forEach((it, i) => {
     const r = g.meta.itemStart + i; if (r > g.meta.itemEnd) return;
-    const st = (c: number) => cells[key(r, c)]?.s;
-    cells[key(r, g.meta.col.no)] = { v: String(i + 1), s: st(g.meta.col.no) };
-    cells[key(r, g.meta.col.sku)] = { v: it.sku, s: st(g.meta.col.sku) };
-    cells[key(r, g.meta.col.name)] = { v: it.name, s: st(g.meta.col.name) };
-    cells[key(r, g.meta.col.unit)] = { v: it.unit, s: st(g.meta.col.unit) };
-    cells[key(r, g.meta.col.qty)] = { v: String(it.qty), s: st(g.meta.col.qty) };
-    if (g.meta.col.price >= 0) cells[key(r, g.meta.col.price)] = { v: it.priceCell ?? retailPrice(it.price), s: st(g.meta.col.price) };
+    const put = (c: number, v: string) => { if (c >= 0) cells[key(r, c)] = { v, s: cells[key(r, c)]?.s }; };
+    put(col.no, String(i + 1)); put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit); put(col.qty, String(it.qty));
+    if (col.retail !== undefined && col.retail >= 0) { put(col.retail, String(it.retail ?? it.price)); put(col.price, `=${ref(r, col.retail)}*(1-DISC)`); }
+    else put(col.price, it.priceCell ?? (it.retail !== undefined ? retailPrice(it.retail) : retailPrice(it.price)));
   });
   return { ...g, cells };
 }
@@ -365,7 +402,7 @@ export function readItems(g: Grid, rate: number) {
   const { get } = computeAll(g, { RATE: rate });
   const items: { sku: string; name: string; unit: string; qty: number; price: number; amount: number }[] = [];
   for (let r = g.meta.itemStart; r <= g.meta.itemEnd; r++) {
-    const v = (c: number) => g.cells[key(r, c)]?.v || '';
+    const v = (c: number) => (c >= 0 ? g.cells[key(r, c)]?.v || '' : '');
     const name = v(g.meta.col.name), sku = v(g.meta.col.sku);
     const qty = get(r, g.meta.col.qty), price = g.meta.col.price >= 0 ? get(r, g.meta.col.price) : 0;
     if (!name && !sku) continue;
@@ -472,7 +509,7 @@ export function toLayout(g: Grid, v: LayoutValues): Grid {
     cells[k] = { ...c, v: val };
   }
   const { itemStart, itemEnd, col } = g.meta;
-  for (let r = itemStart; r <= itemEnd; r++) for (const c of [col.no, col.sku, col.name, col.unit, col.qty, col.price])
+  for (let r = itemStart; r <= itemEnd; r++) for (const c of [col.no, col.sku, col.name, col.unit, col.qty, ...(col.retail !== undefined && col.retail >= 0 ? [col.retail] : [col.price])])
     if (c >= 0 && cells[key(r, c)]) cells[key(r, c)] = { ...cells[key(r, c)], v: '' };
   if (g.meta.discountCell && cells[g.meta.discountCell]) cells[g.meta.discountCell] = { ...cells[g.meta.discountCell], v: '{{discount}}' };
   if (g.meta.paidCell && cells[g.meta.paidCell]) cells[g.meta.paidCell] = { ...cells[g.meta.paidCell], v: '{{paid}}' };
