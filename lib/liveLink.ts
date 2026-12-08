@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { findCopies, guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Skipped, type SyncResult } from './salesSync';
+import { autoMap, findCopies, guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Skipped, type SyncResult } from './salesSync';
 import type { ExchangeRate } from './types';
 
 /**
@@ -71,7 +71,9 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     let file: File;
     try { file = await link.handle.getFile(); }
     catch { const l = { ...link, error: `Can’t open ${link.name}. Was it moved, renamed or deleted?` }; await saveLink(l); return { link: l, changed: false }; }
-    if (!o.always && !o.force && file.lastModified === link.lastModified) {
+    // links made before credit notes were understood: look for that column once, and re-read the file
+    const upgrade = link.map.credit === undefined;
+    if (!o.always && !o.force && !upgrade && file.lastModified === link.lastModified) {
       // links made before copies were checked: look once
       if (link.copies === undefined && link.lastSync) { const l = { ...link, copies: (await findCopies(link.id)).length }; await saveLink(l); return { link: l, changed: false }; }
       return { link, changed: false };
@@ -80,6 +82,7 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     try { wb = await openWorkbook(file); }
     catch { return { link, changed: false }; }       // Excel may still be writing it: try again on the next look
     const t = readTable(wb, link.sheet);
+    if (t && upgrade) link.map = { ...link.map, credit: autoMap(t.headers).credit || '' };
     if (!t) { const l = { ...link, error: 'No sheet with your columns was found in the file.', lastModified: file.lastModified }; await saveLink(l); return { link: l, changed: false }; }
     // typed dates like 1/19/2026 show which way round the file writes them; real Excel dates don't need this
     const di = link.map.date ? t.headers.indexOf(link.map.date) : -1;

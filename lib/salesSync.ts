@@ -61,7 +61,11 @@ export const SALES_COLS: { k: string; label: string; req?: boolean; hint?: strin
   { k: 'amount_alt', label: 'Total used when Total is empty', syn: ['exact total price in invoice', 'exact total', 'invoice total'] },
   { k: 'price_alt', label: 'Price used when Price is empty', syn: ['exact retail in invoice', 'exact price', 'invoice price'] },
   { k: 'sales_person', label: 'Sales person', syn: ['sales person', 'salesperson', 'sales rep', 'rep', 'staff'] },
+  { k: 'credit', label: 'Credit notes', hint: 'rows marked “CN” are subtracted', syn: ['delivery', 'credit note', 'cn', 'doc type', 'document type', 'type'] },
 ];
+
+/** “CN”, “C/N”, “Credit note”, “Credit”: money given back, so the row is subtracted. */
+export const isCredit = (v: any) => /^\s*(c\s*\/?\s*n|cr\s*note|credit(\s*note)?)\b/i.test(String(v ?? ''));
 const clean = (h: any) => norm(String(h ?? '').replace(/\s*\(.*?\)\s*/g, (x) => x.trim()));
 export function autoMap(headers: string[]): Record<string, string> {
   const m: Record<string, string> = {};
@@ -92,7 +96,7 @@ export function readTable(wb: XLSX.WorkBook, sheet?: string): SheetTable | null 
   return bestT;
 }
 
-export type Line = { row: number; invoice_no: string; date: string; customer: string; brand: string; product: string; sku: string; qty: number; unit_price: number; amount: number; sales_person: string };
+export type Line = { row: number; invoice_no: string; date: string; customer: string; brand: string; product: string; sku: string; qty: number; unit_price: number; amount: number; sales_person: string; credit?: boolean };
 export type Skipped = { row: number; why: string };
 
 /** Turn the sheet into sales lines. Empty rows are ignored; rows that can't be used are listed with the reason. */
@@ -114,9 +118,12 @@ export function toLines(t: SheetTable, map: Record<string, string>, order: DateO
     const why = !customer ? 'no customer' : !brand ? 'no brand' : !date ? `date “${txt(get(r, 'date')) || 'empty'}” not understood` : amount == null || Number.isNaN(amount) ? 'no total, and no quantity × price' : '';
     if (why) { skipped.push({ row, why }); return; }
     const design = txt(get(r, 'design')), colour = txt(get(r, 'colour'));
-    const qty = qtyN != null && !Number.isNaN(qtyN) ? qtyN : 1;
-    const unit = priceN != null && !Number.isNaN(priceN) ? +(priceN - disc).toFixed(4) : qty ? +(amount! / qty).toFixed(4) : amount!;
-    lines.push({ row, invoice_no: txt(get(r, 'invoice_no')), date: date!, customer, brand, product: [design, colour].filter(Boolean).join(' – '), sku: txt(get(r, 'sku')), qty, unit_price: unit, amount: +amount!.toFixed(2), sales_person: txt(get(r, 'sales_person')) });
+    let qty = qtyN != null && !Number.isNaN(qtyN) ? qtyN : 1;
+    const unit = priceN != null && !Number.isNaN(priceN) ? +(priceN - disc).toFixed(4) : qty ? Math.abs(+(amount! / qty).toFixed(4)) : Math.abs(amount!);
+    // a credit note gives money back: it comes off the sales (and the metres)
+    const credit = isCredit(get(r, 'credit')) || /^\s*c\s*\/?\s*n\b/i.test(txt(get(r, 'invoice_no')));
+    if (credit) { amount = -Math.abs(amount!); qty = -Math.abs(qty); }
+    lines.push({ row, invoice_no: txt(get(r, 'invoice_no')), date: date!, customer, brand, product: [design, colour].filter(Boolean).join(' – '), sku: txt(get(r, 'sku')), qty, unit_price: unit, amount: +amount!.toFixed(2), sales_person: txt(get(r, 'sales_person')), ...(credit ? { credit } : {}) });
   });
   return { lines, skipped };
 }

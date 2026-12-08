@@ -10,9 +10,10 @@ export const addDays = (d: string, n: number) => {
 export const daysBetween = (a: string, b: string) =>
   Math.round((new Date(b + 'T00:00:00Z').getTime() - new Date(a + 'T00:00:00Z').getTime()) / 86400000);
 
+/** -518.05 → "−$518.05" (credit notes, refunds). */
 export const fmtUSD = (n: number) =>
-  '$' + (n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const fmtKHR = (n: number) => '៛' + Math.round(n || 0).toLocaleString('en-US');
+  ((n || 0) < 0 ? '−$' : '$') + Math.abs(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const fmtKHR = (n: number) => (Math.round(n || 0) < 0 ? '−៛' : '៛') + Math.abs(Math.round(n || 0)).toLocaleString('en-US');
 export const fmtNum = (n: number, d = 0) => (n || 0).toLocaleString('en-US', { maximumFractionDigits: d });
 export const fmtPct = (n: number | null) => (n === null || !isFinite(n) ? '—' : (n > 0 ? '+' : '') + n.toFixed(1) + '%');
 export const pct = (a: number, b: number) => (b ? ((a - b) / Math.abs(b)) * 100 : a ? null : 0);

@@ -76,7 +76,7 @@ function SalesRecords() {
           { key: 'invoice', label: t('invoice_no'), sort: (s) => s.invoice_no, render: (s) => <span className="font-medium">{s.invoice_no || '—'}</span> },
           { key: 'customer', label: t('customer'), sort: (s) => cname.get(s.customer_id) || '', render: (s) => <Link className="hover:underline" href={`/customers/${s.customer_id}`}>{cname.get(s.customer_id) || s.customer_name}</Link> },
           { key: 'brand', label: t('brand'), sort: (s) => s.brand, render: (s) => s.brand },
-          { key: 'product', label: t('product'), sort: (s) => s.product || '', render: (s) => <span>{s.product}{s.sku && <span className="text-xs text-muted font-mono"> · {s.sku}</span>}</span> },
+          { key: 'product', label: t('product'), sort: (s) => s.product || '', render: (s) => <span>{s.product}{s.sku && <span className="text-xs text-muted font-mono"> · {s.sku}</span>}{s.amount < 0 && <span className="ml-1.5 text-[10.5px] rounded-full bg-bad/10 text-bad px-1.5 py-0.5">credit note</span>}</span> },
           { key: 'qty', label: t('qty'), num: true, sort: (s) => s.qty, render: (s) => s.qty },
           { key: 'amount', label: t('amount'), num: true, sort: (s) => s.amount, render: (s) => money(s.amount, s.rate) },
           { key: 'person', label: t('sales_person'), sort: (s) => pname.get(s.sales_person || '') || '', render: (s) => pname.get(s.sales_person || '') || '—' },
