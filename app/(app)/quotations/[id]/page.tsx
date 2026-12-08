@@ -3,7 +3,7 @@ import { deleteWithUndo } from '@/lib/undo';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { celebrate } from '@/components/Celebrate';
-import { coloursText, designLabel, lineCode } from '@/lib/catalog';
+import { colourLabel, coloursText, designLabel, lineCode } from '@/lib/catalog';
 import { Swatch } from '@/components/Swatch';
 import { ShareQuoteModal } from '@/components/ShareQuote';
 import { Comments } from '@/components/Comments';
@@ -123,7 +123,7 @@ export default function QuotationEditor() {
   function addProduct(pid: string, colour?: Colour) {
     const p = products.find((x) => x.id === pid); if (!p) return;
     const gp = groupPrices.find((x) => x.product_id === p.id && x.group_name === customer?.group_name);
-    editor.current?.insertItem({ sku: lineCode(p, colour), name: designLabel(p, colour?.name), unit: p.unit || collections.find((c) => c.id === p.collection_id)?.unit || '', qty: 1, price: gp?.price ?? p.price });
+    editor.current?.insertItem({ sku: lineCode(p, colour), name: designLabel(p, colour), unit: p.unit || collections.find((c) => c.id === p.collection_id)?.unit || '', qty: 1, price: gp?.price ?? p.price });
     setDirty(true);
   }
 
@@ -230,7 +230,7 @@ function ProductPicker({ products, collections, onPick, onClose, groupName, grou
   const cols = new Map(collections.map((c) => [c.id, c]));
   const terms = s.toLowerCase().split(/\s+/).filter(Boolean);
   const list = products.filter((p) => p.active !== false && (!terms.length || terms.every((t) => `${p.sku} ${p.name} ${p.brand} ${cols.get(p.collection_id || '')?.name || ''} ${coloursText(p.colours)}`.toLowerCase().includes(t)))).slice(0, 80);
-  const pick = (p: Product, c?: Colour) => { onPick(p.id, c); setAdded((a) => [...a, p.id + (c?.name || '')]); };
+  const pick = (p: Product, c?: Colour) => { onPick(p.id, c); setAdded((a) => [...a, p.id + (c?.name || '')]); toast(`Added ${designLabel(p, c)}`, 'ok', { life: 1800 }); };
   return (
     <Modal open onClose={onClose} title="Add designs" wide footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
       <Input autoFocus placeholder="Search collection, design, colour or code…" value={s} onChange={(e) => { setS(e.target.value); setOpen(null); }} className="mb-3"
@@ -250,7 +250,7 @@ function ProductPicker({ products, collections, onPick, onClose, groupName, grou
                 <td className="text-right text-xs whitespace-nowrap">{n ? `✓ ×${n}` : p.colours?.length ? 'Choose colour ▾' : 'Add'}</td>
               </tr>
               {open === p.id && <tr><td colSpan={6} className="bg-panel/60"><div className="flex flex-wrap gap-1.5 py-1">
-                {p.colours!.map((c) => <button key={c.name + c.code} onClick={() => pick(p, c)} className={'btn-fx h-8 px-3 rounded-full border text-sm inline-flex items-center gap-1.5 ' + (c.image ? 'pl-1 ' : '') + (added.includes(p.id + c.name) ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg hover:border-fg')}><Swatch c={c} size={24} />{c.name}{c.code ? <span className="opacity-60 text-xs"> {c.code}</span> : null}</button>)}
+                {p.colours!.map((c) => <button key={c.name + c.code} onClick={() => pick(p, c)} className={'btn-fx h-8 px-3 rounded-full border text-sm inline-flex items-center gap-1.5 ' + (c.image ? 'pl-1 ' : '') + (added.includes(p.id + c.name) ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg hover:border-fg')}><Swatch c={c} size={24} />{colourLabel(c)}{(() => { const k = added.filter((x) => x === p.id + c.name).length; return k ? <span className="text-xs font-medium"> ×{k}</span> : null; })()}</button>)}
                 <button onClick={() => pick(p)} className="btn-fx h-8 px-3 rounded-full border border-dashed border-line text-sm text-muted">No colour</button>
               </div></td></tr>}
             </React.Fragment>);

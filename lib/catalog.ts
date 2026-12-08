@@ -57,8 +57,17 @@ export const colourImage = (url: string, size: 'Thumbnail' | 'Preview') => url.r
 export const coloursText = (cs?: Colour[]) => (cs || []).map((c) => (c.code ? `${c.name} (${c.code})` : c.name)).join(', ');
 
 /** How a design (and colour) is written on quotations and sales lines. */
-export const designLabel = (p: Pick<Product, 'name'>, colour?: string) => (colour ? `${p.name} – ${colour}` : p.name);
-export const lineCode = (p: Pick<Product, 'sku'>, c?: Colour) => c?.code || p.sku || '';
+/** A colour as written in price lists and sales sheets: code first, "01-Passion" (or just the name when it has no code). */
+export const colourLabel = (c?: Colour | string | null) => {
+  if (!c) return '';
+  if (typeof c === 'string') return c;
+  const code = String(c.code || '').trim();
+  return code && !c.name.toLowerCase().startsWith(code.toLowerCase()) ? `${code}-${c.name}` : c.name;
+};
+/** How a design and colour are written on quotations: "Cozy 01-Passion". */
+export const designLabel = (p: Pick<Product, 'name'>, colour?: Colour | string | null) => { const c = colourLabel(colour); return c ? `${p.name} ${c}` : p.name; };
+/** The Code column of a quotation line: the design's own code (the colour code is in the description). */
+export const lineCode = (p: Pick<Product, 'sku'>, c?: Colour) => p.sku || c?.code || '';
 
 /** The collection's use, unless the design has its own. */
 export const useOf = (p: Product, col?: Collection | null) => p.use || col?.use || '';
@@ -80,16 +89,24 @@ export async function setCollectionPrice(col: Collection, price: number | null, 
 /** Find the design a sales line belongs to (by code, colour code or name), for reports by collection and design. */
 export function designFinder(products: Product[]) {
   const byCode = new Map<string, Product>(), byName = new Map<string, Product>();
+  // colour codes like "01" repeat across designs: only a code used by one design identifies it
+  const colourCodes = new Map<string, Product[]>();
   for (const p of products) {
     if (p.sku) byCode.set(p.sku.toLowerCase(), p);
-    (p.colours || []).forEach((c) => { if (c.code) byCode.set(c.code.toLowerCase(), p); });
-    byName.set(p.name.toLowerCase(), p);
+    (p.colours || []).forEach((c) => { if (c.code) { const k = c.code.toLowerCase(); colourCodes.set(k, [...(colourCodes.get(k) || []), p]); } });
+    byName.set(p.name.toLowerCase().trim(), p);
   }
+  colourCodes.forEach((ps, k) => { if (ps.length === 1 && !byCode.has(k)) byCode.set(k, ps[0]); });
   return (s: Pick<Sale, 'sku' | 'product'>): Product | undefined => {
-    const code = (s.sku || '').toLowerCase();
+    const code = (s.sku || '').toLowerCase().trim();
     if (code && byCode.has(code)) return byCode.get(code);
-    const n = (s.product || '').toLowerCase();
+    const n = (s.product || '').toLowerCase().replace(/\s+/g, ' ').trim();
     if (!n) return undefined;
-    return byName.get(n) || byName.get(n.split(/\s[–-]\s/)[0].trim());
+    const hit = byName.get(n) || byName.get(n.split(/\s[–-]\s/)[0].trim());
+    if (hit) return hit;
+    // "Cozy 01-Passion", "Sleep In Sleepy 42-Jade": the longest design name the line starts with
+    const words = n.split(' ');
+    for (let k = words.length - 1; k >= 1; k--) { const d = byName.get(words.slice(0, k).join(' ')); if (d) return d; }
+    return undefined;
   };
 }

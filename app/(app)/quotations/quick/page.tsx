@@ -13,7 +13,7 @@ import { fillBillTo } from '@/lib/billTo';
 import { layoutValues } from '@/lib/documents';
 import { addDays, cls, rateOn, today } from '@/lib/utils';
 import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
-import { coloursText, designLabel, lineCode } from '@/lib/catalog';
+import { colourLabel, coloursText, designLabel, lineCode } from '@/lib/catalog';
 import { Swatch } from '@/components/Swatch';
 
 interface Line { p: Product; qty: number; price: number; colour?: Colour }
@@ -77,7 +77,7 @@ function QuickQuote() {
         ? fromLayout(layout.grid, layoutValues({ number, date, ref1: valid, customer: c, salesPerson: me?.name }))
         : buildTemplate({ company: settings.company, number, date, validUntil: valid, customer: { name: c.name, company: c.company, contact_person: c.contact_person, phone: c.phone, address: c.address }, salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows });
       if (layout) g = fillBillTo(g, c) || g;
-      g = fillItems(g, lines.map((l) => ({ sku: lineCode(l.p, l.colour), name: designLabel(l.p, l.colour?.name), unit: l.p.unit || '', qty: l.qty, price: l.price })));
+      g = fillItems(g, lines.map((l) => ({ sku: lineCode(l.p, l.colour), name: designLabel(l.p, l.colour), unit: l.p.unit || '', qty: l.qty, price: l.price })));
       if (disc && g.meta.discountCell) g = { ...g, cells: { ...g.cells, [g.meta.discountCell]: { ...g.cells[g.meta.discountCell], v: String(disc) } } };
       const rate = rateOn(rates, date);
       const [q] = await db.insert<Quotation>('quotations', { number, customer_id: c.id, date, valid_until: valid, status: 'draft', total: readItems(g, rate).total, rate, grid: g, created_by: me?.id, sales_person: c.assigned_to || me?.id });
@@ -137,7 +137,7 @@ function QuickQuote() {
                   </button>
                   {openP === p.id && <div className="px-4 pb-3 flex flex-wrap gap-1.5">{p.colours!.map((c) => {
                     const k = lines.find((l) => l.p.id === p.id && l.colour?.name === c.name);
-                    return <button key={c.name + c.code} onClick={() => add(p, c)} className={cls('btn-fx h-9 px-3 rounded-full border text-sm inline-flex items-center gap-1.5', c.image && 'pl-1', k ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg')}><Swatch c={c} size={28} />{c.name}{k ? ` ×${k.qty}` : ''}</button>;
+                    return <button key={c.name + c.code} onClick={() => add(p, c)} className={cls('btn-fx h-9 px-3 rounded-full border text-sm inline-flex items-center gap-1.5', c.image && 'pl-1', k ? 'bg-brand text-brandfg border-brand' : 'border-line bg-bg')}><Swatch c={c} size={28} />{colourLabel(c)}{k ? ` ×${k.qty}` : ''}</button>;
                   })}</div>}
                 </div>
               );
@@ -153,7 +153,7 @@ function QuickQuote() {
           <div className="surface divide-y divide-line">
             {lines.map((l, i) => (
               <div key={l.p.id} className="px-4 py-3">
-                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{designLabel(l.p, l.colour?.name)}</span><span className="tabular-nums font-medium">{money(l.qty * l.price)}</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{designLabel(l.p, l.colour)}</span><span className="tabular-nums font-medium">{money(l.qty * l.price)}</span></div>
                 <div className="flex items-center gap-2 mt-2">
                   <button className="w-9 h-9 rounded-lg border border-line text-lg" aria-label="Less" onClick={() => setLine(i, { qty: l.qty - 1 })}>−</button>
                   <input inputMode="decimal" aria-label="Quantity" className="w-16 h-9 rounded-lg border border-line bg-bg text-center" value={l.qty} onChange={(e) => setLine(i, { qty: +e.target.value || 0 })} />
