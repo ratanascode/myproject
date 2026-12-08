@@ -223,6 +223,7 @@ export function LiveLinkSetup() {
             </div>
           </div>
         )}
+        <ExcelCheck link={l} />
         <Copies link={l} />
         {(l.skipped?.length || 0) > 0 && <div className="mt-4"><SkippedList skipped={l.skipped!} open={showSkipped} onToggle={() => setShowSkipped(!showSkipped)} /></div>}
         <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-line/70">
@@ -285,6 +286,32 @@ function Copies({ link }: { link: LiveLink }) {
         <Btn variant="primary" disabled={busy} onClick={remove}>{busy ? 'Removing…' : `Remove the ${list.length.toLocaleString()} copies`}</Btn>
         <span className="text-xs text-muted">The file’s own rows stay. Customers aren’t touched. Undo right after, or in Import history.</span>
       </div>
+    </div>
+  );
+}
+
+/** “Why doesn’t the CRM match my Excel?” The file’s TOTAL column next to what the CRM counts, row by row where they differ. */
+function ExcelCheck({ link }: { link: LiveLink }) {
+  const { money } = useApp();
+  const [open, setOpen] = useState(false);
+  const c = link.check;
+  if (!c) return null;
+  const same = Math.abs(c.excel - c.crm) < 0.005 && !c.n;
+  return (
+    <div className="mt-4 rounded-xl border border-line p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+        <span className="font-medium">Compared with your Excel</span>
+        <span>TOTAL column: <b className="tabular-nums">{money(c.excel)}</b></span>
+        <span>In the CRM from this file: <b className="tabular-nums">{money(c.crm)}</b></span>
+        {same ? <span className="text-ok">✓ the same</span> : <button className="underline" onClick={() => setOpen(!open)}>{c.n} row{c.n === 1 ? '' : 's'} differ{c.n === 1 ? 's' : ''} ({money(c.crm - c.excel)})</button>}
+      </div>
+      {!same && open && <>
+        <div className="overflow-x-auto mt-2"><table className="tbl"><thead><tr><th>Row</th><th>Customer</th><th>Design</th><th>Invoice</th><th className="num">TOTAL in Excel</th><th className="num">In the CRM</th><th>Why</th></tr></thead>
+          <tbody>{c.diffs.map((d) => <tr key={d.row}><td className="text-muted">{d.row}</td><td>{d.customer}</td><td>{d.product}</td><td className="text-muted whitespace-nowrap">{d.invoice_no}</td>
+            <td className="num">{d.excel == null ? <span className="text-muted">empty</span> : money(d.excel)}</td><td className="num">{d.crm == null ? <span className="text-muted">—</span> : money(d.crm)}</td><td className="text-xs text-muted">{d.why}</td></tr>)}</tbody></table></div>
+        {c.n > c.diffs.length && <p className="text-xs text-muted mt-1">…and {c.n - c.diffs.length} more.</p>}
+        <p className="text-xs text-muted mt-2">To make your Excel totals match, type the CRM amount into those TOTAL cells (with a minus for credit notes) and save. The dashboard’s Total Sales can also differ because it only counts the dates you pick, and adds sales from other places (orders, PDF invoices).</p>
+      </>}
     </div>
   );
 }

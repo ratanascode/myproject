@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { autoMap, findCopies, guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Skipped, type SyncResult } from './salesSync';
+import { autoMap, compareWithExcel, findCopies, guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Check, type Skipped, type SyncResult } from './salesSync';
 import type { ExchangeRate } from './types';
 
 /**
@@ -20,7 +20,8 @@ export type LiveLink = {
   skipped?: Skipped[];
   pending?: SyncResult & { lines: number };   // a big change waiting for your OK
   error?: string;
-  copies?: number;                // sales outside the link that look like copies of file rows (an earlier upload)
+  copies?: number;
+  check?: Check;                  // the file's TOTAL column compared with what the CRM counts                // sales outside the link that look like copies of file rows (an earlier upload)
 };
 
 export const fsSupported = () => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
@@ -72,7 +73,7 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     try { file = await link.handle.getFile(); }
     catch { const l = { ...link, error: `Can’t open ${link.name}. Was it moved, renamed or deleted?` }; await saveLink(l); return { link: l, changed: false }; }
     // links made before credit notes were understood: look for that column once, and re-read the file
-    const upgrade = link.map.credit === undefined;
+    const upgrade = link.map.credit === undefined || link.check === undefined;
     if (!o.always && !o.force && !upgrade && file.lastModified === link.lastModified) {
       // links made before copies were checked: look once
       if (link.copies === undefined && link.lastSync) { const l = { ...link, copies: (await findCopies(link.id)).length }; await saveLink(l); return { link: l, changed: false }; }
@@ -93,8 +94,8 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     const copies = r.needsOk ? link.copies : (await findCopies(link.id)).length;
     const now = new Date().toISOString();
     const l: LiveLink = r.needsOk
-      ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined }
-      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, copies };
+      ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined, check: compareWithExcel(lines, skipped) }
+      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, copies, check: compareWithExcel(lines, skipped) };
     await saveLink(l);
     return { link: l, changed: !r.needsOk && (r.added > 0 || r.removed > 0 || r.matched > 0) };
   });

@@ -96,8 +96,10 @@ export function readTable(wb: XLSX.WorkBook, sheet?: string): SheetTable | null 
   return bestT;
 }
 
-export type Line = { row: number; invoice_no: string; date: string; customer: string; brand: string; product: string; sku: string; qty: number; unit_price: number; amount: number; sales_person: string; credit?: boolean };
-export type Skipped = { row: number; why: string };
+export type Line = { row: number; invoice_no: string; date: string; customer: string; brand: string; product: string; sku: string; qty: number; unit_price: number; amount: number; sales_person: string; credit?: boolean;
+  /** what the TOTAL cell itself says (null when empty), and how the amount was found when it isn't the TOTAL cell */
+  fileTotal?: number | null; how?: string };
+export type Skipped = { row: number; why: string; total?: number | null; customer?: string; product?: string; invoice_no?: string };
 
 /** Turn the sheet into sales lines. Empty rows are ignored; rows that can't be used are listed with the reason. */
 export function toLines(t: SheetTable, map: Record<string, string>, order: DateOrder): { lines: Line[]; skipped: Skipped[] } {
@@ -111,21 +113,37 @@ export function toLines(t: SheetTable, map: Record<string, string>, order: DateO
     const customer = txt(get(r, 'customer')), brand = txt(get(r, 'brand'));
     const qtyN = num(get(r, 'qty')), priceN = num(get(r, 'unit_price')) ?? num(get(r, 'price_alt')), disc = num(get(r, 'discount')) || 0;
     let amount = num(get(r, 'amount'));
-    if (amount == null || Number.isNaN(amount)) amount = num(get(r, 'amount_alt'));
+    const fileTotal = amount != null && !Number.isNaN(amount) ? amount : null;
+    let how = '';
+    if (amount == null || Number.isNaN(amount)) { amount = num(get(r, 'amount_alt')); if (amount != null && !Number.isNaN(amount)) how = `TOTAL is empty: used “${map.amount_alt}”`; }
     if (!customer && (amount == null || Number.isNaN(amount)) && !txt(get(r, 'design'))) return; // empty row
-    if ((amount == null || Number.isNaN(amount)) && qtyN != null && priceN != null && !Number.isNaN(qtyN) && !Number.isNaN(priceN)) amount = +(qtyN * (priceN - disc)).toFixed(2);
+    if ((amount == null || Number.isNaN(amount)) && qtyN != null && priceN != null && !Number.isNaN(qtyN) && !Number.isNaN(priceN)) { amount = +(qtyN * (priceN - disc)).toFixed(2); how = 'TOTAL is empty: worked out as quantity × price'; }
     const date = parseDate(get(r, 'date'), order);
     const why = !customer ? 'no customer' : !brand ? 'no brand' : !date ? `date “${txt(get(r, 'date')) || 'empty'}” not understood` : amount == null || Number.isNaN(amount) ? 'no total, and no quantity × price' : '';
-    if (why) { skipped.push({ row, why }); return; }
+    if (why) { skipped.push({ row, why, total: fileTotal, customer, product: [txt(get(r, 'design')), txt(get(r, 'colour'))].filter(Boolean).join(' – '), invoice_no: txt(get(r, 'invoice_no')) }); return; }
     const design = txt(get(r, 'design')), colour = txt(get(r, 'colour'));
     let qty = qtyN != null && !Number.isNaN(qtyN) ? qtyN : 1;
     const unit = priceN != null && !Number.isNaN(priceN) ? +(priceN - disc).toFixed(4) : qty ? Math.abs(+(amount! / qty).toFixed(4)) : Math.abs(amount!);
     // a credit note gives money back: it comes off the sales (and the metres)
     const credit = isCredit(get(r, 'credit')) || /^\s*c\s*\/?\s*n\b/i.test(txt(get(r, 'invoice_no')));
-    if (credit) { amount = -Math.abs(amount!); qty = -Math.abs(qty); }
-    lines.push({ row, invoice_no: txt(get(r, 'invoice_no')), date: date!, customer, brand, product: [design, colour].filter(Boolean).join(' – '), sku: txt(get(r, 'sku')), qty, unit_price: unit, amount: +amount!.toFixed(2), sales_person: txt(get(r, 'sales_person')), ...(credit ? { credit } : {}) });
+    if (credit) { if (amount! > 0) how = how ? how + ', credit note so subtracted' : 'credit note: subtracted'; amount = -Math.abs(amount!); qty = -Math.abs(qty); }
+    lines.push({ row, invoice_no: txt(get(r, 'invoice_no')), date: date!, customer, brand, product: [design, colour].filter(Boolean).join(' – '), sku: txt(get(r, 'sku')), qty, unit_price: unit, amount: +amount!.toFixed(2), sales_person: txt(get(r, 'sales_person')), ...(credit ? { credit } : {}), fileTotal, ...(how ? { how } : {}) });
   });
   return { lines, skipped };
+}
+
+export type Check = { excel: number; crm: number; n: number; diffs: { row: number; customer: string; product: string; invoice_no: string; excel: number | null; crm: number | null; why: string }[] };
+/** The file's TOTAL column next to what the CRM counts, and every row where the two differ (and why). */
+export function compareWithExcel(lines: Line[], skipped: Skipped[]): Check {
+  let excel = 0, crm = 0;
+  const diffs: Check['diffs'] = [];
+  for (const l of lines) {
+    excel += l.fileTotal ?? 0; crm += l.amount;
+    if (Math.abs((l.fileTotal ?? 0) - l.amount) >= 0.005) diffs.push({ row: l.row, customer: l.customer, product: l.product, invoice_no: l.invoice_no, excel: l.fileTotal ?? null, crm: l.amount, why: l.how || 'different' });
+  }
+  for (const s of skipped) if (s.total) { excel += s.total; diffs.push({ row: s.row, customer: s.customer || '', product: s.product || '', invoice_no: s.invoice_no || '', excel: s.total, crm: null, why: `not in the CRM: ${s.why}` }); }
+  diffs.sort((a, b) => a.row - b.row);
+  return { excel: +excel.toFixed(2), crm: +crm.toFixed(2), n: diffs.length, diffs: diffs.slice(0, 100) };
 }
 
 /** The same sale gives the same key, in the file and in the CRM. */
