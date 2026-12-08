@@ -112,7 +112,7 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
         const late = s.status === 'out' && s.return_by && s.return_by < td;
         return (
           <li key={s.id} className="py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <Badge tone="solid">{KIND[s.kind]}</Badge>
+            <Badge tone="brand">{KIND[s.kind]}</Badge>
             <span className="min-w-0 flex-1"><b className="font-medium">{cols.get(s.collection_id || '')?.name || 'Collection'}</b>{s.product_id && <> · {prods.get(s.product_id)?.name}</>}{s.qty > 1 && ` × ${s.qty}`}
               {showCustomer && <> · <Link className="hover:underline" href={`/customers/${s.customer_id}`}>{cname.get(s.customer_id) || '—'}</Link></>}
               <span className="block text-xs text-muted">Given {s.given_on}{s.return_by ? ` · return by ${s.return_by}` : ''}{s.note && !compact ? ` · ${s.note}` : ''}</span></span>

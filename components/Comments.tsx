@@ -69,7 +69,7 @@ export function Comments({ entity, id, profiles, title = 'Team comments' }: { en
           </li>))}</ul> : <p className="text-sm text-muted mb-3">No comments yet. Leave a note for the team, and type @ to mention someone.</p>}
         <div className="relative">
           <textarea ref={ta} rows={2} value={text} placeholder="Write a comment… type @ to mention" aria-label="Write a comment"
-            className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm resize-y focus:outline-none focus:border-fg"
+            className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm resize-y field"
             onChange={(e) => onType(e.target.value, e.target.selectionStart)}
             onKeyDown={(e) => {
               if (menu && matches.length) {

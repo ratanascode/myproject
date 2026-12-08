@@ -179,12 +179,12 @@ export default function Products() {
                     <tr key={p.id} className={editing[p.id] ? 'bg-panel' : ''}>
                       {canEdit && <td>{!p.id.startsWith('new-') && <input type="checkbox" aria-label={`Select ${p.name}`} checked={sel.has(p.id)} onChange={(e) => setSel((s) => { const n = new Set(s); e.target.checked ? n.add(p.id) : n.delete(p.id); return n; })} />}</td>}
                       <td className="min-w-[110px]">{cellInput(p, 'brand')}</td>
-                      <td className="min-w-[140px]">{canEdit ? <select className="w-full bg-transparent outline-none text-sm" value={val(p, 'collection_id')} onChange={(e) => { const c = colById.get(e.target.value); ed(p.id, 'collection_id', e.target.value); if (c) ed(p.id, 'brand', c.brand); }}>
+                      <td className="min-w-[140px]">{canEdit ? <select className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'collection_id')} onChange={(e) => { const c = colById.get(e.target.value); ed(p.id, 'collection_id', e.target.value); if (c) ed(p.id, 'brand', c.brand); }}>
                         <option value="">—</option>{collections.filter((c) => !val(p, 'brand') || c.brand === val(p, 'brand') || c.id === val(p, 'collection_id')).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : col?.name}</td>
                       <td className="min-w-[80px] font-mono text-xs">{cellInput(p, 'sku', '', 'text', 'optional')}</td>
                       <td className="min-w-[170px]">{cellInput(p, 'name')}{p.active === false && <Badge tone="warn">removed</Badge>}</td>
                       <td className="min-w-[180px] text-xs">{cellInput(p, 'coloursText', '', 'text', 'e.g. Charcoal, Taupe (02)')}</td>
-                      <td className="min-w-[110px]">{canEdit ? <select className="w-full bg-transparent outline-none text-sm" value={val(p, 'use')} onChange={(e) => ed(p.id, 'use', e.target.value || null)}>
+                      <td className="min-w-[110px]">{canEdit ? <select className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'use')} onChange={(e) => ed(p.id, 'use', e.target.value || null)}>
                         <option value="">{col?.use || '—'}</option>{USES.map((u) => <option key={u} value={u}>{u}</option>)}</select> : useOf(p, col)}</td>
                       <td className="w-16">{cellInput(p, 'unit')}</td>
                       <td className="num w-32">{canEdit ? <span className="flex items-center gap-1 justify-end">{follows && <span className="text-[10px] text-muted" title="Uses the collection price">coll.</span>}<input type="number" className={cls('w-20 bg-transparent outline-none border-b border-transparent focus:border-fg text-right', follows && 'text-muted')} value={val(p, 'price')} onChange={(e) => ed(p.id, 'price', e.target.value)} placeholder={col?.price != null ? String(col.price) : ''} /></span> : money(p.price)}</td>
@@ -199,7 +199,7 @@ export default function Products() {
                 })}
               </tbody>
             </table>
-            {!rows.length && <Empty icon={products.length ? 'search' : 'box'}>{products.length ? 'No designs match your search.' : 'No designs yet. Import your price list from Excel or PDF.'}</Empty>}
+            {!rows.length && <Empty icon={products.length ? 'search' : 'box'} action={products.length ? <Btn variant="primary" onClick={() => setQ('')}>Clear search</Btn> : can('products', 'create') ? <Link href="/import"><Btn variant="primary">Import price list</Btn></Link> : null}>{products.length ? 'No designs match your search. Check the spelling, or search by code.' : 'No designs yet. Import your price list from Excel or PDF.'}</Empty>}
           </div>
           <p className="hidden md:block text-xs text-muted mt-2">Leave the price empty to use the collection price. Colours: separate with commas; a code can go in brackets, e.g. “Charcoal (01)”.</p>
           <div className="md:hidden space-y-2">

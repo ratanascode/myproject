@@ -39,7 +39,7 @@ export function ConfirmHost() {
           </div>
         </div>
         {ask.typeToConfirm && (
-          <input autoFocus className="h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm outline-none focus:border-fg" placeholder={`Type ${ask.typeToConfirm} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)}
+          <input autoFocus className="h-9 w-full rounded-lg border border-line bg-bg px-3 text-sm field" placeholder={`Type ${ask.typeToConfirm} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !blocked) done(true); }} />
         )}
         <div className="flex justify-end gap-2 pt-1">

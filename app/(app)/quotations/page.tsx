@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Input, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Denied, Empty, Input, PageHeader, Select, StatusPill } from '@/components/ui';
+import { QUOTE_TONE } from '@/lib/status';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { Board, ViewToggle, useViewMode } from '@/components/Board';
 import { Blocks } from '@/components/Rearrange';
@@ -16,7 +17,6 @@ import { deleteWithUndo } from '@/lib/undo';
 import { download, toCSV, today } from '@/lib/utils';
 import type { Quotation } from '@/lib/types';
 
-const STATUS_TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
 
 export default function Quotations() {
   const { t, can, money, me, audit } = useApp();
@@ -84,7 +84,7 @@ export default function Quotations() {
           { key: 'date', label: t('date'), sort: (x) => x.date, render: (x) => <span className="whitespace-nowrap">{x.date}</span> },
           { key: 'customer', label: t('customer'), sort: (x) => cname.get(x.customer_id || '') || '', render: (x) => x.customer_id ? <Link href={`/customers/${x.customer_id}`} className="hover:underline">{cname.get(x.customer_id)}</Link> : '—' },
           { key: 'person', label: t('sales_person'), sort: (x) => pname.get(x.sales_person || '') || '', render: (x) => <Person p={profiles.find((p) => p.id === x.sales_person)} fallback="" /> },
-          { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <span className="inline-flex gap-1"><Badge tone={STATUS_TONE[x.status]}>{x.status}</Badge>{x.valid_until && x.valid_until < td && ['draft', 'sent'].includes(x.status) && <Badge tone="bad">expired</Badge>}</span> },
+          { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <span className="inline-flex gap-1"><StatusPill status={x.status} tone={QUOTE_TONE[x.status]} />{x.valid_until && x.valid_until < td && ['draft', 'sent'].includes(x.status) && <Badge tone="bad">Expired</Badge>}</span> },
           { key: 'valid', label: 'Valid until', sort: (x) => x.valid_until || '', render: (x) => <span className="whitespace-nowrap">{x.valid_until}</span> },
           { key: 'total', label: t('total'), num: true, sort: (x) => x.total, render: (x) => money(x.total, x.rate) },
         ]}
@@ -93,8 +93,9 @@ export default function Quotations() {
           {can('quotations', 'export') && <Btn onClick={() => exportCsv(sel)}>Export selected</Btn>}
           {can('quotations', 'delete') && <Btn variant="danger" onClick={async () => { const n = sel.filter((x) => x.status !== 'converted'); await deleteWithUndo({ table: 'quotations', rows: n, label: `${n.length} quotation${n.length === 1 ? '' : 's'}`, audit }); clear(); }}>Delete</Btn>}
         </> : undefined}
-        empty={<Empty icon={quotations.length ? 'search' : 'list'} action={!quotations.length && can('quotations', 'create') ? <Link href="/quotations/new"><Btn variant="primary">+ New quotation</Btn></Link> : null}>
-          {quotations.length ? 'No quotations match your search.' : 'No quotations yet. Create one and it will appear here.'}
+        empty={<Empty icon={quotations.length ? 'search' : 'list'} action={quotations.length ? <Btn variant="primary" onClick={() => { setQ(''); setStatus(''); }}>Clear search</Btn> : can('quotations', 'create') ? <Link href="/quotations/new"><Btn variant="primary">+ New quotation</Btn></Link> : null}
+          secondary={!quotations.length && can('quotations', 'create') ? <Link href="/quotations/quick"><Btn>Quick quotation</Btn></Link> : null}>
+          {quotations.length ? 'No quotations match your search. Try another name or number, or clear the search.' : 'No quotations yet. Make your first one: pick a customer, add fabrics and send it as a PDF.'}
         </Empty>} />}
         </div>) },
       ]} />

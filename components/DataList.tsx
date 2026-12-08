@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { cls } from '@/lib/utils';
-import { Btn, Input, Modal, TableSkeleton } from './ui';
+import { Btn, CardSkeleton, Input, Modal, TableSkeleton } from './ui';
 import { goWithTransition } from '@/lib/viewTransition';
 import { toast } from './Toast';
 
@@ -66,6 +66,12 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
     if (onRowClick) onRowClick(r); else if (href) goWithTransition(router, href(r), e?.currentTarget as HTMLElement | undefined);
   };
   const clickable = !!(href || onRowClick);
+  /** Enter or Space on a focused row / card opens it, like a click. */
+  const key = (r: T) => (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); open(r);
+  };
+  const focusable = (r: T) => clickable ? { tabIndex: 0, onKeyDown: key(r) } : {};
   const selected = sorted.filter((r) => sel.has(rowKey(r)));
   const toggle = (id: string, on: boolean) => setSel((s) => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n; });
   const allOn = shown.length > 0 && shown.every((r) => sel.has(rowKey(r)));
@@ -96,14 +102,14 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
           <tbody>{shown.map((r) => {
             const id = rowKey(r);
             return (
-              <tr key={id} onClick={(e) => open(r, e)} className={cls(clickable && 'cursor-pointer', sel.has(id) && 'bg-panel', rowClass?.(r))}>
+              <tr key={id} onClick={(e) => open(r, e)} {...focusable(r)} className={cls(clickable && 'cursor-pointer', sel.has(id) && 'is-selected', rowClass?.(r))}>
                 {bulk && <td><input type="checkbox" aria-label="Select row" checked={sel.has(id)} onChange={(e) => toggle(id, e.target.checked)} /></td>}
                 {columns.map((c) => c.edit ? <EditCell key={c.key} r={r} col={c} /> : <td key={c.key} className={cls(c.num && 'num', c.className)}>{c.render(r)}</td>)}
               </tr>
             );
           })}</tbody>
         </table>
-        {loading && !rows.length && <TableSkeleton />}
+        {loading && !rows.length && <TableSkeleton cols={columns.length} />}
         {!loading && !rows.length && empty}
       </div>
       {/* cards: phones */}
@@ -112,7 +118,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
           const id = rowKey(r);
           const [first, ...rest] = columns;
           return (
-            <div key={id} onClick={(e) => open(r, e)} className={cls('surface p-3.5 flex gap-3', clickable && 'active:scale-[.99] transition-transform', sel.has(id) && 'ring-2 ring-fg', rowClass?.(r))}>
+            <div key={id} onClick={(e) => open(r, e)} {...focusable(r)} className={cls('surface p-3.5 flex gap-3', clickable && 'card-link cursor-pointer', sel.has(id) && 'ring-2 ring-brand', rowClass?.(r))}>
               {bulk && <input type="checkbox" className="mt-1" aria-label="Select" checked={sel.has(id)} onChange={(e) => toggle(id, e.target.checked)} />}
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{first.render(r)}</div>
@@ -127,7 +133,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
             </div>
           );
         })}
-        {loading && !rows.length && <div className="surface"><TableSkeleton /></div>}
+        {loading && !rows.length && <CardSkeleton />}
         {!loading && !rows.length && <div className="surface">{empty}</div>}
       </div>
       {shown.length < sorted.length && (

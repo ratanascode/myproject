@@ -43,7 +43,7 @@ export function ReadyMadeQuote({ layouts, onDone }: { layouts: Layout[]; onDone:
       <div className="grid sm:grid-cols-[170px_minmax(0,1fr)] gap-5 items-center">
         <Thumb />
         <div className="text-sm space-y-2">
-          <p><b>Acacia quote</b>{inUse && <span className="ml-2 text-xs rounded-full bg-ok/10 text-ok px-2 py-0.5">used for new quotations</span>}</p>
+          <p><b>Acacia quote</b>{inUse && <span className="pill pill-ok ml-2"><span className="pill-dot" aria-hidden="true" />Used for new quotations</span>}</p>
           <p className="text-muted">Blue QUOTE title and navy headings in a classic serif type; date, quote number, customer ID and validity box; Price (retail) and Price (discount) columns; Subtotal, Discnt. and TOTAL without VAT; exchange rate and total in riels; terms and a signature box.</p>
           <div className="flex flex-wrap gap-2 items-center">
             <Btn variant="primary" onClick={() => setOpen(true)}>{inUse ? 'Update it' : 'Use for new quotations'}</Btn>

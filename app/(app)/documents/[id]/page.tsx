@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select } from '@/components/ui';
+import { Badge, Btn, Crumbs, Denied, Empty, Field, Input, Modal, NotFound, PageSkeleton, Select } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { SaveLayoutModal } from '@/components/LayoutModal';
 import { toast } from '@/components/Toast';
@@ -42,7 +42,7 @@ export default function DocumentEditor() {
 
   if (!can('orders')) return <Denied />;
   if (d === undefined || loading) return <PageSkeleton rows={14} />;
-  if (!d || !grid) return <Empty>Document not found.</Empty>;
+  if (!d || !grid) return <NotFound title="Document not found" href="/documents" back="All documents" />;
   const info = DOC_INFO[d.kind];
   const canEdit = can('orders', 'edit');
   const customer = customers.find((c) => c.id === d.customer_id) || null;

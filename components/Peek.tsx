@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { cache } from '@/lib/db';
 import { useApp } from '@/lib/store';
 import { customerStats, HEALTH_INFO, CustomerStats } from '@/lib/insights';
-import { Badge } from './ui';
+import { Badge, LinesSkeleton, StatusPill } from './ui';
+import { DELIVERY_TONE, QUOTE_TONE } from '@/lib/status';
 import { Spark } from './Spark';
 import { CustomerLogo } from './CustomerLogo';
 import type { Customer, Order, Profile, Quotation, Sale } from '@/lib/types';
@@ -102,7 +103,7 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
   const go = (href: string) => { close(); router.push(href); };
   if (t.kind === 'customer') {
     const c = customers.find((x) => x.id === t.id);
-    if (!c) return <p className="text-muted">Loading…</p>;
+    if (!c) return <LinesSkeleton lines={4} />;
     const st = statsFor(cache.get('sales') as Sale[] | null, settings.inactive_days || 60).get(c.id);
     const h = HEALTH_INFO[st?.health || 'none'];
     const owed = ((cache.get('orders') || []) as Order[]).filter((o) => o.customer_id === c.id && o.delivery_status !== 'cancelled').reduce((a, o) => a + Math.max(0, o.total - (o.paid_amount || 0)), 0);
@@ -130,11 +131,11 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
   }
   if (t.kind === 'quotation') {
     const q = ((cache.get('quotations') || []) as Quotation[]).find((x) => x.id === t.id);
-    if (!q) return <p className="text-muted">Loading…</p>;
+    if (!q) return <LinesSkeleton lines={4} />;
     const c = customers.find((x) => x.id === q.customer_id);
     return (
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2"><span className="font-semibold">{q.number}</span><Badge tone={q.status === 'accepted' ? 'ok' : q.status === 'sent' ? 'warn' : q.status === 'rejected' ? 'bad' : q.status === 'converted' ? 'solid' : 'gray'}>{q.status}</Badge></div>
+        <div className="flex items-center justify-between gap-2"><span className="font-semibold">{q.number}</span><StatusPill status={q.status} tone={QUOTE_TONE[q.status]} /></div>
         <div className="text-muted truncate">{c?.name || 'No customer'}</div>
         <div className="flex justify-between text-xs text-muted"><span>{q.date}{q.valid_until ? ` · valid until ${q.valid_until}` : ''}</span><span className="text-fg font-semibold text-sm tabular-nums">{money(q.total, q.rate)}</span></div>
         {pname(q.sales_person) && <div className="text-xs text-muted">Sales person: {pname(q.sales_person)}</div>}
@@ -143,12 +144,12 @@ function PeekBody({ t, close }: { t: Target; close: () => void }) {
     );
   }
   const o = ((cache.get('orders') || []) as Order[]).find((x) => x.id === t.id);
-  if (!o) return <p className="text-muted">Loading…</p>;
+  if (!o) return <LinesSkeleton lines={4} />;
   const c = customers.find((x) => x.id === o.customer_id);
   const bal = o.total - (o.paid_amount || 0);
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2"><span className="font-semibold">{o.number}</span><Badge tone={o.delivery_status === 'delivered' ? 'ok' : o.delivery_status === 'cancelled' ? 'bad' : 'warn'}>{o.delivery_status.replace('_', ' ')}</Badge></div>
+      <div className="flex items-center justify-between gap-2"><span className="font-semibold">{o.number}</span><StatusPill status={o.delivery_status} tone={DELIVERY_TONE[o.delivery_status]} /></div>
       <div className="text-muted truncate">{c?.name}</div>
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div><div className="text-muted">Total</div><div className="font-semibold text-sm tabular-nums">{money(o.total, o.rate)}</div></div>

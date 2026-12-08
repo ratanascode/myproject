@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Btn, Crumbs, Denied, Empty, Input, MultiSelect, PageHeader } from '@/components/ui';
+import { Btn, Crumbs, Denied, Empty, Input, MultiSelect, PageHeader, TableSkeleton } from '@/components/ui';
 import { Avatar } from '@/components/Avatar';
 import { assignCustomers, SalesPersonSelect, salesPeople } from '@/components/AssignSales';
 import { statsFor } from '@/components/Peek';
@@ -137,11 +137,11 @@ export default function AssignSalesPeople() {
             })}</tbody>
           </table></div>
           {rows.length > limit && <div className="text-center p-3 border-t border-line/70"><Btn onClick={() => setLimit(limit + PAGE)}>Show more ({(rows.length - limit).toLocaleString()} more)</Btn></div>}
-        </> : <Empty icon={customers.length ? 'search' : 'list'}>{loading ? 'Loading…' : customers.length ? (who === NONE && !q && !groups.length ? 'Every customer has a sales person. 👍' : 'No customers match.') : 'No customers yet.'}</Empty>}
+        </> : loading ? <TableSkeleton rows={8} cols={4} /> : <Empty icon={customers.length ? 'search' : 'list'} action={customers.length && (q || groups.length) ? <Btn variant="primary" onClick={() => { setQ(''); setGroups([]); }}>Clear search</Btn> : !customers.length ? <Link href="/customers"><Btn variant="primary">Go to customers</Btn></Link> : null}>{customers.length ? (who === NONE && !q && !groups.length ? 'Every customer has a sales person. 👍' : 'No customers match. Try another name, or clear the search.') : 'No customers yet. Add or import customers first.'}</Empty>}
       </div>
 
       {selected.length > 0 && (
-        <div className="fixed inset-x-0 bottom-20 md:bottom-5 z-30 flex justify-center px-4 md:pl-60 pointer-events-none">
+        <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav,64px)+0.75rem)] md:bottom-5 z-30 flex justify-center px-4 md:pl-60 pointer-events-none">
         <div className="pointer-events-auto w-full max-w-4xl surface !rounded-2xl shadow-lg px-4 py-3 flex flex-wrap items-center gap-2 toast-in" role="region" aria-label="Give ticked customers">
           <span className="text-sm font-medium mr-1">{selected.length} ticked → give to</span>
           <div className="flex gap-1.5 overflow-x-auto max-w-full">

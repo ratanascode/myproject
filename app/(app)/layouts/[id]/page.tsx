@@ -3,7 +3,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
-import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, PageSkeleton } from '@/components/ui';
+import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, NotFound, PageSkeleton } from '@/components/ui';
 import { GridEditor } from '@/components/GridEditor';
 import { toast } from '@/components/Toast';
 import { DOC_INFO } from '@/lib/documents';
@@ -25,7 +25,7 @@ export default function LayoutEditor() {
   const canEdit = can('quotations', 'edit') || can('settings', 'edit');
   if (!canEdit) return <Denied />;
   if (l === undefined) return <PageSkeleton rows={12} />;
-  if (!l) return <Empty>Layout not found.</Empty>;
+  if (!l) return <NotFound title="Layout not found" href="/settings?tab=layouts" back="Document layouts" />;
   async function save() {
     await db.update('layouts', l!.id, { name: l!.name, grid: l!.grid });
     await audit('edit', 'layout', l!.id, l!.name); setDirty(false); toast('Layout saved');

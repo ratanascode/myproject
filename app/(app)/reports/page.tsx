@@ -165,7 +165,7 @@ export default function Reports() {
         { id: 'chart', label: 'Chart and table', size: 'full', node: (
       <Card title={<span className="flex flex-wrap items-baseline gap-x-3">{r.name || `${MEASURE[r.measure]} by ${GROUP[r.group].toLowerCase()}`}<span className="text-xs text-muted font-normal">{curLabel}{prevLabel ? ` vs ${prevLabel}` : ''}{mine ? ' · your own sales' : ''}</span></span>}
         actions={<span className="text-sm tabular-nums">{fmt(data.total)}{change !== null && data.cmp && <span className={cls('ml-2 text-xs', change >= 0 ? 'text-ok' : 'text-bad')}>{change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(0)}%</span>}</span>}>
-        {!data.rows.length ? <Empty icon="search">No sales in this period.</Empty> : <>
+        {!data.rows.length ? <Empty icon="search" action={can('import', 'create') ? <Link href="/import"><Btn variant="primary">Import sales</Btn></Link> : null}>No sales in this period. Pick a longer period above, or import your latest sales file.</Empty> : <>
           {r.chart !== 'table' && <div style={{ height: r.chart === 'bar' && !TIME.includes(r.group) ? Math.max(220, data.rows.length * (data.cmp ? 38 : 28)) : 300 }}>
             <ResponsiveContainer>
               {r.chart === 'line' || (TIME.includes(r.group) && r.chart !== 'bar') ? (
@@ -196,7 +196,7 @@ export default function Reports() {
             <thead><tr><th>{GROUP[r.group]}</th><th className="num">This period</th>{data.cmp && <><th className="num">Before</th><th className="num">Change</th></>}<th className="num">Share</th></tr></thead>
             <tbody>{data.rows.map((x) => { const c = up(x.cur, x.prev); return (
               <tr key={x.name}><td>{x.name}</td><td className="num">{fmt(x.cur)}</td>
-                {data.cmp && <><td className="num text-muted">{fmt(x.prev)}</td><td className="num">{c === null ? (x.cur ? <Badge tone="solid">New</Badge> : '—') : <span className={c >= 0 ? 'text-ok' : 'text-bad'}>{c >= 0 ? '▲' : '▼'} {Math.abs(c).toFixed(0)}%</span>}</td></>}
+                {data.cmp && <><td className="num text-muted">{fmt(x.prev)}</td><td className="num">{c === null ? (x.cur ? <Badge tone="info">New</Badge> : '—') : <span className={c >= 0 ? 'text-ok' : 'text-bad'}>{c >= 0 ? '▲' : '▼'} {Math.abs(c).toFixed(0)}%</span>}</td></>}
                 <td className="num text-muted">{data.total ? ((x.cur / data.total) * 100).toFixed(1) + '%' : '—'}</td></tr>); })}</tbody>
           </table></div>
         </>}

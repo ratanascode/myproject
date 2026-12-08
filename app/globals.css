@@ -60,7 +60,13 @@ html[lang='km'] body { font-family: 'Kantumruy Pro', Inter, system-ui, sans-seri
 table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.tbl th { text-align: left; font-size: 12px; font-weight: 500; color: rgb(var(--muted)); border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; white-space: nowrap; position: sticky; top: 0; background: rgb(var(--bg)); z-index: 1; }
 table.tbl td { border-bottom: 1px solid rgb(var(--line)); padding: 6px 8px; vertical-align: top; }
-table.tbl tr:hover td { background: rgb(var(--panel)); }
+table.tbl tbody td { transition: background-color .15s ease, box-shadow .15s ease; }
+table.tbl tbody tr:hover td { background: rgb(var(--panel)); }
+/* rows that open something: a thin brand bar on the left as you point at them or reach them with Tab */
+table.tbl tbody tr.cursor-pointer:hover td:first-child, table.tbl tbody tr:focus-visible td:first-child { box-shadow: inset 2px 0 0 rgb(var(--brand)); }
+table.tbl tbody tr:focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: -2px; }
+table.tbl tbody tr:focus-visible td { background: rgb(var(--panel)); }
+table.tbl tbody tr.is-selected td, table.tbl tbody tr.is-selected:hover td { background: rgb(var(--brand) / .07); }
 @media (max-width: 767px) { table.tbl td { white-space: nowrap; } }
 table.tbl th.num { text-align: right; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -68,6 +74,43 @@ input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 
 /* ---------- Soft depth surfaces ---------- */
 .surface { background: rgb(var(--bg)); border: 1px solid rgb(var(--line) / .7); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* cards you can click: lift a little, sharpen the edge, press in */
+a.surface, button.surface, .surface[role='button'], .surface.card-link { transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s ease; }
+a.surface:hover, button.surface:hover, .surface[role='button']:hover, .surface.card-link:hover { box-shadow: var(--shadow-up); border-color: rgb(var(--brand) / .28); }
+a.surface:active, button.surface:active, .surface[role='button']:active, .surface.card-link:active { transform: scale(.99); }
+
+/* ---------- Keyboard focus: a clear ring only when you use the keyboard ---------- */
+:root { --ring: var(--brand); }
+:where(a, button, summary, [role='button'], [role='tab'], [role='link'], [role='switch'], [role='menuitem'], [role='option'], [tabindex]:not([tabindex='-1'])):focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
+:where(input[type='checkbox'], input[type='radio'], input[type='range']):focus-visible { outline: 2px solid rgb(var(--ring)); outline-offset: 2px; }
+/* text boxes and menus: the edge turns brand colour with a soft halo */
+/* any other text box or menu: the same brand ring (bare ones marked outline-none keep their own look) */
+:where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), select, textarea):not(.outline-none):not(.field):not(.cell-input):focus-visible { outline: none; border-color: rgb(var(--ring)); box-shadow: 0 0 0 3px rgb(var(--ring) / .18); }
+.field { outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.field:hover:not(:disabled):not(:focus) { border-color: rgb(var(--muted) / .55); }
+.field:focus, .field:focus-visible { border-color: rgb(var(--ring)); box-shadow: 0 0 0 3px rgb(var(--ring) / .18); }
+.field:disabled { opacity: .55; cursor: not-allowed; }
+.field[aria-invalid='true'] { border-color: rgb(var(--bad)); }
+.field[aria-invalid='true']:focus { box-shadow: 0 0 0 3px rgb(var(--bad) / .18); }
+/* bare in-table selects and text: an underline / ring when reached with Tab */
+.bare-field:focus-visible { outline: 2px solid rgb(var(--ring) / .6); outline-offset: 1px; border-radius: 4px; }
+
+/* ---------- Status pills: soft tint, dark readable text ---------- */
+.pill { display: inline-flex; align-items: center; gap: .375rem; border-radius: 9999px; padding: 2px 8px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; letter-spacing: .01em;
+  background: rgb(var(--pill-bg)); color: rgb(var(--pill-fg)); box-shadow: inset 0 0 0 1px rgb(var(--pill-edge) / .16); }
+.pill-dot { width: 6px; height: 6px; border-radius: 9999px; background: rgb(var(--pill-edge)); flex: none; }
+.pill-gray { --pill-bg: var(--panel); --pill-fg: var(--fg); --pill-edge: var(--muted); color: rgb(var(--fg) / .78); }
+.pill-ok { --pill-bg: 220 252 231; --pill-fg: 22 101 52; --pill-edge: 22 163 74; }
+.pill-warn { --pill-bg: 254 243 199; --pill-fg: 146 64 14; --pill-edge: 217 119 6; }
+.pill-bad { --pill-bg: 254 226 226; --pill-fg: 153 27 27; --pill-edge: 220 38 38; }
+.pill-info { --pill-bg: 219 234 254; --pill-fg: 30 64 175; --pill-edge: 37 99 235; }
+.pill-brand { --pill-edge: var(--brand); --pill-fg: var(--fg); background: rgb(var(--brand) / .11); }
+.dark .pill-ok { --pill-fg: 134 239 172; background: rgb(34 197 94 / .16); }
+.dark .pill-warn { --pill-fg: 252 211 77; background: rgb(245 158 11 / .16); }
+.dark .pill-bad { --pill-fg: 252 165 165; background: rgb(239 68 68 / .16); }
+.dark .pill-info { --pill-fg: 147 197 253; background: rgb(59 130 246 / .18); }
+.dark .pill-brand { background: rgb(var(--brand) / .2); }
+.dark .pill { box-shadow: inset 0 0 0 1px rgb(var(--pill-edge) / .28); }
 .lift { transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
 .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
 .btn-fx { transition: transform .15s var(--ease), box-shadow .2s var(--ease), background-color .2s, opacity .2s; }
@@ -118,7 +161,9 @@ main h1 { text-shadow: 0 1px 12px rgb(var(--canvas) / .9); }
 .stagger > *:nth-child(9), table.tbl tbody tr:nth-child(9) { animation-delay: 320ms; }
 .stagger > *:nth-child(n+10), table.tbl tbody tr:nth-child(n+10) { animation-delay: 360ms; }
 .bar-grow { transform-origin: left; animation: grow .8s var(--ease) backwards; }
-.skeleton { border-radius: 8px; background: linear-gradient(90deg, rgb(var(--panel)) 0%, rgb(var(--line)) 40%, rgb(var(--panel)) 80%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+.skeleton { border-radius: 6px; background: linear-gradient(90deg, rgb(var(--panel)) 0%, rgb(var(--line)) 40%, rgb(var(--panel)) 80%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+/* placeholders on white paper stay light, even in dark mode */
+.paper-skel .skeleton { background: linear-gradient(90deg, #f1f1f3 0%, #e4e4ea 40%, #f1f1f3 80%); background-size: 300% 100%; }
 .pulse-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
 .pulse-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid currentColor; animation: ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
 .toast-in { animation: pop .3s var(--ease) both; }

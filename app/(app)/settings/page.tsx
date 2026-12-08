@@ -434,7 +434,7 @@ function Targets() {
         <tbody>{users.map((u) => <tr key={u.id}><td className="whitespace-nowrap">{u.name}</td>{MONTHS.map((_, i) => {
           const k = `${u.id}|${i + 1}`; const st = state[k];
           return <td key={i} className="p-1"><input inputMode="decimal" aria-label={`${u.name} ${MONTHS[i]} ${year}`}
-            className={`w-20 bg-bg border rounded px-1 h-7 text-right text-sm outline-none focus:border-fg ${st === 'error' ? 'border-bad' : st === 'saved' ? 'border-ok' : 'border-line'}`}
+            className={`w-20 bg-bg border rounded px-1 h-7 text-right text-sm field ${st === 'error' ? 'border-bad' : st === 'saved' ? 'border-ok' : 'border-line'}`}
             value={vals[k] || ''} onChange={(e) => { setVals({ ...vals, [k]: e.target.value }); setState((s) => ({ ...s, [k]: undefined as any })); }}
             onBlur={async () => { if (await saveCell(k)) load(); }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></td>;

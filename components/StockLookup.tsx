@@ -136,7 +136,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
         <div className="card p-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">Picture for the customer: {card.length} colour{card.length === 1 ? '' : 's'}</span>
           <span className="text-xs text-muted truncate max-w-[40ch]">{card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</span>
-          <input className="h-8 rounded-lg border border-line bg-bg px-2.5 text-sm outline-none focus:border-fg w-44 ml-auto" value={forName} onChange={(e) => setForName(e.target.value)} placeholder="For (customer, optional)" aria-label="Customer name on the picture" />
+          <input className="h-8 rounded-lg border border-line bg-bg px-2.5 text-sm field w-44 ml-auto" value={forName} onChange={(e) => setForName(e.target.value)} placeholder="For (customer, optional)" aria-label="Customer name on the picture" />
           <select className="h-8 rounded-lg border border-line bg-bg px-2 text-sm" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="Background">{CARD_BGS.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={cardPrice} onChange={(e) => setCardPrice(e.target.checked)} />Show price</label>
           {canShare && <Btn variant="primary" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}

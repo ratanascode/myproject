@@ -7,9 +7,9 @@ import { DEFAULT_SETTINGS } from './seed';
 
 type Settings = typeof DEFAULT_SETTINGS;
 
-export const DOC_INFO: Record<DocKind, { label: string; km: string; title: string; prefix: string; tone: 'gray' | 'ok' | 'warn' | 'solid' }> = {
+export const DOC_INFO: Record<DocKind, { label: string; km: string; title: string; prefix: string; tone: 'gray' | 'ok' | 'warn' | 'info' | 'solid' }> = {
   quotation: { label: 'Quotation', km: 'សម្រង់តម្លៃ', title: 'QUOTATION', prefix: 'Q-', tone: 'gray' },
-  invoice: { label: 'Invoice', km: 'វិក្កយបត្រ', title: 'INVOICE', prefix: 'IV-', tone: 'solid' },
+  invoice: { label: 'Invoice', km: 'វិក្កយបត្រ', title: 'INVOICE', prefix: 'IV-', tone: 'info' },
   receipt: { label: 'Receipt', km: 'បង្កាន់ដៃ', title: 'RECEIPT', prefix: 'RC-', tone: 'ok' },
   delivery_note: { label: 'Delivery note', km: 'លិខិតដឹកជញ្ជូន', title: 'DELIVERY NOTE', prefix: 'DN-', tone: 'warn' },
 };

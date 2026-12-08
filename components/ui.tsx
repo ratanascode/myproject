@@ -21,15 +21,15 @@ export const Btn = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribute
 });
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...p }, ref) {
-  return <input ref={ref} {...p} className={cls('h-8 rounded-lg border border-line bg-bg px-2.5 text-sm outline-none focus:border-fg w-full min-w-0', className)} />;
+  return <input ref={ref} {...p} className={cls('field h-8 rounded-lg border border-line bg-bg px-2.5 text-sm w-full min-w-0 placeholder:text-muted/70', className)} />;
 });
 
 export function Textarea({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...p} className={cls('rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-fg w-full', className)} />;
+  return <textarea {...p} className={cls('field rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm w-full placeholder:text-muted/70', className)} />;
 }
 
 export function Select({ className, children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...p} className={cls('h-8 rounded-lg border border-line bg-bg px-2 text-sm outline-none focus:border-fg min-w-0', className)}>{children}</select>;
+  return <select {...p} className={cls('field h-8 rounded-lg border border-line bg-bg px-2 text-sm min-w-0 cursor-pointer', className)}>{children}</select>;
 }
 
 export function Field({ label, children, className }: { label: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -84,15 +84,22 @@ export function Crumbs({ items }: { items: { label: React.ReactNode; href?: stri
   );
 }
 
-export function Badge({ tone = 'gray', children, pulse }: { tone?: 'gray' | 'ok' | 'warn' | 'bad' | 'solid'; children: React.ReactNode; pulse?: boolean }) {
+export type Tone = 'gray' | 'ok' | 'warn' | 'bad' | 'info' | 'brand' | 'solid';
+
+/** A soft status pill: tinted background, dark readable text. 'solid' is the old name for 'brand'. */
+export function Badge({ tone = 'gray', children, pulse, dot, className, title }: { tone?: Tone; children: React.ReactNode; pulse?: boolean; dot?: boolean; className?: string; title?: string }) {
+  const t = tone === 'solid' ? 'brand' : tone;
   return (
-    <span className={cls('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium border whitespace-nowrap',
-      tone === 'gray' && 'border-line text-muted',
-      tone === 'ok' && 'border-ok/40 text-ok bg-ok/10',
-      tone === 'warn' && 'border-warn/40 text-warn bg-warn/10',
-      tone === 'bad' && 'border-bad/40 text-bad bg-bad/10',
-      tone === 'solid' && 'border-fg bg-fg text-bg', pulse && 'gap-1.5')}>{pulse && <span className="pulse-dot" aria-hidden="true" />}{children}</span>
+    <span title={title} className={cls('pill', `pill-${t}`, className)}>
+      {pulse ? <span className="pulse-dot" aria-hidden="true" /> : dot ? <span className="pill-dot" aria-hidden="true" /> : null}
+      {children}
+    </span>
   );
+}
+
+/** A record's status ("draft", "accepted"…) as a pill with a coloured dot and a capital first letter. */
+export function StatusPill({ status, tone, label }: { status: string; tone?: Tone; label?: React.ReactNode }) {
+  return <Badge tone={tone || 'gray'} dot>{label ?? (status ? status[0].toUpperCase() + status.slice(1).replace(/_/g, ' ') : '—')}</Badge>;
 }
 
 export function Modal({ open, onClose, title, children, wide, footer }: { open: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }) {
@@ -108,7 +115,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
       <div className={cls('modal-in w-full rounded-2xl border border-line bg-bg shadow-2xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h3 className="font-medium">{title}</h3>
-          <button onClick={onClose} className="text-muted hover:text-fg text-lg leading-none" aria-label="Close">×</button>
+          <button onClick={onClose} className="h-8 w-8 -mr-1.5 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel text-lg leading-none transition-colors" aria-label="Close">×</button>
         </header>
         <div className="p-4 max-h-[75vh] overflow-y-auto">{children}</div>
         {footer && <footer className="flex justify-end gap-2 border-t border-line px-4 py-3">{footer}</footer>}
@@ -129,7 +136,7 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
   const txt = value.length === 0 ? `${label}: All` : value.length === 1 ? `${label}: ${options.find((o) => o.value === value[0])?.label ?? value[0]}` : `${label}: ${value.length}`;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} className="h-8 rounded-lg border border-line bg-bg px-2.5 text-sm flex items-center gap-1 max-w-[220px] hover:bg-panel">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="field h-8 rounded-lg border border-line bg-bg px-2.5 text-sm flex items-center gap-1 max-w-[220px] hover:bg-panel">
         <span className="truncate">{txt}</span><span className="text-muted text-xs">▾</span>
       </button>
       {open && (
@@ -150,24 +157,41 @@ export function MultiSelect({ label, options, value, onChange }: { label: string
   );
 }
 
-export function Empty({ children, action, icon = 'list' }: { children: React.ReactNode; action?: React.ReactNode; icon?: 'list' | 'search' | 'box' | 'lock' }) {
+/** Plain text of children when it is only words and numbers (so a message can be split into a title and a line). */
+function plainText(children: React.ReactNode): string | null {
+  const parts = React.Children.toArray(children);
+  return parts.length && parts.every((x) => typeof x === 'string' || typeof x === 'number') ? parts.join('') : null;
+}
+
+/**
+ * An empty state: a soft icon, a short title, one line of help and (best) one primary button that fixes it.
+ * A plain message like "No quotations yet. Create one and it will appear here." is split into title + line.
+ */
+export function Empty({ children, action, secondary, icon = 'list', title }: { children?: React.ReactNode; action?: React.ReactNode; secondary?: React.ReactNode; icon?: 'list' | 'search' | 'box' | 'lock'; title?: React.ReactNode }) {
+  let head = title, body: React.ReactNode = children;
+  const txt = !title ? plainText(children) : null;
+  if (txt) {
+    const m = txt.match(/^(.{3,70}?[.!?])\s+([\s\S]+)$/);
+    if (m) { head = m[1].replace(/\.$/, ''); body = m[2]; } else if (txt.length <= 70) { head = txt.replace(/\.$/, ''); body = null; }
+  }
   return (
-    <div className="py-12 px-4 flex flex-col items-center gap-3 text-center text-sm text-muted">
-      <EmptyArt kind={icon} />
-      <div className="max-w-sm">{children}</div>
-      {action}
+    <div className="py-12 px-6 flex flex-col items-center text-center">
+      <div className="mb-4 grid place-items-center h-16 w-16 rounded-2xl bg-soft text-brand ring-1 ring-line/60"><EmptyArt kind={icon} /></div>
+      {head && <h3 className="text-[15px] font-semibold text-fg">{head}</h3>}
+      {body && <div className={cls('max-w-sm text-sm text-muted leading-relaxed', head && 'mt-1')}>{body}</div>}
+      {(action || secondary) && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{action}{secondary}</div>}
     </div>
   );
 }
 
 function EmptyArt({ kind }: { kind: string }) {
-  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
-    <svg viewBox="0 0 72 56" className="w-20 h-16 opacity-70" aria-hidden="true">
+    <svg viewBox="0 0 72 56" className="w-10 h-8" aria-hidden="true">
       {kind === 'search' ? (<><circle cx="30" cy="26" r="13" {...common} /><path d="M40 36l11 11" {...common} /><path d="M24 26h12" {...common} /></>)
         : kind === 'box' ? (<><path d="M12 20l24-10 24 10-24 10z" {...common} /><path d="M12 20v20l24 10 24-10V20M36 30v20" {...common} /></>)
         : kind === 'lock' ? (<><rect x="22" y="24" width="28" height="22" rx="3" {...common} /><path d="M28 24v-6a8 8 0 0116 0v6" {...common} /><path d="M36 33v5" {...common} /></>)
-        : (<><rect x="10" y="8" width="42" height="36" rx="4" {...common} /><path d="M18 19h26M18 26h20M18 33h14" {...common} /><circle cx="55" cy="40" r="9" fill="rgb(var(--bg))" stroke="currentColor" strokeWidth={1.5} /><path d="M55 36v8M51 40h8" {...common} /></>)}
+        : (<><rect x="10" y="8" width="42" height="36" rx="4" {...common} /><path d="M18 19h26M18 26h20M18 33h14" {...common} /><circle cx="55" cy="40" r="9" fill="rgb(var(--soft))" stroke="currentColor" strokeWidth={1.75} /><path d="M55 36v8M51 40h8" {...common} /></>)}
     </svg>
   );
 }
@@ -176,19 +200,83 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
   return <div className={cls('skeleton', className)} style={style} aria-hidden="true" />;
 }
 
-export function TableSkeleton({ rows = 6 }: { rows?: number }) {
-  return <div className="p-5 space-y-3" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${96 - (i % 4) * 9}%` }} />)}</div>;
+/** Fixed, varied widths so placeholders look like real rows (no jumping between renders). */
+const w = (seed: number, min: number, span: number) => `${min + ((seed * 37) % span)}%`;
+
+/** Loading placeholder shaped like a table: a header and rows of cells, the first with an avatar dot. */
+export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: number }) {
+  const n = Math.max(2, Math.min(cols, 7));
+  const tpl = { gridTemplateColumns: `minmax(0,2fr) repeat(${n - 1}, minmax(0,1fr))` };
+  return (
+    <div className="px-4 py-3" role="status" aria-busy="true">
+      <span className="sr-only">Loading…</span>
+      <div className="grid gap-4 pb-3 border-b border-line/70" style={tpl}>
+        {Array.from({ length: n }, (_, i) => <Skeleton key={i} className="h-2.5" style={{ width: i ? '50%' : '30%', marginLeft: i === n - 1 ? 'auto' : undefined }} />)}
+      </div>
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="grid gap-4 py-3 items-center border-b border-line/40 last:border-0" style={tpl}>
+          {Array.from({ length: n }, (_, i) => i === 0
+            ? <div key={i} className="flex items-center gap-2.5 min-w-0"><Skeleton className="h-7 w-7 !rounded-full shrink-0" /><Skeleton className="h-3" style={{ width: w(r + 1, 45, 40) }} /></div>
+            : <Skeleton key={i} className="h-3" style={{ width: w(r * 3 + i, 35, 50), marginLeft: i === n - 1 ? 'auto' : undefined }} />)}
+        </div>
+      ))}
+    </div>
+  );
 }
 
-/** Placeholder page while data loads. */
+/** Loading placeholder shaped like the phone list cards. */
+export function CardSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <div className="space-y-2" role="status" aria-busy="true">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="surface p-3.5 space-y-2.5">
+          <Skeleton className="h-3.5" style={{ width: w(i + 2, 40, 35) }} />
+          <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-2">
+            <Skeleton className="h-2.5" /><Skeleton className="h-2.5" style={{ width: w(i + 5, 30, 40) }} />
+            <Skeleton className="h-2.5" /><Skeleton className="h-2.5" style={{ width: w(i + 7, 20, 30) }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A few lines of text still loading (small panels, previews). */
+export function LinesSkeleton({ lines = 3, className }: { lines?: number; className?: string }) {
+  return (
+    <div className={cls('space-y-2.5', className)} role="status" aria-busy="true">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="h-3" style={{ width: i === 0 ? '55%' : w(i + 3, 60, 35) }} />)}
+    </div>
+  );
+}
+
+/** An A4 page still loading (shared quotations): letterhead, a table, totals. */
+export function PaperSkeleton() {
+  return (
+    <div className="paper-skel bg-white shadow-lg rounded-sm w-[min(92vw,620px)] max-w-full aspect-[210/297] p-[6%] flex flex-col gap-5" role="status" aria-busy="true">
+      <span className="sr-only">Loading…</span>
+      <div className="flex justify-between"><div className="space-y-2 w-1/2"><Skeleton className="h-5 w-4/5" /><Skeleton className="h-2.5 w-3/5" /><Skeleton className="h-2.5 w-2/5" /></div><Skeleton className="h-7 w-24" /></div>
+      <Skeleton className="h-8 w-full !rounded-none" />
+      <div className="space-y-3">{Array.from({ length: 7 }, (_, i) => <div key={i} className="flex gap-4"><Skeleton className="h-2.5 flex-[3]" style={{ maxWidth: w(i + 1, 40, 30) }} /><Skeleton className="h-2.5 flex-1" /><Skeleton className="h-2.5 flex-1" /></div>)}</div>
+      <div className="ml-auto w-2/5 space-y-2"><Skeleton className="h-2.5" /><Skeleton className="h-2.5" /><Skeleton className="h-4" /></div>
+    </div>
+  );
+}
+
+/** Placeholder page while data loads: title, optional number tiles, then a table. */
 export function PageSkeleton({ rows = 6, kpis = false }: { rows?: number; kpis?: boolean }) {
   return (
-    <div className="space-y-4" role="status" aria-label="Loading">
-      {kpis && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="surface p-4 space-y-2"><Skeleton className="h-3 w-1/2" /><Skeleton className="h-6 w-3/4" /><Skeleton className="h-3 w-1/3" /></div>)}</div>}
-      <div className="surface p-5 space-y-3">
-        <Skeleton className="h-4 w-40" />
-        {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-3" style={{ width: `${92 - (i % 3) * 14}%` }} />)}
+    <div className="space-y-4" role="status" aria-busy="true">
+      <span className="sr-only">Loading…</span>
+      <div className="flex items-end justify-between gap-3 mb-1">
+        <div className="space-y-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-3 w-56" /></div>
+        <Skeleton className="h-8 w-28 !rounded-lg" />
       </div>
+      {kpis && <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="surface p-4 space-y-2.5"><Skeleton className="h-2.5 w-1/2" /><Skeleton className="h-6" style={{ width: w(i + 1, 55, 30) }} /><Skeleton className="h-2.5 w-1/3" /></div>)}</div>}
+      <div className="surface hidden md:block"><TableSkeleton rows={rows} cols={5} /></div>
+      <div className="md:hidden"><CardSkeleton count={Math.min(rows, 5)} /></div>
     </div>
   );
 }
@@ -218,6 +306,11 @@ export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: Rea
   );
 }
 
+/** "Not found" page with a way back, e.g. a deleted quotation or an old link. */
+export function NotFound({ title, children, href, back }: { title: string; children?: React.ReactNode; href: string; back: string }) {
+  return <Empty icon="search" title={title} action={<Link href={href}><Btn variant="primary">← {back}</Btn></Link>}>{children ?? 'It may have been deleted, or the link is out of date.'}</Empty>;
+}
+
 export function Denied() {
-  return <Empty icon="lock">You don’t have permission to view this page. Ask the Admin for access.</Empty>;
+  return <Empty icon="lock" title="You don’t have access to this page" action={<Link href="/"><Btn variant="primary">Go to Dashboard</Btn></Link>}>Ask the Admin to give your role access.</Empty>;
 }

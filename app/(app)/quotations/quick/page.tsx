@@ -150,7 +150,7 @@ function QuickQuote() {
                 </div>
               );
             })}
-            {!plist.length && <Empty icon="search">No products found.</Empty>}
+            {!plist.length && <Empty icon="search" action={pq ? <Btn variant="primary" onClick={() => setPq('')}>Clear search</Btn> : null}>{pq ? 'No products found. Try the design name, colour or code.' : 'No products yet. Add your price list on the Products page first.'}</Empty>}
           </div>
         </div>
       )}

@@ -32,7 +32,7 @@ export function Toaster() {
     return () => { push = null; };
   }, []);
   return (
-    <div className="no-print fixed z-[60] right-4 bottom-20 md:bottom-5 flex flex-col items-end gap-2 pointer-events-none" aria-live="polite">
+    <div className="no-print fixed z-[60] right-4 bottom-[calc(var(--bottom-nav,64px)+1rem)] md:bottom-5 flex flex-col items-end gap-2 pointer-events-none" aria-live="polite">
       {list.map((t) => (
         <div key={t.id} role={t.tone === 'bad' ? 'alert' : 'status'}
           className={cls('pointer-events-auto max-w-sm rounded-xl px-4 py-2.5 text-sm shadow-xl flex items-start gap-2', t.leaving ? 'toast-out' : 'toast-in',

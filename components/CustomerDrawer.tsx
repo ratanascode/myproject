@@ -8,7 +8,8 @@ import { useApp } from '@/lib/store';
 import { HEALTH_INFO, CustomerStats } from '@/lib/insights';
 import { goWithTransition } from '@/lib/viewTransition';
 import { cls, today } from '@/lib/utils';
-import { Badge, Btn } from './ui';
+import { Badge, Btn, StatusPill } from './ui';
+import { QUOTE_TONE } from '@/lib/status';
 import { Spark } from './Spark';
 import { CustomerLogo } from './CustomerLogo';
 import { Person } from './Avatar';
@@ -107,7 +108,7 @@ export function CustomerDrawer({ c, stats, profiles, orders, quotations, onClose
           {openTasks.length > 0 && <section><h3 className="text-xs uppercase tracking-wider text-muted mb-2">Follow-ups</h3><ul className="space-y-1.5">{openTasks.slice(0, 4).map((k) => (
             <li key={k.id} className="flex items-center gap-2 text-sm"><span className="flex-1 min-w-0 truncate">{k.title}</span><Badge tone={k.due < today() ? 'bad' : 'gray'}>{k.due}</Badge></li>))}</ul></section>}
           {openQ.length > 0 && <section><h3 className="text-xs uppercase tracking-wider text-muted mb-2">Open quotations</h3><ul className="space-y-1.5">{openQ.map((q) => (
-            <li key={q.id} className="flex items-center gap-2 text-sm"><Link className="underline" href={`/quotations/${q.id}`}>{q.number}</Link><Badge>{q.status}</Badge><span className="ml-auto tabular-nums">{money(q.total, q.rate)}</span></li>))}</ul></section>}
+            <li key={q.id} className="flex items-center gap-2 text-sm"><Link className="underline" href={`/quotations/${q.id}`}>{q.number}</Link><StatusPill status={q.status} tone={QUOTE_TONE[q.status]} /><span className="ml-auto tabular-nums">{money(q.total, q.rate)}</span></li>))}</ul></section>}
           <section><h3 className="text-xs uppercase tracking-wider text-muted mb-2">Recent</h3>
             {recent.length ? <ol className="relative border-l border-line ml-1.5 space-y-2.5">{recent.map((e, i) => (
               <li key={i} className="ml-4 text-sm"><span className="absolute -left-[4.5px] mt-1.5 w-2 h-2 rounded-full bg-fg" /><span className="text-xs text-muted mr-2">{e.d}</span><Badge>{e.k}</Badge> <span>{e.txt}</span></li>))}</ol>

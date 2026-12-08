@@ -3,12 +3,12 @@ import { addDays, daysBetween, today } from './utils';
 
 // ---------- customer health ----------
 export type Health = 'growing' | 'steady' | 'at_risk' | 'lost' | 'new' | 'none';
-export const HEALTH_INFO: Record<Health, { label: string; tone: 'ok' | 'gray' | 'warn' | 'bad' | 'solid'; hint: string }> = {
+export const HEALTH_INFO: Record<Health, { label: string; tone: 'ok' | 'gray' | 'warn' | 'bad' | 'info' | 'solid'; hint: string }> = {
   growing: { label: 'Growing', tone: 'ok', hint: 'Buying more than the 12 months before' },
   steady: { label: 'Steady', tone: 'gray', hint: 'Buying about the same as before' },
   at_risk: { label: 'At risk', tone: 'warn', hint: 'Buying less, or has not ordered for longer than usual' },
   lost: { label: 'Lost', tone: 'bad', hint: 'No order for more than a year' },
-  new: { label: 'New', tone: 'solid', hint: 'First orders in the last 12 months' },
+  new: { label: 'New', tone: 'info', hint: 'First orders in the last 12 months' },
   none: { label: 'No sales', tone: 'gray', hint: 'No sales recorded yet' },
 };
 

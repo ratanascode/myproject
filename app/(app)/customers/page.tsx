@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, Select } from '@/components/ui';
+import { Badge, Btn, Denied, Input, MultiSelect, PageHeader, Empty, Select, Skeleton } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { CustomerForm } from '@/components/CustomerForm';
 import { Person } from '@/components/Avatar';
@@ -109,7 +109,7 @@ export default function Customers() {
         actions={<>
           <ViewToggle value={view} onChange={setView} options={['list', 'gallery']} />
           {can('customers', 'export') && <Btn onClick={() => exportCsv()}>{t('export')} CSV</Btn>}
-          {me?.role === 'admin' && <Link href="/customers/assign"><Btn>Assign sales people{unassigned ? <span className="ml-1.5 rounded-full bg-warn/15 text-warn text-[11px] px-1.5">{unassigned} without</span> : null}</Btn></Link>}
+          {me?.role === 'admin' && <Link href="/customers/assign"><Btn>Assign sales people{unassigned ? <span className="pill pill-warn ml-1.5">{unassigned} without</span> : null}</Btn></Link>}
           {can('customers', 'create') && <Btn variant="primary" onClick={() => setForm(true)}>+ {t('new')}</Btn>}
         </>} />
       <div className="flex flex-wrap gap-2 mb-4 items-center">
@@ -135,13 +135,17 @@ export default function Customers() {
       ]} />
       {view === 'gallery' && !dupView ? (
         <div>
-          {!rows.length && !loading && <div className="surface"><Empty icon="search">No customers match your search or filters.</Empty></div>}
+          {!rows.length && loading && <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="surface p-4 space-y-3"><div className="flex items-center gap-3"><Skeleton className="h-11 w-11 !rounded-xl shrink-0" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/3" /><Skeleton className="h-2.5 w-1/3" /></div></div><Skeleton className="h-2.5 w-full" /><Skeleton className="h-2.5 w-4/5" /></div>)}</div>}
+          {!rows.length && !loading && <div className="surface"><Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn variant="primary" onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); setDupView(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
+          {customers.length ? 'No customers match your search or filters.' : 'No customers yet. Add your first one, or import a list from Excel.'}
+        </Empty></div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 stagger">
             {[...rows].sort((a, b) => b.ytd - a.ytd || a.c.name.localeCompare(b.c.name)).slice(0, galleryLimit).map((r) => {
               const h = HEALTH_INFO[r.st?.health || 'none'];
               const tg = r.c.telegram ? (r.c.telegram.startsWith('@') ? `https://t.me/${r.c.telegram.slice(1)}` : `https://t.me/+${r.c.telegram.replace(/\D/g, '')}`) : '';
               return (
-                <article key={r.c.id} className="surface lift p-4 flex flex-col gap-3 cursor-pointer" data-no-peek
+                <article key={r.c.id} className="surface card-link p-4 flex flex-col gap-3 cursor-pointer" data-no-peek tabIndex={0} aria-label={`Open ${r.c.name}`}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goWithTransition(router, `/customers/${r.c.id}`, e.currentTarget); } }}
                   onClick={(e) => { if ((e.target as HTMLElement).closest('a,button')) return; goWithTransition(router, `/customers/${r.c.id}`, e.currentTarget); }}>
                   <div className="flex items-start gap-3">
                     <CustomerLogo c={r.c} size={44} />
@@ -189,7 +193,7 @@ export default function Customers() {
           </Select>}
           {can('customers', 'export') && <Btn onClick={() => exportCsv(selected)}>Export selected</Btn>}
         </> : undefined}
-        empty={<Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); setDupView(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
+        empty={<Empty icon={customers.length ? 'search' : 'list'} action={customers.length ? <Btn variant="primary" onClick={() => { setQ(''); setGroups([]); setPeople([]); setOnlyInactive(false); setDupView(false); }}>Clear filters</Btn> : can('customers', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setForm(true)}>+ Add a customer</Btn><Link href="/import"><Btn>Import from Excel</Btn></Link></div> : null}>
           {customers.length ? 'No customers match your search or filters.' : 'No customers yet. Add your first one, or import a list from Excel.'}
         </Empty>} />
       </div>}

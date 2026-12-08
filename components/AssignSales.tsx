@@ -44,7 +44,7 @@ export function SalesPersonSelect({ c, profiles, className, onDone }: { c: Custo
   return (
     <select aria-label={`Sales person for ${c.name}`} value={c.assigned_to || ''} onClick={(e) => e.stopPropagation()}
       onChange={(e) => assignCustomers([c], e.target.value || null, { audit, nameOf, onDone })}
-      className={cls('h-7 rounded-lg border border-line bg-bg px-1.5 text-xs outline-none focus:border-fg max-w-[11rem]', !c.assigned_to && 'text-warn', className)}>
+      className={cls('h-7 rounded-lg border border-line bg-bg px-1.5 text-xs field max-w-[11rem]', !c.assigned_to && 'text-warn', className)}>
       <option value="">No sales person</option>
       {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       {c.assigned_to && !people.some((p) => p.id === c.assigned_to) && <option value={c.assigned_to}>{nameOf(c.assigned_to)} (inactive)</option>}

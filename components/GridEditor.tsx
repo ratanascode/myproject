@@ -346,7 +346,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
         <div className="no-print flex items-center gap-2 text-xs">
           <span className="w-16 h-7 grid place-items-center rounded border border-line font-mono">{ref(n.rmin, n.cmin)}{(n.rmax !== n.rmin || n.cmax !== n.cmin) && ':' + ref(n.rmax, n.cmax)}</span>
           <span className="text-muted italic">fx</span>
-          <input className="flex-1 h-7 rounded border border-line bg-bg px-2 font-mono outline-none focus:border-fg" value={formula}
+          <input className="flex-1 h-7 rounded border border-line bg-bg px-2 font-mono field" value={formula}
             onFocus={() => !editing && setEditing({ r: sel.r0, c: sel.c0, draft: active?.v || '' })}
             onChange={(e) => setEditing({ r: editing?.r ?? sel.r0, c: editing?.c ?? sel.c0, draft: e.target.value })}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); finishEdit(1, 0); } if (e.key === 'Escape') { setEditing(null); wrap.current?.focus(); } }}

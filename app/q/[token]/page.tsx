@@ -6,6 +6,7 @@ import { GridEditor } from '@/components/GridEditor';
 import { celebrate, CelebrateHost } from '@/components/Celebrate';
 import { nodesToPdf } from '@/lib/exporter';
 import { cls } from '@/lib/utils';
+import { PaperSkeleton } from '@/components/ui';
 
 type Portal = { number: string; date: string; valid_until?: string; status: string; total: number; rate: number; grid: any; accepted_at?: string; accepted_by?: string; customer?: string; company: any; documents: { kind: string; number: string; date: string; total: number; rate: number; grid: any }[] };
 const DOC = { invoice: 'Invoice', receipt: 'Receipt', delivery_note: 'Delivery note' } as Record<string, string>;
@@ -49,7 +50,7 @@ export default function CustomerPortal() {
   }
   async function pdf() { if (page.current) await nodesToPdf([page.current], `${p!.number}.pdf`, { w: 210, h: 297 }); }
 
-  if (p === undefined) return <div className="min-h-screen grid place-items-center text-sm text-muted">Loading…</div>;
+  if (p === undefined) return <div className="min-h-screen grid place-items-center p-4"><PaperSkeleton /></div>;
   if (!p) return <div className="min-h-screen grid place-items-center p-6 text-center"><div><p className="font-medium">This link isn’t valid any more.</p><p className="text-sm text-muted mt-1">{err ? 'Something went wrong. Please try again later.' : 'Please ask us for a new link.'}</p></div></div>;
   const c = p.company || {};
   const expired = p.valid_until && p.valid_until < new Date().toISOString().slice(0, 10);
@@ -84,7 +85,7 @@ export default function CustomerPortal() {
             : canAccept ? <div className="space-y-2.5">
               <p className="font-medium">Happy with this quotation?</p>
               <label className="block text-xs text-muted" htmlFor="nm">Your name</label>
-              <input id="nm" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sok Dara" className="w-full h-10 rounded-lg border border-line bg-bg px-3 text-sm focus:outline-none focus:border-fg" />
+              <input id="nm" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sok Dara" className="w-full h-10 rounded-lg border border-line bg-bg px-3 text-sm field" />
               <button disabled={busy} onClick={accept} className="btn-fx w-full h-10 rounded-lg bg-fg text-bg text-sm font-medium disabled:opacity-60">{busy ? 'Sending…' : 'Accept quotation'}</button>
               <p className="text-[11px] text-muted">By accepting, you confirm the order at the prices shown. Questions? Call {c.phone || 'us'}.</p>
             </div> : <p className="text-sm text-muted">{expired ? `This quotation expired on ${p.valid_until}. Please contact us for an updated one.` : `This quotation is ${p.status}.`}</p>}

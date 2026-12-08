@@ -8,7 +8,7 @@ import { DOC_INFO, createDoc } from '@/lib/documents';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Denied, Empty, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
+import { Badge, Btn, Denied, Empty, Field, Input, LinesSkeleton, Modal, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { Board, ViewToggle, useViewMode } from '@/components/Board';
 import { Blocks } from '@/components/Rearrange';
@@ -112,7 +112,7 @@ function Orders() {
           {can('orders', 'edit') && <Btn variant="primary" onClick={async () => { for (const o of selected) await db.update('orders', o.id, { delivery_status: 'delivered', delivered_at: td }); await audit('edit', 'order', undefined, `${selected.length} orders → delivered`); toast(`${selected.length} orders marked delivered`); clear(); }}>Mark delivered</Btn>}
           {can('orders', 'export') && <Btn onClick={() => exportCsv(selected)}>Export selected</Btn>}
         </> : undefined}
-        empty={<Empty icon="box" action={filter !== 'all' && orders.length ? <Btn onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn>Go to quotations</Btn></Link> : null}>
+        empty={<Empty icon="box" action={filter !== 'all' && orders.length ? <Btn variant="primary" onClick={() => setFilter('all')}>Show all orders</Btn> : !orders.length ? <Link href="/quotations"><Btn variant="primary">Go to quotations</Btn></Link> : null}>
           {orders.length ? 'Nothing here right now. All clear.' : 'No orders yet. Open a quotation and choose “Convert to order”.'}
         </Empty>} />}
       {viewMode === 'board' && <p className="text-xs text-muted mt-2">Delivered orders from the last 14 days are shown. Drag a card to change its delivery status.</p>}
@@ -194,7 +194,7 @@ function DocsModal({ o, onClose }: { o: Order; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title={`Documents · ${o.number}`}>
       <div className="space-y-4 text-sm">
-        {docs === null ? <p className="text-muted">Loading…</p> : docs.length ? (
+        {docs === null ? <LinesSkeleton lines={3} /> : docs.length ? (
           <ul className="divide-y divide-line">{docs.map((d) => (
             <li key={d.id} className="py-2 flex items-center justify-between gap-2">
               <span className="flex items-center gap-2"><Badge tone={DOC_INFO[d.kind].tone}>{DOC_INFO[d.kind].label}</Badge><Link className="underline" href={`/documents/${d.id}`}>{d.number}</Link></span>

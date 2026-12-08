@@ -10,7 +10,7 @@ import { DOC_INFO } from '@/lib/documents';
 import { buildReceipt, buildTemplate, toLayout } from '@/lib/grid';
 import { cls, download, today } from '@/lib/utils';
 import type { DocKind, Layout } from '@/lib/types';
-import { Badge, Btn, Card, Empty, Field, Input, Modal, Select } from './ui';
+import { Badge, Btn, Card, Empty, Field, Input, LinesSkeleton, Modal, Select } from './ui';
 import { toast } from './Toast';
 import { BRAND_PRESETS } from '@/lib/brand';
 import { LogoUpload } from './LogoUpload';
@@ -237,13 +237,13 @@ export function LayoutSettings() {
     <div className="space-y-4">
       {list !== null && <ReadyMadeQuote layouts={list} onDone={load} />}
       <p className="text-sm text-muted max-w-2xl">A layout is a saved page design. The easiest way to make one is to design a quotation, invoice or delivery note the way you like and click <b className="text-fg">Save as layout</b>. The layout marked <b className="text-fg">default</b> is used for every new document of that type.</p>
-      {list === null ? <p className="text-sm text-muted">Loading…</p> : kinds.map((kind) => {
+      {list === null ? <LinesSkeleton lines={5} /> : kinds.map((kind) => {
         const ls = list.filter((l) => l.kind === kind);
         return (
           <Card key={kind} title={DOC_INFO[kind].label + ' layouts'} actions={<Btn className="h-7 text-xs" onClick={() => { setNewKind(kind); setName(''); }}>+ New</Btn>} bodyClass="p-0">
             {ls.length ? <ul className="divide-y divide-line">{ls.map((l) => (
               <li key={l.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="flex items-center gap-2">{l.name}{l.is_default && <Badge tone="solid">default</Badge>}</span>
+                <span className="flex items-center gap-2">{l.name}{l.is_default && <Badge tone="brand">Default</Badge>}</span>
                 <span className="flex gap-2">
                   <Link href={`/layouts/${l.id}`}><Btn className="h-7 text-xs">Edit</Btn></Link>
                   <Btn className="h-7 text-xs" onClick={() => setDefault(l, !l.is_default)}>{l.is_default ? 'Stop using as default' : 'Make default'}</Btn>

@@ -63,7 +63,7 @@ function SupportersOptions({ cfg, customers, onClose, onSave }: { cfg: Supporter
     <Modal open onClose={onClose} title="Supporters banner" footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={() => onSave(c)}>Save</Btn></>}>
       <div className="space-y-4 text-sm">
         <label className="block"><span className="text-xs text-muted">Title</span>
-          <input className="mt-1 h-8 w-full rounded-lg border border-line bg-bg px-2.5 outline-none focus:border-fg" value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} /></label>
+          <input className="mt-1 h-8 w-full rounded-lg border border-line bg-bg px-2.5 field" value={c.title} onChange={(e) => setC({ ...c, title: e.target.value })} /></label>
         <div><span className="text-xs text-muted">Show</span>
           <div className="mt-1 inline-flex rounded-lg border border-line overflow-hidden">
             {([['logo', 'Logo only'], ['logo_name', 'Logo + name']] as const).map(([v, l]) => (

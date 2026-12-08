@@ -15,7 +15,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Crumbs, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
+import { Btn, Crumbs, Denied, Field, Input, Modal, Select, Empty, NotFound, PageSkeleton, StatusPill } from '@/components/ui';
+import { QUOTE_TONE } from '@/lib/status';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
 import { Grid, buildTemplate, fillItems, fromLayout, key, linesWithRetail, readItems, setLineDiscount } from '@/lib/grid';
 import { acaciaLayout } from '@/lib/quoteDesigns';
@@ -28,7 +29,6 @@ import { addDays, rateOn, today } from '@/lib/utils';
 import { nodesToPdf } from '@/lib/exporter';
 import type { Collection, Colour, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
 
-const TONE: Record<string, any> = { draft: 'gray', sent: 'warn', accepted: 'ok', rejected: 'bad', converted: 'solid' };
 
 export default function QuotationEditor() {
   const { id } = useParams<{ id: string }>();
@@ -81,7 +81,7 @@ export default function QuotationEditor() {
   const totals = useMemo(() => (grid && q ? readItems(grid, q.rate) : { items: [], total: 0 }), [grid, q?.rate]); // eslint-disable-line
 
   if (!can('quotations')) return <Denied />;
-  if (!q || !grid) return loading ? <PageSkeleton rows={14} /> : <Empty>Quotation not found.</Empty>;
+  if (!q || !grid) return loading ? <PageSkeleton rows={14} /> : <NotFound title="Quotation not found" href="/quotations" back="All quotations" />;
   const locked = q.status === 'converted';
   const canEdit = (isNew ? can('quotations', 'create') : can('quotations', 'edit')) && !locked;
   const customer = customers.find((c) => c.id === q.customer_id);
@@ -169,7 +169,7 @@ export default function QuotationEditor() {
       <Crumbs items={[{ label: t('quotations'), href: '/quotations' }, ...(customer ? [{ label: customer.name, href: `/customers/${customer.id}` }] : []), { label: q.number }]} />
       <div className="no-print flex flex-wrap items-end gap-2 mb-3">
         <div className="mr-auto vt-hero">
-          <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <Badge tone={TONE[q.status]}>{q.status}</Badge>{dirty && <span className="text-xs text-warn">unsaved</span>}<Viewers /></h1>
+          <h1 className="text-xl font-semibold flex items-center gap-2">{q.number} <StatusPill status={q.status} tone={QUOTE_TONE[q.status]} />{dirty && <span className="text-xs text-warn">unsaved</span>}<Viewers /></h1>
           <p className="text-sm text-muted">{customer?.name || 'No customer'} · {t('total')}: {money(totals.total, q.rate, 'BOTH')}</p>
         </div>
         {canEdit && <Select className="max-w-[200px]" value="" aria-label="Apply a layout" onChange={(e) => { if (e.target.value) applyLayout(e.target.value); }}>

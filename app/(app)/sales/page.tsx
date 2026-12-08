@@ -76,7 +76,7 @@ function SalesRecords() {
           { key: 'invoice', label: t('invoice_no'), sort: (s) => s.invoice_no, render: (s) => <span className="font-medium">{s.invoice_no || '—'}</span> },
           { key: 'customer', label: t('customer'), sort: (s) => cname.get(s.customer_id) || '', render: (s) => <Link className="hover:underline" href={`/customers/${s.customer_id}`}>{cname.get(s.customer_id) || s.customer_name}</Link> },
           { key: 'brand', label: t('brand'), sort: (s) => s.brand, render: (s) => s.brand },
-          { key: 'product', label: t('product'), sort: (s) => s.product || '', render: (s) => <span>{s.product}{s.sku && <span className="text-xs text-muted font-mono"> · {s.sku}</span>}{s.amount < 0 && <span className="ml-1.5 text-[10.5px] rounded-full bg-bad/10 text-bad px-1.5 py-0.5">credit note</span>}</span> },
+          { key: 'product', label: t('product'), sort: (s) => s.product || '', render: (s) => <span>{s.product}{s.sku && <span className="text-xs text-muted font-mono"> · {s.sku}</span>}{s.amount < 0 && <span className="pill pill-bad ml-1.5">credit note</span>}</span> },
           { key: 'qty', label: t('qty'), num: true, sort: (s) => s.qty, render: (s) => s.qty },
           { key: 'amount', label: t('amount'), num: true, sort: (s) => s.amount, render: (s) => money(s.amount, s.rate) },
           { key: 'person', label: t('sales_person'), sort: (s) => pname.get(s.sales_person || '') || '', render: (s) => pname.get(s.sales_person || '') || '—' },
@@ -85,7 +85,7 @@ function SalesRecords() {
           <Btn onClick={() => exportCsv(sel)}>Export selected</Btn>
           {canDel && <Btn variant="danger" onClick={async () => { await deleteWithUndo({ table: 'sales', rows: sel, label: `${sel.length} sales line${sel.length === 1 ? '' : 's'}`, audit }); clr(); }}>Delete</Btn>}
         </> : undefined}
-        empty={<Empty icon={sales.length ? 'search' : 'list'} action={sales.length ? <Btn onClick={clear}>Clear filters</Btn> : <Link href="/import"><Btn variant="primary">Import sales</Btn></Link>}>
+        empty={<Empty icon={sales.length ? 'search' : 'list'} action={sales.length ? <Btn variant="primary" onClick={clear}>Clear filters</Btn> : <Link href="/import"><Btn variant="primary">Import sales</Btn></Link>}>
           {sales.length ? 'No sales lines match these filters.' : 'No sales yet. Import your sales file to see every invoice line here.'}
         </Empty>} />
       {edit && <EditSale s={edit} customers={customers} brands={allBrands} onClose={() => setEdit(null)} rates={rates} audit={audit} canDel={canDel} />}

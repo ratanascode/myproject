@@ -6,7 +6,8 @@ import { useApp } from '@/lib/store';
 import { CustomerSamples } from '@/components/Samples';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Growth, Badge, Btn, Card, Crumbs, Denied, Empty, Input, Select, Tabs, Textarea, PageSkeleton } from '@/components/ui';
+import { Growth, Badge, Btn, Card, Crumbs, Denied, Empty, Input, Select, Tabs, Textarea, NotFound, PageSkeleton, StatusPill } from '@/components/ui';
+import { DELIVERY_TONE, QUOTE_TONE } from '@/lib/status';
 import { DataList } from '@/components/DataList';
 import { Person } from '@/components/Avatar';
 import { confirmDialog } from '@/components/Confirm';
@@ -73,7 +74,7 @@ export default function CustomerPage() {
 
   if (!can('customers')) return <Denied />;
   if (loading) return <PageSkeleton kpis rows={8} />;
-  if (!c) return <Empty>Customer not found or not visible to you.</Empty>;
+  if (!c) return <NotFound title="Customer not found" href="/customers" back="All customers">It may have been deleted or merged, or it belongs to another sales person.</NotFound>;
 
   async function addAct() {
     if (!note.text.trim()) return;
@@ -227,7 +228,7 @@ export default function CustomerPage() {
         columns={[
           { key: 'number', label: 'No.', sort: (x) => x.number, render: (x) => <span className="font-medium">{x.number}</span> },
           { key: 'date', label: t('date'), sort: (x) => x.date, render: (x) => x.date },
-          { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <Badge>{x.status}</Badge> },
+          { key: 'status', label: t('status'), sort: (x) => x.status, render: (x) => <StatusPill status={x.status} tone={QUOTE_TONE[x.status]} /> },
           { key: 'total', label: t('total'), num: true, sort: (x) => x.total, render: (x) => money(x.total, x.rate) },
         ]}
         empty={<Empty action={can('quotations', 'create') ? <Link href={`/quotations/new?customer=${c.id}`}><Btn variant="primary">+ {t('quotation')}</Btn></Link> : null}>No quotations for {c.name} yet.</Empty>} />}
@@ -236,11 +237,11 @@ export default function CustomerPage() {
         columns={[
           { key: 'number', label: 'No.', sort: (o) => o.number, render: (o) => <span className="font-medium">{o.number}</span> },
           { key: 'date', label: t('date'), sort: (o) => o.date, render: (o) => o.date },
-          { key: 'delivery', label: 'Delivery', sort: (o) => o.delivery_status, render: (o) => <Badge tone={o.delivery_status === 'delivered' ? 'ok' : o.delivery_due && o.delivery_due < today() ? 'bad' : 'gray'}>{o.delivery_status.replace('_', ' ')}</Badge> },
+          { key: 'delivery', label: 'Delivery', sort: (o) => o.delivery_status, render: (o) => <StatusPill status={o.delivery_status} tone={o.delivery_status !== 'delivered' && o.delivery_status !== 'cancelled' && o.delivery_due && o.delivery_due < today() ? 'bad' : DELIVERY_TONE[o.delivery_status]} /> },
           { key: 'total', label: t('total'), num: true, sort: (o) => o.total, render: (o) => money(o.total, o.rate) },
           { key: 'balance', label: t('balance'), num: true, sort: (o) => o.total - o.paid_amount, render: (o) => (o.total - o.paid_amount > 0.009 ? money(o.total - o.paid_amount, o.rate) : '—') },
         ]}
-        empty={<Empty icon="box">No orders for {c.name} yet.</Empty>} />}
+        empty={<Empty icon="box" title="No orders yet" action={can('quotations', 'create') ? <Link href={`/quotations/new?customer=${c.id}`}><Btn variant="primary">+ New quotation</Btn></Link> : null}>Orders for {c.name} appear here when a quotation is converted.</Empty>} />}
 
       {tab === 'documents' && <DataList rows={docs || []} loading={docs === null} rowKey={(d) => d.id} href={(d) => `/documents/${d.id}`} initialSort={{ key: 'date', dir: -1 }}
         columns={[

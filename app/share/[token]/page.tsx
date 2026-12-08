@@ -3,6 +3,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { db, supabase } from '@/lib/db';
 import { Postcard } from '@/components/Postcard';
+import { LinesSkeleton } from '@/components/ui';
 
 export default function SharePage() {
   const { token } = useParams<{ token: string }>();
@@ -23,7 +24,7 @@ export default function SharePage() {
     <div className="min-h-screen grid place-items-center p-4 bg-panel">
       {state.err ? <p className="text-sm text-muted">{state.err}</p> : state.payload ? (
         <div className="overflow-x-auto max-w-full"><div className="shadow-lg w-max"><Postcard d={state.payload} /></div></div>
-      ) : <p className="text-sm text-muted">Loading…</p>}
+      ) : <div className="surface w-[min(92vw,560px)] p-5"><LinesSkeleton lines={6} /></div>}
     </div>
   );
 }

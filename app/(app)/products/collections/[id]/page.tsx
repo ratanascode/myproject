@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, Modal, PageSkeleton, Select, Textarea } from '@/components/ui';
+import { Badge, Btn, Card, Crumbs, Denied, Empty, Field, Input, Modal, NotFound, PageSkeleton, Select, Textarea } from '@/components/ui';
 import { confirmDialog } from '@/components/Confirm';
 import { toast } from '@/components/Toast';
 import { ColourTiles } from '@/components/Swatch';
@@ -36,7 +36,7 @@ export default function CollectionPage() {
 
   if (!can('products')) return <Denied />;
   if (loading && !col) return <PageSkeleton rows={10} />;
-  if (!col) return <Empty>This collection was not found. It may have been removed, or update 010 has not been run yet.</Empty>;
+  if (!col) return <NotFound title="Collection not found" href="/products" back="All products">It may have been removed, or update 010 has not been run yet.</NotFound>;
 
   const saveCol = async (patch: Partial<Collection>, what: string) => { await db.update('collections', col.id, { ...patch, updated_at: new Date().toISOString() }); await audit('edit', 'collection', col.id, `${col.name}: ${what}`); };
   const shown = designs.filter((d) => showRemoved || d.active !== false);
@@ -53,7 +53,7 @@ export default function CollectionPage() {
               className="text-2xl font-semibold tracking-tight display bg-transparent outline-none border-b border-transparent focus:border-fg w-full max-w-xl" aria-label="Collection name" />
               : <h1 className="text-2xl font-semibold tracking-tight">{col.name}</h1>}
             <div className="flex flex-wrap gap-2 mt-2 text-sm">
-              <Badge tone="solid">{designs.filter((d) => d.active !== false).length} designs</Badge>
+              <Badge tone="brand">{designs.filter((d) => d.active !== false).length} designs</Badge>
               <Badge>{designs.reduce((a, d) => a + (d.colours?.length || 0), 0)} colours</Badge>
               {own > 0 && <Badge tone="warn">{own} with their own price</Badge>}
               {!canEdit && col.code && <Badge>Code {col.code}</Badge>}
@@ -143,7 +143,7 @@ function DesignRow({ d, col, sold, canEdit, canDelete, onChanged }: { d: Product
         {(d.colours?.length || 0) > 0 && (d.colours!.some((c) => c.image)
           ? <ColourTiles colours={d.colours!} />
           : <div className="flex flex-wrap gap-1 mt-1">{d.colours!.slice(0, 8).map((c) => <span key={c.name + c.code} className="text-[10.5px] rounded-full bg-soft px-2 py-0.5">{c.name}</span>)}{d.colours!.length > 8 && <span className="text-[10.5px] text-muted">+{d.colours!.length - 8}</span>}</div>)}</td>
-      <td className="w-36">{canEdit ? <select className={cls('bg-transparent outline-none text-sm w-full', !d.use && 'text-muted')} title={d.use ? 'Own use' : 'Same as the collection'} value={d.use || ''} onChange={(e) => save({ use: e.target.value || null }, 'use')} aria-label="Use">
+      <td className="w-36">{canEdit ? <select className={cls('bg-transparent outline-none bare-field text-sm w-full', !d.use && 'text-muted')} title={d.use ? 'Own use' : 'Same as the collection'} value={d.use || ''} onChange={(e) => save({ use: e.target.value || null }, 'use')} aria-label="Use">
         <option value="">{col.use || '—'}</option>{USES.map((u) => <option key={u}>{u}</option>)}</select> : (d.use || col.use)}</td>
       <td className="w-24 text-sm">{canEdit ? <span className="flex items-center gap-1"><input type="number" className={cls(box, 'min-w-[3.5rem] text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')} defaultValue={d.width_cm ?? ''} placeholder="—" aria-label="Width in cm"
         onBlur={(e) => { const v = e.target.value === '' ? null : +e.target.value; if (v !== (d.width_cm ?? null)) save({ width_cm: v }, `width ${v ?? '—'}`); }} /><span className="text-xs text-muted">cm</span></span> : d.width_cm ? `${d.width_cm} cm` : '—'}</td>

@@ -146,7 +146,7 @@ export function AiAsk({ sales, customers, profiles, orders }: { sales: Sale[]; c
     <Card title="✨ Ask about your sales" actions={<LangSwitch v={ai.outLang} set={ai.setOutLang} />}>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Which customers stopped buying Yarn Pro?" aria-label="Your question"
-          className="flex-1 min-w-0 h-9 rounded-lg border border-line bg-bg px-3 text-sm focus:outline-none focus:border-fg" />
+          className="flex-1 min-w-0 h-9 rounded-lg border border-line bg-bg px-3 text-sm field" />
         <Btn variant="primary" disabled={ai.busy || !q.trim()}>{ai.busy ? '…' : 'Ask'}</Btn>
       </form>
       {!ai.text && !ai.busy && !ai.setup && <div className="flex flex-wrap gap-1.5 mt-3">{SUGGEST.map((s) => <button key={s} onClick={() => ask(s)} className="text-xs rounded-full border border-line px-2.5 h-7 hover:bg-panel hover:border-fg transition-colors">{s}</button>)}</div>}
