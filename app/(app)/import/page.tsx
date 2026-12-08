@@ -10,6 +10,7 @@ import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, Select, Tabs
 import { MONTHS, cls, fmtUSD, rateOn } from '@/lib/utils';
 import type { Collection, Customer, ImportRecord, ImportTemplate, Product, Profile, Sale } from '@/lib/types';
 import { launchOf, useName } from '@/lib/catalog';
+import { LiveLinkSetup } from '@/components/LiveLink';
 import { importPriceList, madeUpCode, restoreBackup, type PriceRow } from '@/lib/priceList';
 
 type Kind = 'sales' | 'customers' | 'products';
@@ -104,7 +105,7 @@ export default function ImportPage() {
     setTemplates(await db.list('import_templates'));
     setHistory((await db.list<ImportRecord>('imports')).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
   };
-  useEffect(() => { loadMeta(); const k = new URLSearchParams(location.search).get('kind'); if (k === 'products' || k === 'customers' || k === 'sales') setKind(k); }, []);
+  useEffect(() => { loadMeta(); const k = new URLSearchParams(location.search).get('kind'); if (k === 'products' || k === 'customers' || k === 'sales') setKind(k); const tb = new URLSearchParams(location.search).get('tab'); if (tb) setTab(tb); }, []);
 
   const table: any[][] = useMemo(() => {
     if (!file || !sheet) return [];
@@ -272,7 +273,7 @@ export default function ImportPage() {
   return (
     <div>
       <PageHeader title={t('import')} subtitle="Excel (.xlsx) or CSV · sales records, customers and your price list" actions={<><Link href="/import/pdf"><Btn variant="primary">⤒ Quotes & invoices from PDF</Btn></Link><Btn onClick={() => sample('products')}>Sample: price list</Btn><Btn onClick={() => sample('sales')}>Sample: sales</Btn><Btn onClick={() => sample('customers')}>Sample: customers</Btn></>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'upload', label: 'Upload' }, { id: 'history', label: `Import history (${history.length})` }, { id: 'data', label: 'Sales by brand / month' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'upload', label: 'Upload' }, { id: 'live', label: 'Live Excel link' }, { id: 'history', label: `Import history (${history.length})` }, { id: 'data', label: 'Sales by brand / month' }]} />
 
       {tab === 'upload' && (
         <div className="space-y-4">
@@ -349,6 +350,7 @@ export default function ImportPage() {
         </div>
       )}
 
+      {tab === 'live' && <LiveLinkSetup />}
       {tab === 'history' && (
         <div className="overflow-x-auto surface">
           <table className="tbl">

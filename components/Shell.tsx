@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Copyright } from './Copyright';
+import { LiveLinkWatcher } from './LiveLink';
 import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -222,7 +223,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8 flex flex-col"><EditBar /><div className="flex-1 min-w-0">{children}</div><Copyright className="mt-12 pt-4 border-t border-line/50 text-center" /></main>
+      <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8 flex flex-col"><EditBar /><LiveLinkWatcher /><div className="flex-1 min-w-0">{children}</div><Copyright className="mt-12 pt-4 border-t border-line/50 text-center" /></main>
 
       <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (

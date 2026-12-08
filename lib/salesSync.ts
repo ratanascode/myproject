@@ -1,0 +1,187 @@
+import * as XLSX from 'xlsx';
+import { db, uid } from './db';
+import { rateOn } from './utils';
+import type { Customer, ExchangeRate, Sale } from './types';
+
+/**
+ * Sales from an Excel file the CRM keeps in step with: the file is the master for the rows it brings in.
+ * New rows are added, changed rows replaced, deleted rows removed. Sales entered any other way are left alone.
+ */
+export const norm = (s: any) => String(s ?? '').trim().toLowerCase().replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ');
+const brandKey = (b: any) => String(b || '').toLowerCase().replace(/[^a-z0-9ក-៿]+/g, '');
+export const num = (v: any): number | null => {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') return v;
+  const s = String(v).trim(); if (!s || s === '-') return null;
+  const n = parseFloat(s.replace(/[$,៛\s]|usd/gi, '').replace(/^\((.*)\)$/, '-$1'));
+  return isNaN(n) ? NaN : n;
+};
+
+export type DateOrder = 'DMY' | 'MDY';
+export function parseDate(v: any, order: DateOrder): string | null {
+  if (v == null || v === '') return null;
+  if (v instanceof Date && !isNaN(+v)) return new Date(Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())).toISOString().slice(0, 10);
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = XLSX.SSF.parse_date_code(v); return ok(d.y, d.m, d.d); }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return ok(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if (m) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return order === 'DMY' ? ok(y, +m[2], +m[1]) : ok(y, +m[1], +m[2]); }
+  return null;
+}
+function ok(y: number, mo: number, d: number) {
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+/** 19/1/2026 can only be day/month; 1/19/2026 only month/day. */
+export function guessDateOrder(values: any[]): DateOrder | null {
+  let dmy = 0, mdy = 0;
+  for (const v of values) {
+    if (typeof v !== 'string') continue;
+    const m = v.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/);
+    if (!m) continue;
+    if (+m[1] > 12 && +m[2] <= 12) dmy++; else if (+m[2] > 12 && +m[1] <= 12) mdy++;
+  }
+  return dmy > mdy ? 'DMY' : mdy > dmy ? 'MDY' : null;
+}
+
+/** The columns a sales file can have. `syn` are header names we recognise by themselves. */
+export const SALES_COLS: { k: string; label: string; req?: boolean; hint?: string; syn: string[] }[] = [
+  { k: 'date', label: 'Date', req: true, syn: ['date', 'po date', 'invoice date', 'txn date', 'sale date', 'កាលបរិច្ឆេទ'] },
+  { k: 'customer', label: 'Customer', req: true, syn: ['customer', 'client', 'customer name', 'shop', 'អតិថិជន'] },
+  { k: 'brand', label: 'Brand', req: true, syn: ['brand', 'supplier', 'principal', 'ម៉ាក'] },
+  { k: 'invoice_no', label: 'Invoice No.', syn: ['invoice no', 'invoice n0', 'invoice number', 'invoice', 'inv no', 'bill no', 'doc no', 'លេខវិក្កយបត្រ'] },
+  { k: 'design', label: 'Design / product', syn: ['design', 'product', 'item', 'description', 'product name', 'ផលិតផល'] },
+  { k: 'colour', label: 'Colour', hint: 'added to the design, e.g. “Staunch – 21-Fungi”', syn: ['color', 'colour', 'colour name', 'shade', 'ពណ៌'] },
+  { k: 'sku', label: 'Code', syn: ['sku', 'code', 'item code', 'product code', 'design code'] },
+  { k: 'qty', label: 'Quantity', syn: ['qty', 'quantity', 'meters', 'metres', 'units', 'បរិមាណ'] },
+  { k: 'unit_price', label: 'Price per unit', syn: ['price/unit(usd)', 'price/unit', 'price per unit', 'unit price', 'price', 'តម្លៃ'] },
+  { k: 'discount', label: 'Discount per unit', syn: ['discount', 'disc'] },
+  { k: 'amount', label: 'Total (USD)', syn: ['total', 'amount', 'line total', 'value', 'ចំនួនទឹកប្រាក់'] },
+  { k: 'amount_alt', label: 'Total used when Total is empty', syn: ['exact total price in invoice', 'exact total', 'invoice total'] },
+  { k: 'price_alt', label: 'Price used when Price is empty', syn: ['exact retail in invoice', 'exact price', 'invoice price'] },
+  { k: 'sales_person', label: 'Sales person', syn: ['sales person', 'salesperson', 'sales rep', 'rep', 'staff'] },
+];
+const clean = (h: any) => norm(String(h ?? '').replace(/\s*\(.*?\)\s*/g, (x) => x.trim()));
+export function autoMap(headers: string[]): Record<string, string> {
+  const m: Record<string, string> = {};
+  const used = new Set<string>();
+  // exact names first, then names that contain one of ours
+  for (const pass of [0, 1] as const)
+    for (const f of SALES_COLS) {
+      if (m[f.k]) continue;
+      const hit = headers.find((h) => !used.has(h) && (pass === 0 ? f.syn.includes(clean(h)) || clean(h) === norm(f.label) : f.syn.some((s) => s.length > 3 && clean(h).includes(s))));
+      if (hit) { m[f.k] = hit; used.add(hit); }
+    }
+  return m;
+}
+
+export type SheetTable = { sheet: string; headerRow: number; headers: string[]; rows: any[][] };
+/** Find the sheet and header row that look most like a sales list. */
+export function readTable(wb: XLSX.WorkBook, sheet?: string): SheetTable | null {
+  const names = sheet && wb.SheetNames.includes(sheet) ? [sheet] : wb.SheetNames;
+  let bestT: SheetTable | null = null, bestScore = -1;
+  for (const name of names) {
+    const aoa = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+    for (let i = 0; i < Math.min(aoa.length, 15); i++) {
+      const hs = (aoa[i] || []).map((x) => String(x ?? '').trim());
+      const score = Object.keys(autoMap(hs)).length;
+      if (score > bestScore) { bestScore = score; bestT = { sheet: name, headerRow: i, headers: hs.map((h, j) => h || `Column ${j + 1}`), rows: aoa.slice(i + 1) }; }
+    }
+  }
+  return bestT;
+}
+
+export type Line = { row: number; invoice_no: string; date: string; customer: string; brand: string; product: string; sku: string; qty: number; unit_price: number; amount: number; sales_person: string };
+export type Skipped = { row: number; why: string };
+
+/** Turn the sheet into sales lines. Empty rows are ignored; rows that can't be used are listed with the reason. */
+export function toLines(t: SheetTable, map: Record<string, string>, order: DateOrder): { lines: Line[]; skipped: Skipped[] } {
+  const idx = (k: string) => (map[k] ? t.headers.indexOf(map[k]) : -1);
+  const I = Object.fromEntries(SALES_COLS.map((c) => [c.k, idx(c.k)]));
+  const get = (r: any[], k: string) => (I[k] >= 0 ? r[I[k]] : '');
+  const txt = (v: any) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const lines: Line[] = [], skipped: Skipped[] = [];
+  t.rows.forEach((r, i) => {
+    const row = t.headerRow + 2 + i;
+    const customer = txt(get(r, 'customer')), brand = txt(get(r, 'brand'));
+    const qtyN = num(get(r, 'qty')), priceN = num(get(r, 'unit_price')) ?? num(get(r, 'price_alt')), disc = num(get(r, 'discount')) || 0;
+    let amount = num(get(r, 'amount'));
+    if (amount == null || Number.isNaN(amount)) amount = num(get(r, 'amount_alt'));
+    if (!customer && (amount == null || Number.isNaN(amount)) && !txt(get(r, 'design'))) return; // empty row
+    if ((amount == null || Number.isNaN(amount)) && qtyN != null && priceN != null && !Number.isNaN(qtyN) && !Number.isNaN(priceN)) amount = +(qtyN * (priceN - disc)).toFixed(2);
+    const date = parseDate(get(r, 'date'), order);
+    const why = !customer ? 'no customer' : !brand ? 'no brand' : !date ? `date “${txt(get(r, 'date')) || 'empty'}” not understood` : amount == null || Number.isNaN(amount) ? 'no total, and no quantity × price' : '';
+    if (why) { skipped.push({ row, why }); return; }
+    const design = txt(get(r, 'design')), colour = txt(get(r, 'colour'));
+    const qty = qtyN != null && !Number.isNaN(qtyN) ? qtyN : 1;
+    const unit = priceN != null && !Number.isNaN(priceN) ? +(priceN - disc).toFixed(4) : qty ? +(amount! / qty).toFixed(4) : amount!;
+    lines.push({ row, invoice_no: txt(get(r, 'invoice_no')), date: date!, customer, brand, product: [design, colour].filter(Boolean).join(' – '), sku: txt(get(r, 'sku')), qty, unit_price: unit, amount: +amount!.toFixed(2), sales_person: txt(get(r, 'sales_person')) });
+  });
+  return { lines, skipped };
+}
+
+/** The same sale gives the same key, in the file and in the CRM. */
+const keyOf = (x: { invoice_no?: string; date: string; customer: string; brand: string; product?: string; qty?: number | null; amount: number }) =>
+  [norm(x.invoice_no), x.date, norm(x.customer), brandKey(x.brand), norm(x.product), (+(x.qty ?? 1)).toFixed(3), (+x.amount).toFixed(2)].join('|');
+
+export type SyncResult = { added: number; removed: number; matched: number; kept: number; newCustomers: number; needsOk?: boolean };
+
+/**
+ * Bring the CRM in step with the file. `linkId` marks the sales that belong to the file.
+ * Sales already in the CRM that match a file row (e.g. imported from this file before) are taken over instead of
+ * being added twice. If the file would remove a lot at once, nothing changes unless `force` is set.
+ */
+export async function syncSales(lines: Line[], linkId: string, o: { rates: ExchangeRate[]; force?: boolean; dryRun?: boolean }): Promise<SyncResult> {
+  const [customers, sales, products, profiles] = await Promise.all([db.list<Customer>('customers'), db.list<Sale>('sales'), db.list<any>('products'), db.list<any>('profiles').catch(() => [])]);
+  const cname = new Map(customers.map((c) => [c.id, c.name]));
+  const custBy = new Map(customers.map((c) => [norm(c.name), c]));
+  const saleKey = (s: Sale) => keyOf({ invoice_no: s.invoice_no, date: s.date, customer: s.customer_name || cname.get(s.customer_id) || '', brand: s.brand, product: s.product, qty: s.qty, amount: s.amount });
+
+  const mine = sales.filter((s) => s.import_id === linkId);
+  const others = sales.filter((s) => s.import_id !== linkId && !s.order_id);
+  const pool = new Map<string, Sale[]>(); mine.forEach((s) => { const k = saleKey(s); pool.set(k, [...(pool.get(k) || []), s]); });
+  const otherPool = new Map<string, Sale[]>(); others.forEach((s) => { const k = saleKey(s); otherPool.set(k, [...(otherPool.get(k) || []), s]); });
+
+  const toAdd: Line[] = [], toClaim: Sale[] = [];
+  let kept = 0;
+  for (const l of lines) {
+    const k = keyOf(l);
+    const have = pool.get(k);
+    if (have?.length) { have.pop(); kept++; continue; }
+    const other = otherPool.get(k);
+    if (other?.length) { toClaim.push(other.pop()!); continue; }
+    toAdd.push(l);
+  }
+  const toRemove = Array.from(pool.values()).flat();
+  const res: SyncResult = { added: toAdd.length, removed: toRemove.length, matched: toClaim.length, kept, newCustomers: 0 };
+  // a big drop usually means the wrong sheet, a filter, or rows deleted by mistake: ask first
+  if (!o.force && toRemove.length > 5 && toRemove.length > mine.length * 0.2) return { ...res, needsOk: true };
+
+  const brandSpell = new Map<string, string>();
+  [...products.map((p) => p.brand), ...sales.map((x) => x.brand)].forEach((b) => { if (b && !brandSpell.has(brandKey(b))) brandSpell.set(brandKey(b), b); });
+  const newCust: any[] = [];
+  for (const l of toAdd) if (!custBy.has(norm(l.customer))) { const c = { id: uid(), name: l.customer, assigned_to: null, tags: [] } as any; custBy.set(norm(l.customer), c); newCust.push(c); }
+  res.newCustomers = newCust.length;
+  if (o.dryRun) return res;
+
+  const person = (v: string) => { const s = norm(v); return s ? profiles.find((p: any) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
+  if (newCust.length) await db.insert('customers', newCust);
+  if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
+  if (toRemove.length) await db.remove('sales', toRemove.map((s) => s.id));
+  const rows = toAdd.map((l) => {
+    const c = custBy.get(norm(l.customer))!;
+    if (!brandSpell.has(brandKey(l.brand))) brandSpell.set(brandKey(l.brand), l.brand);
+    return { invoice_no: l.invoice_no, date: l.date, customer_id: c.id, customer_name: c.name, brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku, qty: l.qty, unit_price: l.unit_price, amount: l.amount, cost: null,
+      sales_person: person(l.sales_person) || c.assigned_to || null, rate: rateOn(o.rates, l.date), import_id: linkId };
+  });
+  for (let i = 0; i < rows.length; i += 500) await db.insert('sales', rows.slice(i, i + 500));
+  return res;
+}
+
+/** Remove every sale the link brought in (used when unlinking, if asked). */
+export async function removeLinkedSales(linkId: string) {
+  const ids = (await db.list<Sale>('sales')).filter((s) => s.import_id === linkId).map((s) => s.id);
+  if (ids.length) await db.remove('sales', ids);
+  return ids.length;
+}
