@@ -17,7 +17,8 @@ import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { Badge, Btn, Crumbs, Denied, Field, Input, Modal, Select, Empty, PageSkeleton } from '@/components/ui';
 import { GridEditor, GridEditorHandle } from '@/components/GridEditor';
-import { Grid, buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid';
+import { Grid, buildTemplate, fillItems, fromLayout, key, readItems, setLineDiscount } from '@/lib/grid';
+import { DiscountPct } from '@/components/DiscountPct';
 import { layoutValues } from '@/lib/documents';
 import { fillBillTo, missingDetails } from '@/lib/billTo';
 import { SaveLayoutModal } from '@/components/LayoutModal';
@@ -113,9 +114,12 @@ export default function QuotationEditor() {
     const c = customers.find((x) => x.id === cid);
     upd({ customer_id: cid || null, sales_person: c?.assigned_to || q!.sales_person });
     if (!c || !grid) return;
-    const g = fillBillTo(grid, c);
+    let g = fillBillTo(grid, c);
+    // the discount this customer had on their last quotation
+    const prev = quotations.filter((x) => x.customer_id === c.id && x.id !== q!.id && x.grid?.meta?.discountPct).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    if (prev && !grid.meta.discountPct) { g = setLineDiscount(g || grid, prev.grid.meta.discountPct!); toast(`Discount ${prev.grid.meta.discountPct}%, as on ${c.name}’s last quotation (${prev.number})`, 'info'); setDirty(true); }
     if (g) setGrid(g);
-    else toast('Could not find a “Bill to” box on this page. Type the customer details into the page, or switch to the built-in layout.', 'info');
+    if (!fillBillTo(grid, c)) toast('Could not find a “Bill to” box on this page. Type the customer details into the page, or switch to the built-in layout.', 'info');
     const miss = missingDetails(c);
     if (miss.length) toast(`${c.name} has no ${miss.join(', ')} saved. Add them on the customer's page (Customers → ${c.name} → Edit) and they will fill in next time.`, 'info');
   }
@@ -143,8 +147,12 @@ export default function QuotationEditor() {
     if (dirty && !(await confirmDialog({ title: 'Switch layout?', message: 'The page design changes. Customer details and item lines are kept.', confirmLabel: 'Switch layout' }))) return;
     const layout = lid === 'builtin' ? null : (layouts || []).find((l) => l.id === lid) || null;
     const items = readItems(grid!, q!.rate).items;
+    // keep each line's price as written (retail price with the discount), and the discount itself
+    const m = grid!.meta, raw: string[] = [];
+    for (let r = m.itemStart; r <= m.itemEnd; r++) if (grid!.cells[key(r, m.col.name)]?.v || grid!.cells[key(r, m.col.sku)]?.v) raw.push(m.col.price >= 0 ? grid!.cells[key(r, m.col.price)]?.v || '' : '');
     let g = newGrid(layout, { number: q!.number, date: q!.date, c: customer });
-    g = fillItems(g, items.map((it) => ({ sku: it.sku, name: it.name, unit: it.unit, qty: it.qty, price: it.price })));
+    g = fillItems(g, items.map((it, i) => ({ sku: it.sku, name: it.name, unit: it.unit, qty: it.qty, price: it.price, ...(raw[i] ? { priceCell: raw[i] } : {}) })));
+    if (m.discountPct !== undefined) g = { ...g, meta: { ...g.meta, discountPct: m.discountPct } };
     setGrid(g); setDirty(true);
   }
 
@@ -200,6 +208,12 @@ export default function QuotationEditor() {
         <Field label={t('date')}><Input type="date" disabled={!canEdit} value={q.date} onChange={(e) => upd({ date: e.target.value })} /></Field>
         <Field label="Valid until"><Input type="date" disabled={!canEdit} value={q.valid_until || ''} onChange={(e) => upd({ valid_until: e.target.value })} /></Field>
         <Field label={`${t('exchange_rate')} (KHR per USD)`}><Input type="number" disabled={!canEdit} value={q.rate} onChange={(e) => upd({ rate: +e.target.value })} /></Field>
+        <Field label="Discount off retail price (every line)" className="col-span-2 md:col-span-6">
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <DiscountPct value={grid?.meta.discountPct || 0} disabled={!canEdit || !grid} onChange={(v) => { if (!grid) return; setGrid(setLineDiscount(grid, v)); setDirty(true); }} />
+            <span className="text-xs text-muted">{grid?.meta.discountPct ? `Unit price = retail price − ${grid.meta.discountPct}% · Amount = Qty × unit price` : 'Unit price = retail price. Pick a discount for wholesale customers.'}</span>
+          </span>
+        </Field>
       </div>
         ) },
         { id: 'document', label: 'Quotation', size: 'full', node: (

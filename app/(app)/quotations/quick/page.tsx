@@ -8,11 +8,12 @@ import { db } from '@/lib/db';
 import { Btn, Crumbs, Denied, Empty, Field, Input } from '@/components/ui';
 import { CustomerForm } from '@/components/CustomerForm';
 import { toast } from '@/components/Toast';
-import { buildTemplate, fillItems, fromLayout, key, readItems } from '@/lib/grid';
+import { buildTemplate, fillItems, fromLayout, key, readItems, setLineDiscount } from '@/lib/grid';
 import { fillBillTo } from '@/lib/billTo';
 import { layoutValues } from '@/lib/documents';
 import { addDays, cls, rateOn, today } from '@/lib/utils';
 import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
+import { DiscountPct } from '@/components/DiscountPct';
 import { colourLabel, coloursText, designLabel, lineCode } from '@/lib/catalog';
 import { Swatch } from '@/components/Swatch';
 
@@ -30,7 +31,7 @@ function QuickQuote() {
   const [cq, setCq] = useState('');
   const [pq, setPq] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
-  const [discount, setDiscount] = useState('');
+  const [pct, setPct] = useState(0);   // discount off the retail price, the same on every line
   const [days, setDays] = useState(String(settings.quote.validity_days));
   const [busy, setBusy] = useState(false);
   const [newCust, setNewCust] = useState(false);
@@ -38,6 +39,12 @@ function QuickQuote() {
   useEffect(() => { db.all<GroupPrice>('group_prices', 60_000).then(setGps).catch(() => {}); }, []);
 
   const c = customers.find((x) => x.id === cid) || null;
+  // start with the discount this customer had on their last quotation
+  useEffect(() => {
+    if (!cid) return;
+    const prev = quotations.filter((x) => x.customer_id === cid && x.grid?.meta?.discountPct).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    setPct(prev?.grid.meta.discountPct || 0);
+  }, [cid, quotations.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [openP, setOpenP] = useState<string | null>(null);
   const colName = useMemo(() => new Map(collections.map((x) => [x.id, x.name])), [collections]);
   const priceFor = (p: Product) => gps.find((g) => g.product_id === p.id && g.group_name === c?.group_name)?.price ?? p.price;
@@ -56,10 +63,10 @@ function QuickQuote() {
   }, [products, pq, bought, colName]);
 
   if (!can('quotations', 'create')) return <Denied />;
-  const sub = lines.reduce((a, l) => a + l.qty * l.price, 0);
-  const disc = Math.max(0, +discount || 0);
-  const vat = (sub - disc) * (settings.quote.vat_pct / 100);
-  const total = sub - disc + vat;
+  const net = (price: number) => price * (1 - pct / 100);
+  const sub = lines.reduce((a, l) => a + l.qty * net(l.price), 0);
+  const vat = sub * (settings.quote.vat_pct / 100);
+  const total = sub + vat;
   const add = (p: Product, colour?: Colour) => setLines((ls) => { const i = ls.findIndex((l) => l.p.id === p.id && l.colour?.name === colour?.name); if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)); return [...ls, { p, qty: 1, price: priceFor(p), colour }]; });
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)).filter((l) => l.qty > 0));
 
@@ -78,7 +85,7 @@ function QuickQuote() {
         : buildTemplate({ company: settings.company, number, date, validUntil: valid, customer: { name: c.name, company: c.company, contact_person: c.contact_person, phone: c.phone, address: c.address }, salesPerson: me?.name, terms: settings.quote.terms, footer: settings.quote.footer, vatPct: settings.quote.vat_pct, itemRows });
       if (layout) g = fillBillTo(g, c) || g;
       g = fillItems(g, lines.map((l) => ({ sku: lineCode(l.p, l.colour), name: designLabel(l.p, l.colour), unit: l.p.unit || '', qty: l.qty, price: l.price })));
-      if (disc && g.meta.discountCell) g = { ...g, cells: { ...g.cells, [g.meta.discountCell]: { ...g.cells[g.meta.discountCell], v: String(disc) } } };
+      if (pct) g = setLineDiscount(g, pct);
       const rate = rateOn(rates, date);
       const [q] = await db.insert<Quotation>('quotations', { number, customer_id: c.id, date, valid_until: valid, status: 'draft', total: readItems(g, rate).total, rate, grid: g, created_by: me?.id, sales_person: c.assigned_to || me?.id });
       await audit('create', 'quotation', q.id, `${number} (quick)`);
@@ -153,7 +160,7 @@ function QuickQuote() {
           <div className="surface divide-y divide-line">
             {lines.map((l, i) => (
               <div key={l.p.id} className="px-4 py-3">
-                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{designLabel(l.p, l.colour)}</span><span className="tabular-nums font-medium">{money(l.qty * l.price)}</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="min-w-0 truncate">{designLabel(l.p, l.colour)}</span><span className="tabular-nums font-medium">{money(l.qty * net(l.price))}</span></div>
                 <div className="flex items-center gap-2 mt-2">
                   <button className="w-9 h-9 rounded-lg border border-line text-lg" aria-label="Less" onClick={() => setLine(i, { qty: l.qty - 1 })}>−</button>
                   <input inputMode="decimal" aria-label="Quantity" className="w-16 h-9 rounded-lg border border-line bg-bg text-center" value={l.qty} onChange={(e) => setLine(i, { qty: +e.target.value || 0 })} />
@@ -165,12 +172,12 @@ function QuickQuote() {
             ))}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Discount (USD)"><Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" /></Field>
+            <Field label="Discount off retail price (every line)" className="col-span-2"><DiscountPct value={pct} onChange={setPct} /></Field>
             <Field label="Valid for (days)"><Input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
           </div>
           <div className="surface p-4 text-sm space-y-1">
             <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{money(sub)}</span></div>
-            {disc > 0 && <div className="flex justify-between"><span>Discount</span><span className="tabular-nums">−{money(disc)}</span></div>}
+            {pct > 0 && <div className="flex justify-between text-muted"><span>Wholesale: retail price − {pct}%</span><span className="tabular-nums">−{money(lines.reduce((a, l) => a + l.qty * l.price, 0) - sub)}</span></div>}
             <div className="flex justify-between"><span>VAT {settings.quote.vat_pct}%</span><span className="tabular-nums">{money(vat)}</span></div>
             <div className="flex justify-between font-semibold text-base pt-1 border-t border-line"><span>Total</span><span className="tabular-nums">{money(total, undefined, 'BOTH')}</span></div>
           </div>

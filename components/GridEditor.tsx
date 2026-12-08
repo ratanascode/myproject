@@ -1,8 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Cell, CellStyle, Fmt, Grid, computeAll, deleteCol, deleteRow, formatValue, insertCol, insertRow, key, mergeAt, parseNum, ref,
-} from '@/lib/grid';
+  Cell, CellStyle, Fmt, Grid, computeAll, deleteCol, deleteRow, formatValue, insertCol, insertRow, key, mergeAt, parseNum, ref, retailPrice } from '@/lib/grid';
 import { cls } from '@/lib/utils';
 
 type Sel = { r0: number; c0: number; r1: number; c1: number };
@@ -230,7 +229,7 @@ export const GridEditor = React.forwardRef<GridEditorHandle, {
       }
       const put = (c: number, v: string) => { if (c >= 0) cells[key(r, c)] = { v, s: cells[key(r, c)]?.s }; };
       put(col.no, String(r - itemStart + 1));
-      if (col.amount >= 0) cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty)); put(col.price, String(it.price));
+      if (col.amount >= 0) cells[key(r, col.amount)] = { v: '', s: cells[key(r, col.amount)]?.s }; put(col.sku, it.sku); put(col.name, it.name); put(col.unit, it.unit || ''); put(col.qty, String(it.qty)); put(col.price, retailPrice(it.price));
       if (col.amount >= 0 && col.price >= 0 && !cells[key(r, col.amount)]?.v) put(col.amount, `=${ref(r, col.qty)}*${ref(r, col.price)}`);
       commit({ ...grid, cells });
       setSel({ r0: r, c0: col.qty, r1: r, c1: col.qty });

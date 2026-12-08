@@ -16,6 +16,8 @@ export interface GridMeta {
   totalCell?: string; // "r,c"
   discountCell?: string;
   paidCell?: string;
+  /** wholesale discount on every line, e.g. 30 = retail price less 30% (the DISC name in price formulas) */
+  discountPct?: number;
 }
 export interface Grid { cols: number[]; rows: number[]; cells: Record<string, Cell>; merges: Merge[]; margin: number; meta: GridMeta }
 
@@ -79,6 +81,7 @@ function arith(src: string): number {
 
 /** Compute every cell's numeric value (formulas resolved, with cycle guard). */
 export function computeAll(g: Grid, names: Record<string, number>) {
+  names = { DISC: (g.meta?.discountPct || 0) / 100, ...names };
   const memo = new Map<string, number>();
   const errs = new Set<string>();
   const visiting = new Set<string>();
@@ -323,8 +326,27 @@ export function buildTemplate(t: TemplateInfo): Grid {
   };
 }
 
+/** A line's unit price from a retail price: the quotation's discount % comes off (=27.56*(1-DISC)). */
+export const retailPrice = (n: number) => `=${+(+n || 0).toFixed(4)}*(1-DISC)`;
+
+/**
+ * Set the same discount % on every line of a quotation. The first time, prices already on the page (from the
+ * price list) are taken as retail prices; prices typed in by hand later are used as they are.
+ */
+export function setLineDiscount(g: Grid, pct: number): Grid {
+  const cells = { ...g.cells };
+  const { itemStart, itemEnd, col } = g.meta;
+  if (g.meta.discountPct === undefined && col.price >= 0)
+    for (let r = itemStart; r <= itemEnd; r++) {
+      const c = cells[key(r, col.price)];
+      const n = c?.v && !c.v.startsWith('=') ? parseNum(c.v) : null;
+      if (n != null) cells[key(r, col.price)] = { ...c, v: retailPrice(n) };
+    }
+  return { ...g, cells, meta: { ...g.meta, discountPct: Math.max(0, Math.min(100, +pct || 0)) } };
+}
+
 /** Put product lines into item rows (used when creating a quotation programmatically). */
-export function fillItems(g: Grid, items: { sku: string; name: string; unit: string; qty: number; price: number }[]) {
+export function fillItems(g: Grid, items: { sku: string; name: string; unit: string; qty: number; price: number; priceCell?: string }[]) {
   const cells = { ...g.cells };
   items.forEach((it, i) => {
     const r = g.meta.itemStart + i; if (r > g.meta.itemEnd) return;
@@ -334,7 +356,7 @@ export function fillItems(g: Grid, items: { sku: string; name: string; unit: str
     cells[key(r, g.meta.col.name)] = { v: it.name, s: st(g.meta.col.name) };
     cells[key(r, g.meta.col.unit)] = { v: it.unit, s: st(g.meta.col.unit) };
     cells[key(r, g.meta.col.qty)] = { v: String(it.qty), s: st(g.meta.col.qty) };
-    if (g.meta.col.price >= 0) cells[key(r, g.meta.col.price)] = { v: String(it.price), s: st(g.meta.col.price) };
+    if (g.meta.col.price >= 0) cells[key(r, g.meta.col.price)] = { v: it.priceCell ?? retailPrice(it.price), s: st(g.meta.col.price) };
   });
   return { ...g, cells };
 }
