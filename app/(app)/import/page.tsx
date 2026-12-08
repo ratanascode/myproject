@@ -16,11 +16,11 @@ import { importPriceList, madeUpCode, restoreBackup, type PriceRow } from '@/lib
 type Kind = 'sales' | 'customers' | 'products';
 const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: string[] }[]> = {
   sales: [
-    { k: 'invoice_no', label: 'Invoice No.', syn: ['invoice', 'inv', 'invoice no', 'bill', 'doc no', 'លេខវិក្កយបត្រ'] },
-    { k: 'date', label: 'Date', req: true, syn: ['date', 'invoice date', 'txn date', 'កាលបរិច្ឆេទ'] },
+    { k: 'invoice_no', label: 'Invoice No.', syn: ['invoice no', 'invoice n0', 'invoice number', 'invoice', 'inv no', 'inv', 'bill', 'doc no', 'លេខវិក្កយបត្រ'] },
+    { k: 'date', label: 'Date', req: true, syn: ['date', 'invoice date', 'po date', 'txn date', 'sale date', 'កាលបរិច្ឆេទ'] },
     { k: 'customer', label: 'Customer', req: true, syn: ['customer', 'client', 'customer name', 'shop', 'អតិថិជន'] },
     { k: 'brand', label: 'Brand', req: true, syn: ['brand', 'supplier', 'principal', 'ម៉ាក'] },
-    { k: 'product', label: 'Product', syn: ['product', 'item', 'description', 'product name', 'ផលិតផល'] },
+    { k: 'product', label: 'Product', syn: ['product', 'design', 'item', 'description', 'product name', 'ផលិតផល'] },
     { k: 'sku', label: 'SKU / Code', syn: ['sku', 'code', 'item code', 'product code'] },
     { k: 'qty', label: 'Quantity', syn: ['qty', 'quantity', 'units', 'បរិមាណ'] },
     { k: 'unit_price', label: 'Unit Price', syn: ['unit price', 'price', 'rate', 'តម្លៃ'] },
@@ -118,7 +118,7 @@ export default function ImportPage() {
     const m: Record<string, string> = {};
     FIELDS[k].forEach((f) => {
       const hit = hs.find((h) => norm(h) === norm(f.label) || norm(h) === f.k.replace('_', ' ') || f.syn.includes(norm(h)))
-        || hs.find((h) => f.syn.some((s) => norm(h).includes(s)));
+        || hs.find((h) => !/\b(month|year)\b/.test(norm(h)) && f.syn.some((s) => norm(h).includes(s)));
       if (hit && !Object.values(m).includes(hit)) m[f.k] = hit;
     });
     setMapping(m);
@@ -235,7 +235,7 @@ export default function ImportPage() {
         todo.forEach((r) => { const k = brandKey(r.data.brand); if (known.has(k)) r.data.brand = known.get(k); else known.set(k, r.data.brand); });
         const ins = todo.map((r) => {
           const d = r.data; const c = cmap.get(norm(d.customer))!;
-          return { invoice_no: String(d.invoice_no || ''), date: d.date, customer_id: c.id, customer_name: c.name, brand: d.brand, product: d.product || '', sku: String(d.sku || ''), qty: d.qty ?? 1, unit_price: d.unit_price ?? d.amount, amount: d.amount, cost: d.cost, sales_person: findPerson(d.sales_person) || c.assigned_to || null, rate: rateOn(rates, d.date), import_id: importId };
+          return { invoice_no: String(d.invoice_no || '').trim(), date: d.date, customer_id: c.id, customer_name: c.name, brand: d.brand, product: d.product || '', sku: String(d.sku || ''), qty: d.qty ?? 1, unit_price: d.unit_price ?? d.amount, amount: d.amount, cost: d.cost, sales_person: findPerson(d.sales_person) || c.assigned_to || null, rate: rateOn(rates, d.date), import_id: importId };
         });
         const res = await db.insert('sales', ins); res.forEach((x) => created.push('sales:' + x.id));
       }

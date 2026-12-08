@@ -3,7 +3,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { deleteLink, fsSupported, getLink, linkIdFor, onLinkChange, openWorkbook, permission, runSync, saveLink, type LiveLink } from '@/lib/liveLink';
-import { autoMap, guessDateOrder, readTable, removeLinkedSales, SALES_COLS, syncSales, toLines, type DateOrder, type SheetTable } from '@/lib/salesSync';
+import { autoMap, findCopies, guessDateOrder, readTable, removeLinkedSales, SALES_COLS, syncSales, toLines, type DateOrder, type SheetTable } from '@/lib/salesSync';
+import { restoreBackup } from '@/lib/priceList';
+import { db, uid } from '@/lib/db';
+import type { Sale } from '@/lib/types';
 import { Badge, Btn, Card, Field, Select } from './ui';
 import { confirmDialog } from './Confirm';
 import { toast } from './Toast';
@@ -60,6 +63,8 @@ export function LiveLinkWatcher() {
     <Link href="/import?tab=live"><Btn>Review</Btn></Link>
     <Btn variant="primary" onClick={async () => { const r = await runSync(rates, { force: true, always: true }); if (r?.link.last) toast(`Sales updated from ${r.link.name}: ${say(r.link.last)}`); }}>Sync anyway</Btn></>, 'warn');
   if (link.error) return bar(<><span className="flex-1 text-warn">Sales Excel link: {link.error}</span><Link href="/import?tab=live"><Btn>Fix it</Btn></Link></>, 'warn');
+  if (link.copies) return bar(<><span className="flex-1"><b>{link.copies.toLocaleString()}</b> sales look like copies of rows in <b>{link.name}</b>, from an upload made before the link. They are counted twice in your totals.</span>
+    <Link href="/import?tab=live#copies"><Btn variant="primary">Review and remove</Btn></Link></>, 'warn');
   return null;
 }
 
@@ -71,7 +76,7 @@ export function LiveLinkChip() {
   if (link === undefined) return null;
   return (
     <Link href="/import?tab=live" title={link ? `Linked to ${link.name}` : 'Keep sales in step with your Excel file'}>
-      <Btn>{link ? <><span className={cls('inline-block h-2 w-2 rounded-full mr-2', link.paused || link.error || link.pending ? 'bg-warn' : 'bg-ok')} />{link.paused ? 'Excel link paused' : `Excel synced ${ago(link.lastSync)}`}</> : 'Link my Excel file'}</Btn>
+      <Btn>{link ? <><span className={cls('inline-block h-2 w-2 rounded-full mr-2', link.paused || link.error || link.pending || link.copies ? 'bg-warn' : 'bg-ok')} />{link.paused ? 'Excel link paused' : `Excel synced ${ago(link.lastSync)}`}</> : 'Link my Excel file'}</Btn>
     </Link>
   );
 }
@@ -218,6 +223,7 @@ export function LiveLinkSetup() {
             </div>
           </div>
         )}
+        <Copies link={l} />
         {(l.skipped?.length || 0) > 0 && <div className="mt-4"><SkippedList skipped={l.skipped!} open={showSkipped} onToggle={() => setShowSkipped(!showSkipped)} /></div>}
         <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t border-line/70">
           <Btn onClick={() => choose(l)}>Change columns</Btn>
@@ -243,6 +249,42 @@ function SkippedList({ skipped, open, onToggle }: { skipped: { row: number; why:
     <div className="rounded-xl bg-soft px-3 py-2 text-sm">
       <button className="underline" onClick={onToggle}>{skipped.length} row{skipped.length === 1 ? '' : 's'} not used</button> <span className="text-muted">: fix them in Excel and save, and they come in by themselves.</span>
       {open && <ul className="mt-2 space-y-1 text-xs">{groups.map(([why, rows]) => <li key={why}><b>{why}</b>: row{rows.length === 1 ? '' : 's'} {rows.slice(0, 20).join(', ')}{rows.length > 20 ? ` and ${rows.length - 20} more` : ''}</li>)}</ul>}
+    </div>
+  );
+}
+
+/** Sales from an upload made before the link that duplicate rows of the file: list them and remove them in one go. */
+function Copies({ link }: { link: LiveLink }) {
+  const { me, audit, money } = useApp();
+  const [list, setList] = useState<Sale[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => findCopies(link.id).then(setList).catch(() => setList([]));
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [link.lastSync, link.copies]);
+  if (!list?.length) return null;
+  async function remove() {
+    if (!list || busy) return;
+    setBusy(true);
+    const backup = list.map((row) => ({ table: 'sales', row })), id = uid();
+    try {
+      await db.remove('sales', list.map((x) => x.id));
+      await db.insert('imports', { id, filename: `Copies removed (${link.name})`, kind: 'sales', uploaded_by: me!.id, uploaded_by_name: me!.name, row_count: list.length, created_ids: [], backup, created_at: new Date().toISOString() });
+      await audit('delete', 'sales', id, `Removed ${list.length} copies of sales from ${link.name}`);
+      await saveLink({ ...link, copies: 0 });
+      const n = list.length; setList([]);
+      toast(`Removed ${n} copies. Your sales from ${link.name} are now counted once.`, 'ok', { life: 12000, action: { label: 'Undo', onClick: async () => { await restoreBackup(backup); await db.update('imports', id, { undone: true }); await saveLink({ ...link, copies: n }); load(); toast('Copies put back'); } } });
+    } catch (e: any) { toast('Could not remove them: ' + (e?.message || e), 'bad'); } finally { setBusy(false); }
+  }
+  const total = list.reduce((a, x) => a + (x.amount || 0), 0);
+  return (
+    <div id="copies" className="mt-4 rounded-xl border border-warn/50 bg-warn/5 p-3 text-sm scroll-mt-24">
+      <p><b>{list.length.toLocaleString()} sales</b> ({money(total)}) look like copies of rows in your file: same invoice, customer, quantity and total (or same date), saved by an upload made before the link. Your totals count them twice.</p>
+      <div className="overflow-x-auto mt-2 max-h-64 overflow-y-auto rounded-lg bg-bg"><table className="tbl"><thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Product</th><th className="num">Qty</th><th className="num">Total</th></tr></thead>
+        <tbody>{list.slice(0, 50).map((x) => <tr key={x.id}><td className="whitespace-nowrap">{x.date}</td><td className="text-muted">{x.invoice_no}</td><td>{x.customer_name}</td><td>{x.product}</td><td className="num">{x.qty}</td><td className="num">{money(x.amount)}</td></tr>)}</tbody></table></div>
+      {list.length > 50 && <p className="text-xs text-muted mt-1">…and {(list.length - 50).toLocaleString()} more.</p>}
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        <Btn variant="primary" disabled={busy} onClick={remove}>{busy ? 'Removing…' : `Remove the ${list.length.toLocaleString()} copies`}</Btn>
+        <span className="text-xs text-muted">The file’s own rows stay. Customers aren’t touched. Undo right after, or in Import history.</span>
+      </div>
     </div>
   );
 }

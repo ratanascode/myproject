@@ -125,6 +125,24 @@ export function toLines(t: SheetTable, map: Record<string, string>, order: DateO
 const keyOf = (x: { invoice_no?: string; date: string; customer: string; brand: string; product?: string; qty?: number | null; amount: number }) =>
   [norm(x.invoice_no), x.date, norm(x.customer), brandKey(x.brand), norm(x.product), (+(x.qty ?? 1)).toFixed(3), (+x.amount).toFixed(2)].join('|');
 
+const q3 = (n: any) => (+(n ?? 1)).toFixed(3), a2 = (n: any) => (+(n ?? 0)).toFixed(2);
+const designOf = (p?: string) => norm(String(p || '').split(/\s[–-]\s/)[0]);
+type KeyIn = { invoice_no?: string; date: string; customer: string; product?: string; qty?: number | null; amount: number };
+/**
+ * Looser ways to recognise the same sale saved a little differently, e.g. by an earlier upload that kept only the
+ * design (not the colour) or read the date the other way round: same invoice + customer + quantity + total, or
+ * same invoice + customer + design + quantity, or same date + customer + quantity + total.
+ */
+const looseKeys = (x: KeyIn) => {
+  const inv = norm(x.invoice_no), c = norm(x.customer), out: string[] = [];
+  if (inv) out.push(['i', inv, c, q3(x.qty), a2(x.amount)].join('|'), ['p', inv, c, designOf(x.product), q3(x.qty)].join('|'));
+  out.push(['d', x.date, c, q3(x.qty), a2(x.amount)].join('|'));
+  // an earlier upload may have read 2/1/2026 the other way round
+  const m = String(x.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m && +m[3] <= 12 && m[2] !== m[3]) out.push(['d', `${m[1]}-${m[3]}-${m[2]}`, c, q3(x.qty), a2(x.amount)].join('|'));
+  return out;
+};
+
 export type SyncResult = { added: number; removed: number; matched: number; kept: number; newCustomers: number; needsOk?: boolean };
 
 /**
@@ -142,19 +160,27 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   const others = sales.filter((s) => s.import_id !== linkId && !s.order_id);
   const pool = new Map<string, Sale[]>(); mine.forEach((s) => { const k = saleKey(s); pool.set(k, [...(pool.get(k) || []), s]); });
   const otherPool = new Map<string, Sale[]>(); others.forEach((s) => { const k = saleKey(s); otherPool.set(k, [...(otherPool.get(k) || []), s]); });
+  const view = (s: Sale): KeyIn => ({ invoice_no: s.invoice_no, date: s.date, customer: s.customer_name || cname.get(s.customer_id) || '', product: s.product, qty: s.qty, amount: s.amount });
+  const loosePool = new Map<string, Sale[]>(); others.forEach((s) => looseKeys(view(s)).forEach((k) => loosePool.set(k, [...(loosePool.get(k) || []), s])));
+  const used = new Set<string>();
+  const take = (list?: Sale[]) => { const s = list?.find((x) => !used.has(x.id)); if (s) used.add(s.id); return s; };
 
-  const toAdd: Line[] = [], toClaim: Sale[] = [];
+  const toAdd: Line[] = [], toClaim: Sale[] = [], toReplace: Sale[] = [];
   let kept = 0;
   for (const l of lines) {
     const k = keyOf(l);
     const have = pool.get(k);
     if (have?.length) { have.pop(); kept++; continue; }
-    const other = otherPool.get(k);
-    if (other?.length) { toClaim.push(other.pop()!); continue; }
+    const same = take(otherPool.get(k));
+    if (same) { toClaim.push(same); continue; }
+    // saved a little differently before (e.g. without the colour): replace that copy with the file's row
+    let old: Sale | undefined;
+    for (const lk of looseKeys(l)) { old = take(loosePool.get(lk)); if (old) break; }
+    if (old) toReplace.push(old);
     toAdd.push(l);
   }
   const toRemove = Array.from(pool.values()).flat();
-  const res: SyncResult = { added: toAdd.length, removed: toRemove.length, matched: toClaim.length, kept, newCustomers: 0 };
+  const res: SyncResult = { added: toAdd.length - toReplace.length, removed: toRemove.length, matched: toClaim.length + toReplace.length, kept, newCustomers: 0 };
   // a big drop usually means the wrong sheet, a filter, or rows deleted by mistake: ask first
   if (!o.force && toRemove.length > 5 && toRemove.length > mine.length * 0.2) return { ...res, needsOk: true };
 
@@ -168,7 +194,7 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   const person = (v: string) => { const s = norm(v); return s ? profiles.find((p: any) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
   if (newCust.length) await db.insert('customers', newCust);
   if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
-  if (toRemove.length) await db.remove('sales', toRemove.map((s) => s.id));
+  if (toRemove.length || toReplace.length) await db.remove('sales', [...toRemove, ...toReplace].map((s) => s.id));
   const rows = toAdd.map((l) => {
     const c = custBy.get(norm(l.customer))!;
     if (!brandSpell.has(brandKey(l.brand))) brandSpell.set(brandKey(l.brand), l.brand);
@@ -177,6 +203,20 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   });
   for (let i = 0; i < rows.length; i += 500) await db.insert('sales', rows.slice(i, i + 500));
   return res;
+}
+
+/**
+ * Sales outside the link that look like copies of rows from the file, e.g. the same file uploaded in Data Import
+ * before it was linked. Sales made from orders in the CRM are never counted.
+ */
+export async function findCopies(linkId: string): Promise<Sale[]> {
+  const [sales, customers] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers')]);
+  const cname = new Map(customers.map((c) => [c.id, c.name]));
+  const view = (s: Sale): KeyIn => ({ invoice_no: s.invoice_no, date: s.date, customer: s.customer_name || cname.get(s.customer_id) || '', product: s.product, qty: s.qty, amount: s.amount });
+  const mine = sales.filter((s) => s.import_id === linkId);
+  if (!mine.length) return [];
+  const keys = new Set(mine.flatMap((s) => looseKeys(view(s))));
+  return sales.filter((s) => s.import_id !== linkId && !s.order_id && looseKeys(view(s)).some((k) => keys.has(k)));
 }
 
 /** Remove every sale the link brought in (used when unlinking, if asked). */

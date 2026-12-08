@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Skipped, type SyncResult } from './salesSync';
+import { findCopies, guessDateOrder, readTable, syncSales, toLines, type DateOrder, type Skipped, type SyncResult } from './salesSync';
 import type { ExchangeRate } from './types';
 
 /**
@@ -20,6 +20,7 @@ export type LiveLink = {
   skipped?: Skipped[];
   pending?: SyncResult & { lines: number };   // a big change waiting for your OK
   error?: string;
+  copies?: number;                // sales outside the link that look like copies of file rows (an earlier upload)
 };
 
 export const fsSupported = () => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
@@ -70,7 +71,11 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     let file: File;
     try { file = await link.handle.getFile(); }
     catch { const l = { ...link, error: `Can’t open ${link.name}. Was it moved, renamed or deleted?` }; await saveLink(l); return { link: l, changed: false }; }
-    if (!o.always && !o.force && file.lastModified === link.lastModified) return { link, changed: false };
+    if (!o.always && !o.force && file.lastModified === link.lastModified) {
+      // links made before copies were checked: look once
+      if (link.copies === undefined && link.lastSync) { const l = { ...link, copies: (await findCopies(link.id)).length }; await saveLink(l); return { link: l, changed: false }; }
+      return { link, changed: false };
+    }
     let wb: XLSX.WorkBook;
     try { wb = await openWorkbook(file); }
     catch { return { link, changed: false }; }       // Excel may still be writing it: try again on the next look
@@ -82,10 +87,11 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     if (order !== link.order) link.order = order;
     const { lines, skipped } = toLines(t, link.map, order);
     const r = await syncSales(lines, link.id, { rates, force: o.force });
+    const copies = r.needsOk ? link.copies : (await findCopies(link.id)).length;
     const now = new Date().toISOString();
     const l: LiveLink = r.needsOk
       ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined }
-      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined };
+      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, copies };
     await saveLink(l);
     return { link: l, changed: !r.needsOk && (r.added > 0 || r.removed > 0 || r.matched > 0) };
   });
