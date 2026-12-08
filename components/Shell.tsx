@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Copyright } from './Copyright';
+import { useSlidingIndicator } from './motion';
 import { LiveLinkWatcher } from './LiveLink';
 import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
@@ -48,13 +49,16 @@ const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customer
 /** Language switch (EN / ខ្មែរ). Currency and dark mode live in Settings → Appearance (or Ctrl+K). */
 export function Toggles({ compact }: { compact?: boolean }) {
   const { lang, setLang } = useApp();
+  const box = React.useRef<HTMLDivElement>(null), ind = React.useRef<HTMLSpanElement>(null);
+  useSlidingIndicator(box, ind, lang);
   const opt = (v: 'en' | 'km', label: string) => (
     <button type="button" role="radio" aria-checked={lang === v} onClick={() => setLang(v)}
-      className={cls('h-7 rounded-full text-xs font-medium transition-all', lang === v ? 'bg-bg text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg')}>{label}</button>
+      className={cls('btn-fx relative z-[1] h-7 rounded-full text-xs font-medium', lang === v ? 'text-fg' : 'text-muted hover:text-fg')}>{label}</button>
   );
   return (
     <div className={cls('flex items-center', compact && 'justify-center')}>
-      <div role="radiogroup" aria-label="Language" title="Language" className="grid grid-cols-2 w-full max-w-[200px] rounded-full bg-panel p-[3px] ring-1 ring-inset ring-line">
+      <div ref={box} role="radiogroup" aria-label="Language" title="Language" className="relative grid grid-cols-2 w-full max-w-[200px] rounded-full bg-panel p-[3px] ring-1 ring-inset ring-line">
+        <span ref={ind} aria-hidden="true" className="seg-indicator rounded-full bg-bg shadow-sm ring-1 ring-line" />
         {opt('en', 'EN')}{opt('km', 'ខ្មែរ')}
       </div>
     </div>
@@ -181,7 +185,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
@@ -212,7 +216,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg/90 backdrop-blur px-4 h-12">
+      <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg px-4 h-12">
         <Link href="/" className="flex items-center gap-2 min-w-0">{logo && <img src={logo} alt="" className="h-7 max-w-[40px] object-contain" />}<span className="font-semibold truncate">{settings.company?.name || t('app_name')}</span></Link>
         <span className="flex items-center gap-1 shrink-0"><SaveStatus />
           <button onClick={() => setSearch(true)} className="btn-fx h-8 w-8 grid place-items-center rounded-lg hover:bg-panel" aria-label="Search" title="Search"><Icon name="search" size={21} /></button>
@@ -236,7 +240,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8 flex flex-col"><EditBar /><LiveLinkWatcher /><div className="flex-1 min-w-0">{children}</div><Copyright className="mt-12 pt-4 border-t border-line/50 text-center" /></main>
 
-      <nav ref={navRef} className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
+      <nav ref={navRef} className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (
           <Link key={n.href} href={n.href} className={cls('flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors', active(n.href) ? 'text-fg font-semibold' : 'text-muted')}>
             <span className={cls('h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-soft text-brand')}><Icon name={n.icon} filled={active(n.href)} size={22} className={active(n.href) ? 'icon-pop' : ''} /></span>

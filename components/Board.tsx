@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { cls } from '@/lib/utils';
+import { useSlidingIndicator } from './motion';
 
 export interface BoardColumn { id: string; label: string; hint?: string; locked?: boolean }
 
@@ -21,7 +22,7 @@ export function Board<T>({ columns, items, column, rowKey, href, onOpen, onMove,
           <section key={col.id} aria-label={col.label}
             onDragOver={(e) => { if (drag && !col.locked) { e.preventDefault(); setOver(col.id); } }} onDragLeave={() => setOver(null)}
             onDrop={(e) => { e.preventDefault(); setOver(null); const x = items.find((i) => rowKey(i) === drag); if (x && column(x) !== col.id && !col.locked) onMove(x, col.id); setDrag(null); }}
-            className={cls('snap-start shrink-0 w-[82vw] sm:w-72 rounded-xl border bg-bg/70 backdrop-blur p-2 transition-colors', over === col.id ? 'border-fg bg-panel' : 'border-line/70')}>
+            className={cls('snap-start shrink-0 w-[82vw] sm:w-72 rounded-xl border bg-bg p-2 transition-colors', over === col.id ? 'border-fg bg-panel' : 'border-line/70')}>
             <header className="flex items-center justify-between px-2 py-1.5">
               <span className="text-sm font-medium">{col.label} <span className="text-muted font-normal">{list.length}</span></span>
               {total && <span className="text-xs text-muted tabular-nums">{total(list)}</span>}
@@ -61,10 +62,13 @@ export function useViewMode<V extends ViewMode = 'list' | 'board'>(page: string)
 
 const VIEW_LABEL: Record<ViewMode, string> = { list: '☰ List', board: '▥ Board', gallery: '▦ Cards' };
 export function ViewToggle<V extends ViewMode>({ value, onChange, options = ['list', 'board'] as V[] }: { value: V; onChange: (v: V) => void; options?: V[] }) {
+  const box = useRef<HTMLDivElement>(null), ind = useRef<HTMLSpanElement>(null);
+  useSlidingIndicator(box, ind, value);
   return (
-    <div className="inline-flex rounded-lg border border-line bg-bg overflow-hidden" role="group" aria-label="View">
+    <div ref={box} className="relative inline-flex rounded-lg border border-line bg-bg overflow-hidden" role="group" aria-label="View">
+      <span ref={ind} aria-hidden="true" className="seg-indicator bg-brand" />
       {options.map((v) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('h-9 px-3 text-sm transition-colors', value === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{VIEW_LABEL[v]}</button>
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={cls('btn-fx relative z-[1] h-9 px-3 text-sm', value === v ? 'text-brandfg' : 'hover:bg-panel')}>{VIEW_LABEL[v]}</button>
       ))}
     </div>
   );

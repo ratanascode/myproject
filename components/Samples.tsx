@@ -5,6 +5,7 @@ import { cache, db } from '@/lib/db';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { addDays, cls, today } from '@/lib/utils';
+import { useMedia, useProgressive, useVirtual } from '@/lib/useVirtual';
 import { Badge, Btn, Card, Empty, Field, Input, Modal, Select, Textarea } from './ui';
 import { toast } from './Toast';
 import { EditSample } from './SampleEdit';
@@ -103,20 +104,27 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
   const [edit, setEdit] = useState<Sample | null>(null);
   const cols = new Map(collections.map((c) => [c.id, c])), prods = new Map(products.map((p) => [p.id, p])), cname = new Map(customers.map((c) => [c.id, c.name]));
   const td = today();
+  // computers: a virtualized table (1,000+ samples scroll smoothly); phones: a list that grows as you scroll
+  const isDesk = useMedia('(min-width: 768px)');
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const v = useVirtual({ count: list.length, rowHeight: 49, overscan: 12, scroller: compact ? 'window' : box });
+  const pg = useProgressive(list.length, 60);
   if (!list.length) return <p className="text-sm text-muted">No samples yet.</p>;
   return (
     <>
     {edit && <EditSample sample={edit} onClose={() => setEdit(null)} />}
     {/* computers: a table whose header stays in view */}
-    <div className={cls('hidden md:block', !compact && 'table-scroll')}>
-      <table className="tbl">
+    {isDesk && <div ref={setBox} className={cls('hidden md:block', !compact && 'table-scroll')}>
+      <table className="tbl no-rise">
         <thead><tr><th>Type</th><th>Sample</th>{showCustomer && <th>Customer</th>}<th>Given</th><th>Return by</th><th className="num">Qty</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-        <tbody>{list.map((s) => {
+        <tbody ref={v.listRef}>
+          {v.padTop > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: v.padTop }}><td colSpan={8} /></tr>}
+          {list.slice(v.start, v.end).map((s, vi) => {
           const late = s.status === 'out' && s.return_by && s.return_by < td;
           return (
-            <tr key={s.id}>
+            <tr key={s.id} ref={vi === 0 ? v.measureRef : undefined}>
               <td><Badge tone="brand">{KIND[s.kind]}</Badge></td>
-              <td className="min-w-[160px]"><span className="font-medium">{cols.get(s.collection_id || '')?.name || 'Collection'}</span>{s.product_id && <span className="text-muted"> · {prods.get(s.product_id)?.name}</span>}{s.note && !compact && <span className="block text-xs text-muted truncate max-w-[260px]" title={s.note}>{s.note}</span>}</td>
+              <td className="min-w-[160px] max-w-[320px]"><span className="block truncate" title={s.note || undefined}><span className="font-medium">{cols.get(s.collection_id || '')?.name || 'Collection'}</span>{s.product_id && <span className="text-muted"> · {prods.get(s.product_id)?.name}</span>}{s.note && !compact && <span className="text-xs text-muted"> — {s.note}</span>}</span></td>
               {showCustomer && <td><Link className="hover:underline" href={`/customers/${s.customer_id}`}>{cname.get(s.customer_id) || '—'}</Link></td>}
               <td className="whitespace-nowrap text-muted">{s.given_on}</td>
               <td className={cls('whitespace-nowrap', late ? 'text-bad font-medium' : 'text-muted')}>{s.return_by || '—'}</td>
@@ -131,12 +139,14 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
               </td>
             </tr>
           );
-        })}</tbody>
+        })}
+          {v.padBottom > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: v.padBottom }}><td colSpan={8} /></tr>}
+        </tbody>
       </table>
-    </div>
+    </div>}
     {/* phones: the compact list */}
-    <ul className="md:hidden divide-y divide-line">
-      {list.map((s) => {
+    {!isDesk && <><ul className="md:hidden divide-y divide-line">
+      {list.slice(0, pg.limit).map((s) => {
         const late = s.status === 'out' && s.return_by && s.return_by < td;
         return (
           <li key={s.id} className="py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -154,6 +164,7 @@ export function SampleList({ list, showCustomer = true, compact = false }: { lis
         );
       })}
     </ul>
+    {pg.more && <div ref={pg.sentinel} className="py-3 text-center text-xs text-muted">Loading more…</div>}</>}
     </>
   );
 }

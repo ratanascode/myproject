@@ -6,6 +6,7 @@ import { useApp } from '@/lib/store';
 import { Icon } from './Icon';
 import { brandVisible, cls, visibleCustomers } from '@/lib/utils';
 import type { Customer, Order, Product, Quotation } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 export interface PaletteItem { kind: string; label: string; hint?: string; href: string; keywords?: string; run?: () => void }
 
@@ -13,7 +14,7 @@ export interface PaletteItem { kind: string; label: string; hint?: string; href:
 export function CommandPalette({ open, onClose, pages }: { open: boolean; onClose: () => void; pages: PaletteItem[] }) {
   const { me, can } = useApp();
   const router = useRouter();
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [sel, setSel] = useState(0);
   const [data, setData] = useState<PaletteItem[]>([]);
   const input = useRef<HTMLInputElement>(null);
@@ -60,11 +61,11 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
   const go = (i?: PaletteItem) => { if (!i) return; onClose(); if (i.run) i.run(); else router.push(i.href); };
 
   return (
-    <div className="backdrop-in no-print fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px] flex items-start justify-center p-3 pt-[12vh]" onMouseDown={onClose}>
+    <div className="backdrop-in no-print fixed inset-0 z-[70] bg-black/50 flex items-start justify-center p-3 pt-[12vh]" onMouseDown={onClose}>
       <div className="modal-in w-full max-w-xl rounded-xl border border-line bg-bg shadow-2xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Quick search">
         <div className="flex items-center gap-2 border-b border-line px-4">
           <Icon name="search" size={20} className="text-muted" />
-          <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers, quotations, orders, products, pages…"
+          <input ref={input} autoFocus value={qLive} onChange={(e) => setQ(e.target.value)} placeholder="Search customers, quotations, orders, products, pages…"
             className="flex-1 h-12 bg-transparent outline-none text-sm" aria-label="Search"
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(results.length - 1, s + 1)); }

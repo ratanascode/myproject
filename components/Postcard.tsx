@@ -23,7 +23,8 @@ const usd = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const khr = (n: number) => '៛' + Math.round(n).toLocaleString('en-US');
 
 /** A6 landscape postcard (148 × 105 mm). Fabric backgrounds frame a white card. */
-export const Postcard = React.forwardRef<HTMLDivElement, { d: PostcardData }>(function Postcard({ d }, ref) {
+/** Memoized: a card redraws only when its own data changes. */
+export const Postcard = React.memo(React.forwardRef<HTMLDivElement, { d: PostcardData }>(function Postcard({ d }, ref) {
   const fmt = (n: number) => d.currency === 'USD' ? usd(n) : d.currency === 'KHR' ? khr(n * d.rate) : `${usd(n)} / ${khr(n * d.rate)}`;
   const g = d.a ? ((d.b - d.a) / d.a) * 100 : null;
   const max = Math.max(1, ...d.months.flatMap((m) => [m.a, m.b]));
@@ -122,4 +123,4 @@ export const Postcard = React.forwardRef<HTMLDivElement, { d: PostcardData }>(fu
       </div>
     </div>
   );
-});
+}));

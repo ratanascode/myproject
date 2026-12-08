@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { Badge, Btn, Check, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
+import { Badge, Btn, Check, Denied, Empty, Field, Input, LazySelect, Modal, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
 import { toast } from '@/components/Toast';
 import { PdfImport } from './PdfImport';
 import { TidyDesigns } from '@/components/TidyDesigns';
@@ -16,13 +16,15 @@ import { StockLookup } from '@/components/StockLookup';
 import { coloursText, launchLabel, parseColours, USES, useOf } from '@/lib/catalog';
 import { cls, download, toCSV } from '@/lib/utils';
 import type { Collection, GroupPrice, PriceHistory, Product } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
+import { useMedia, useVirtual } from '@/lib/useVirtual';
 
 export default function Products() {
   const { t, can, me, money, audit } = useApp();
   const router = useRouter();
   const { products, customers, collections, reload } = useData(['products', 'customers', 'collections']);
   const [tab, setTab] = useState('collections');
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [brands, setBrands] = useState<string[]>([]);
   const [uses, setUses] = useState<string[]>([]);
   const [onlyLoose, setOnlyLoose] = useState(false);
@@ -59,6 +61,12 @@ export default function Products() {
   const canTidy = can('products', 'edit') && can('products', 'delete');
   const tidyN = useMemo(() => (canTidy ? planTidy(products, collections).steps.length : 0), [products, collections, canTidy]);
 
+  // Designs table: only the rows in view are drawn (thousands of designs stay smooth)
+  const isDesk = useMedia('(min-width: 768px)');
+  const [designBox, setDesignBox] = useState<HTMLDivElement | null>(null);
+  const designList = useMemo(() => [...Object.keys(editing).filter((k) => k.startsWith('new-')).map((id) => ({ id, brand: '', sku: '', name: '', price: 0, ...editing[id] } as Product)), ...rows], [editing, rows]);
+  const dv = useVirtual({ count: designList.length, rowHeight: 41, overscan: 14, scroller: designBox });
+
   if (!can('products')) return <Denied />;
 
   async function saveAll() {
@@ -88,7 +96,6 @@ export default function Products() {
   }
   const ed = (id: string, k: string, v: any) => setEditing((e) => ({ ...e, [id]: { ...e[id], [k]: v } }));
   const val = (p: Product, k: string) => ((editing[p.id] as any)?.[k] ?? (k === 'coloursText' ? coloursText(p.colours) : (p as any)[k]) ?? '') as any;
-  const newRows = Object.keys(editing).filter((k) => k.startsWith('new-')).map((id) => ({ id, brand: '', sku: '', name: '', price: 0, ...editing[id] } as Product));
   const dirty = Object.keys(editing).length > 0;
   const cellInput = (p: Product, k: string, c = '', type = 'text', ph = '') => canEdit
     ? <input type={type} placeholder={ph} className={`w-full bg-transparent outline-none border-b border-transparent focus:border-fg placeholder:text-muted/60 ${c}`} value={val(p, k)} onChange={(e) => ed(p.id, k, e.target.value)} />
@@ -112,7 +119,7 @@ export default function Products() {
 
       {(tab === 'collections' || tab === 'designs') && (
         <div className="flex flex-wrap gap-x-3 gap-y-2 mb-3 items-center">
-          <Input placeholder="Search collection, design, colour or code…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" aria-label="Search products" />
+          <Input placeholder="Search collection, design, colour or code…" value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" aria-label="Search products" />
           <MultiSelect label={t('brand')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} />
           <MultiSelect label="Use" value={uses} onChange={setUses} options={USES.map((u) => ({ value: u, label: u }))} />
           <Check checked={showInactive} onChange={setShowInactive}>Show removed</Check>
@@ -128,27 +135,11 @@ export default function Products() {
       {tab === 'collections' && (
         <div className="space-y-4">
           {loose > 0 && <div className="surface px-4 py-3 flex flex-wrap items-center gap-3 text-sm"><Badge tone="warn">{loose.toLocaleString()}</Badge><span className="flex-1">designs are not in a collection yet. Upload your price list with its Collection column (PDF or Excel) and they are moved into their collections, with copies merged. Or tick them on the Designs tab and choose “Move to collection”.</span>{canTidy && tidyN > 0 && <Btn variant="primary" onClick={() => setTidy(true)}>Tidy up ({tidyN.toLocaleString()})</Btn>}{can('products', 'create') && <Btn onClick={() => setTab('pdf')}>Upload price list</Btn>}<Btn onClick={() => { setTab('designs'); setOnlyLoose(true); }}>Show them</Btn></div>}
-          {allBrands.filter((b) => colRows.some((c) => c.brand === b)).map((b) => (
-            <section key={b} className="surface overflow-hidden">
-              <header className="flex items-center justify-between px-5 py-3 border-b border-line/70"><h3 className="font-medium">{b}</h3><span className="text-xs text-muted">{(() => { const n = colRows.filter((c) => c.brand === b).length; return `${n} collection${n === 1 ? '' : 's'}`; })()}</span></header>
-              <div className="overflow-x-auto"><table className="tbl">
-                <thead><tr><th>Collection</th><th>Use</th><th>Launched</th><th className="num">Collection price</th><th className="num">Designs</th><th className="num">Colours</th><th className="num">Own prices</th></tr></thead>
-                <tbody>{colRows.filter((c) => c.brand === b).map((c) => {
-                  const ds = designsOf.get(c.id) || [];
-                  return (
-                    <tr key={c.id} className="cursor-pointer" onClick={() => router.push(`/products/collections/${c.id}`)}>
-                      <td><Link href={`/products/collections/${c.id}`} className="font-medium hover:underline">{c.name}</Link>{c.code && <span className="ml-2 text-[11px] text-muted font-mono">{c.code}</span>}{c.active === false && <> <Badge tone="warn">removed</Badge></>}</td>
-                      <td>{c.use || <span className="text-muted">—</span>}</td>
-                      <td className="text-muted whitespace-nowrap">{launchLabel(c.launched) || '—'}</td>
-                      <td className="num">{c.price != null ? <>{money(c.price)}{c.unit ? <span className="text-muted"> / {c.unit}</span> : null}</> : <span className="text-muted">—</span>}</td>
-                      <td className="num">{ds.length}</td>
-                      <td className="num">{ds.reduce((a, d) => a + (d.colours?.length || 0), 0)}</td>
-                      <td className="num text-muted">{ds.filter((d) => d.price_own !== false && c.price != null && d.price !== c.price).length || '—'}</td>
-                    </tr>);
-                })}</tbody>
-              </table></div>
-            </section>
-          ))}
+          {(() => {
+            const byBrand = new Map<string, Collection[]>();
+            colRows.forEach((c) => { const l = byBrand.get(c.brand) || []; l.push(c); byBrand.set(c.brand, l); });
+            return allBrands.filter((b) => byBrand.has(b)).map((b) => <CollectionSection key={b} brand={b} cols={byBrand.get(b)!} designsOf={designsOf} />);
+          })()}
           {!colRows.length && <div className="surface"><Empty icon={collections.length ? 'search' : 'box'} action={!collections.length && can('products', 'create') ? <div className="flex gap-2"><Btn variant="primary" onClick={() => setNewCol({})}>+ New collection</Btn><Link href="/import?kind=products"><Btn>Import from Excel</Btn></Link></div> : null}>
             {collections.length ? 'No collections match your search.' : 'No collections yet. Create one, or import your price list from Excel with Brand, Collection, Design and Colour columns.'}</Empty></div>}
         </div>
@@ -166,26 +157,29 @@ export default function Products() {
               <Btn variant="ghost" onClick={() => setSel(new Set())}>Clear</Btn>
             </div>
           )}
-          <div className="hidden md:block surface overflow-hidden"><div className="table-scroll">
-            <table className="tbl">
-              <thead><tr>{canEdit && <th className="w-8"><input type="checkbox" aria-label="Select all shown" checked={rows.length > 0 && rows.slice(0, limit).every((p) => sel.has(p.id))} onChange={(e) => setSel(e.target.checked ? new Set(rows.slice(0, limit).map((p) => p.id)) : new Set())} /></th>}
+          {isDesk && <div className="hidden md:block surface overflow-hidden"><div className="table-scroll" ref={setDesignBox}>
+            <table className="tbl no-rise">
+              <thead><tr>{canEdit && <th className="w-8"><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && rows.every((p) => sel.has(p.id))} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((p) => p.id)) : new Set())} /></th>}
                 <th>{t('brand')}</th><th>Collection</th><th>Code</th><th>Design</th><th>Colours</th><th>Use</th><th>{t('unit')}</th><th className="num">{t('price')} (USD)</th>{showCost && <th className="num">{t('cost')}</th>}{showMargin && <th className="num">{t('margin')}</th>}<th /></tr></thead>
-              <tbody>
-                {[...newRows, ...rows.slice(0, limit)].map((p) => {
+              <tbody ref={dv.listRef}>
+                {dv.padTop > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: dv.padTop }}><td colSpan={20} /></tr>}
+                {designList.slice(dv.start, dv.end).map((p, vi) => {
                   const col = colById.get(val(p, 'collection_id') || '');
                   const follows = p.price_own === false && editing[p.id]?.price === undefined;
                   const price = +(val(p, 'price') || 0), cost = val(p, 'cost');
                   return (
-                    <tr key={p.id} className={editing[p.id] ? 'bg-panel' : ''}>
+                    <tr key={p.id} ref={vi === 0 ? dv.measureRef : undefined} className={editing[p.id] ? 'bg-panel' : ''}>
                       {canEdit && <td>{!p.id.startsWith('new-') && <input type="checkbox" aria-label={`Select ${p.name}`} checked={sel.has(p.id)} onChange={(e) => setSel((s) => { const n = new Set(s); e.target.checked ? n.add(p.id) : n.delete(p.id); return n; })} />}</td>}
                       <td className="min-w-[110px]">{cellInput(p, 'brand')}</td>
-                      <td className="min-w-[140px]">{canEdit ? <select className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'collection_id')} onChange={(e) => { const c = colById.get(e.target.value); ed(p.id, 'collection_id', e.target.value); if (c) ed(p.id, 'brand', c.brand); }}>
-                        <option value="">—</option>{collections.filter((c) => !val(p, 'brand') || c.brand === val(p, 'brand') || c.id === val(p, 'collection_id')).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select> : col?.name}</td>
+                      <td className="min-w-[140px]">{canEdit ? <LazySelect className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'collection_id')} onChange={(e) => { const c = colById.get(e.target.value); ed(p.id, 'collection_id', e.target.value); if (c) ed(p.id, 'brand', c.brand); }}
+                        current={<option value={val(p, 'collection_id') || ''}>{col?.name || '—'}</option>}
+                        options={() => <><option value="">—</option>{collections.filter((c) => !val(p, 'brand') || c.brand === val(p, 'brand') || c.id === val(p, 'collection_id')).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</>} /> : col?.name}</td>
                       <td className="min-w-[80px] font-mono text-xs">{cellInput(p, 'sku', '', 'text', 'optional')}</td>
                       <td className="min-w-[170px]">{cellInput(p, 'name')}{p.active === false && <Badge tone="warn">removed</Badge>}</td>
                       <td className="min-w-[180px] text-xs">{cellInput(p, 'coloursText', '', 'text', 'e.g. Charcoal, Taupe (02)')}</td>
-                      <td className="min-w-[110px]">{canEdit ? <select className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'use')} onChange={(e) => ed(p.id, 'use', e.target.value || null)}>
-                        <option value="">{col?.use || '—'}</option>{USES.map((u) => <option key={u} value={u}>{u}</option>)}</select> : useOf(p, col)}</td>
+                      <td className="min-w-[110px]">{canEdit ? <LazySelect className="w-full bg-transparent outline-none bare-field text-sm" value={val(p, 'use') || ''} onChange={(e) => ed(p.id, 'use', e.target.value || null)}
+                        current={<option value={val(p, 'use') || ''}>{val(p, 'use') || col?.use || '—'}</option>}
+                        options={() => <><option value="">{col?.use || '—'}</option>{USES.map((u) => <option key={u} value={u}>{u}</option>)}</>} /> : useOf(p, col)}</td>
                       <td className="min-w-[72px]">{cellInput(p, 'unit')}</td>
                       <td className="num w-32">{canEdit ? <span className="flex items-center gap-1 justify-end">{follows && <span className="text-[10px] text-muted" title="Uses the collection price">coll.</span>}<input type="number" className={cls('w-20 bg-transparent outline-none border-b border-transparent focus:border-fg text-right', follows && 'text-muted')} value={val(p, 'price')} onChange={(e) => ed(p.id, 'price', e.target.value)} placeholder={col?.price != null ? String(col.price) : ''} /></span> : money(p.price)}</td>
                       {showCost && <td className="num min-w-[88px]">{cellInput(p, 'cost', 'text-right', 'number')}</td>}
@@ -197,21 +191,22 @@ export default function Products() {
                     </tr>
                   );
                 })}
+                {dv.padBottom > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: dv.padBottom }}><td colSpan={20} /></tr>}
               </tbody>
             </table></div>
             {!rows.length && <Empty icon={products.length ? 'search' : 'box'} action={products.length ? <Btn variant="primary" onClick={() => setQ('')}>Clear search</Btn> : can('products', 'create') ? <Link href="/import"><Btn variant="primary">Import price list</Btn></Link> : null}>{products.length ? 'No designs match your search. Check the spelling, or search by code.' : 'No designs yet. Import your price list from Excel or PDF.'}</Empty>}
-          </div>
+          </div>}
           <p className="hidden md:block text-xs text-muted mt-2">Leave the price empty to use the collection price. Colours: separate with commas; a code can go in brackets, e.g. “Charcoal (01)”.</p>
-          <div className="md:hidden space-y-2">
+          {!isDesk && <div className="md:hidden space-y-2">
             {rows.slice(0, limit).map((p) => (
-              <div key={p.id} className="surface p-3.5">
+              <div key={p.id} className="surface p-3.5 [content-visibility:auto] [contain-intrinsic-size:auto_84px]">
                 <div className="flex justify-between gap-3"><span className="font-medium min-w-0">{p.name}</span><span className="font-semibold tabular-nums shrink-0">{money(p.price)}</span></div>
                 <div className="text-xs text-muted mt-0.5">{[p.brand, colById.get(p.collection_id || '')?.name, p.sku, useOf(p, colById.get(p.collection_id || ''))].filter(Boolean).join(' · ')}</div>
                 {(p.colours?.length || 0) > 0 && <div className="text-xs mt-1">{coloursText(p.colours)}</div>}
               </div>
             ))}
-          </div>
-          {rows.length > limit && <div className="text-center mt-3"><Btn onClick={() => setLimit(limit + 200)}>Show more ({(rows.length - limit).toLocaleString()} more)</Btn></div>}
+          </div>}
+          {!isDesk && rows.length > limit && <div className="text-center mt-3"><Btn onClick={() => setLimit(limit + 200)}>Show more ({(rows.length - limit).toLocaleString()} more)</Btn></div>}
         </>
       )}
 
@@ -261,5 +256,40 @@ function GroupPrices({ product, groups, onClose }: { product: Product; groups: s
       <p className="text-sm text-muted mb-3">Standard price: ${product.price}. Leave empty to use the standard price. Used automatically in quotations for customers in that group.</p>
       <div className="space-y-2">{groups.map((g) => <Field key={g} label={g}><Input type="number" step="0.01" value={vals[g] || ''} onChange={(e) => setVals({ ...vals, [g]: e.target.value })} /></Field>)}</div>
     </Modal>
+  );
+}
+
+/**
+ * One brand's collections. Only the rows in view are drawn (the page can hold 700+ collections),
+ * with spacer rows keeping the scroll height.
+ */
+function CollectionSection({ brand, cols, designsOf }: { brand: string; cols: Collection[]; designsOf: Map<string, Product[]> }) {
+  const { money } = useApp();
+  const router = useRouter();
+  const v = useVirtual({ count: cols.length, rowHeight: 41, overscan: 10, scroller: 'window' });
+  return (
+    <section className="surface overflow-hidden">
+                <header className="flex items-center justify-between px-5 py-3 border-b border-line/70"><h3 className="font-medium">{brand}</h3><span className="text-xs text-muted">{`${cols.length.toLocaleString()} collection${cols.length === 1 ? '' : 's'}`}</span></header>
+      <div className="overflow-x-auto"><table className="tbl no-rise">
+        <thead><tr><th>Collection</th><th>Use</th><th>Launched</th><th className="num">Collection price</th><th className="num">Designs</th><th className="num">Colours</th><th className="num">Own prices</th></tr></thead>
+        <tbody ref={v.listRef}>
+          {v.padTop > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: v.padTop }}><td colSpan={7} /></tr>}
+          {cols.slice(v.start, v.end).map((c, vi) => {
+            const ds = designsOf.get(c.id) || [];
+            return (
+                    <tr key={c.id} ref={vi === 0 ? v.measureRef : undefined} className="cursor-pointer" onClick={() => router.push(`/products/collections/${c.id}`)}>
+                      <td><Link href={`/products/collections/${c.id}`} className="font-medium hover:underline">{c.name}</Link>{c.code && <span className="ml-2 text-[11px] text-muted font-mono">{c.code}</span>}{c.active === false && <> <Badge tone="warn">removed</Badge></>}</td>
+                      <td>{c.use || <span className="text-muted">—</span>}</td>
+                      <td className="text-muted whitespace-nowrap">{launchLabel(c.launched) || '—'}</td>
+                      <td className="num">{c.price != null ? <>{money(c.price)}{c.unit ? <span className="text-muted"> / {c.unit}</span> : null}</> : <span className="text-muted">—</span>}</td>
+                      <td className="num">{ds.length}</td>
+                      <td className="num">{ds.reduce((a, d) => a + (d.colours?.length || 0), 0)}</td>
+                      <td className="num text-muted">{ds.filter((d) => d.price_own !== false && c.price != null && d.price !== c.price).length || '—'}</td>
+                    </tr>);
+          })}
+          {v.padBottom > 0 && <tr className="v-pad" aria-hidden="true" style={{ height: v.padBottom }}><td colSpan={7} /></tr>}
+        </tbody>
+      </table></div>
+    </section>
   );
 }

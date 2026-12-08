@@ -28,6 +28,7 @@ import { CustomerForm } from '@/components/CustomerForm';
 import { addDays, rateOn, today } from '@/lib/utils';
 import { nodesToPdf } from '@/lib/exporter';
 import type { Collection, Colour, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 
 export default function QuotationEditor() {
@@ -236,7 +237,7 @@ export default function QuotationEditor() {
 }
 
 function ProductPicker({ products, collections, onPick, onClose, groupName, groupPrices }: { products: Product[]; collections: Collection[]; onPick: (id: string, colour?: Colour) => void; onClose: () => void; groupName?: string; groupPrices: GroupPrice[] }) {
-  const [s, setS] = useState('');
+  const [sLive, setS] = useState(''); const s = useDebounced(sLive);
   const [open, setOpen] = useState<string | null>(null);
   const [added, setAdded] = useState<string[]>([]);
   const cols = new Map(collections.map((c) => [c.id, c]));
@@ -245,7 +246,7 @@ function ProductPicker({ products, collections, onPick, onClose, groupName, grou
   const pick = (p: Product, c?: Colour) => { onPick(p.id, c); setAdded((a) => [...a, p.id + (c?.name || '')]); toast(`Added ${designLabel(p, c)}`, 'ok', { life: 1800 }); };
   return (
     <Modal open onClose={onClose} title="Add designs" wide footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
-      <Input autoFocus placeholder="Search collection, design, colour or code…" value={s} onChange={(e) => { setS(e.target.value); setOpen(null); }} className="mb-3"
+      <Input autoFocus placeholder="Search collection, design, colour or code…" value={sLive} onChange={(e) => { setS(e.target.value); setOpen(null); }} className="mb-3"
         onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { if (list[0].colours?.length) setOpen(list[0].id); else { pick(list[0]); setS(''); } } }} />
       <div className="overflow-x-auto"><table className="tbl">
         <thead><tr><th>Collection</th><th>Code</th><th>Design</th><th>Unit</th><th className="num">Price</th><th /></tr></thead>

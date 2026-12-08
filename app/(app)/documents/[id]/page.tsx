@@ -15,6 +15,7 @@ import { Grid, computeAll, fillItems, fromLayout, readItems } from '@/lib/grid';
 import { DOC_INFO, buildDocForOrder, fitToPage, layoutValues } from '@/lib/documents';
 import { nodesToPdf } from '@/lib/exporter';
 import type { Doc, Layout } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 export default function DocumentEditor() {
   const { id } = useParams<{ id: string }>();
@@ -112,11 +113,11 @@ export default function DocumentEditor() {
 }
 
 function ProductPick({ products, onPick, onClose }: { products: any[]; onPick: (p: any) => void; onClose: () => void }) {
-  const [s, setS] = useState('');
+  const [sLive, setS] = useState(''); const s = useDebounced(sLive);
   const list = products.filter((p) => p.active !== false && (!s || `${p.sku} ${p.name} ${p.brand}`.toLowerCase().includes(s.toLowerCase()))).slice(0, 60);
   return (
     <Modal open onClose={onClose} wide title="Add products" footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
-      <Input autoFocus placeholder="Search SKU, name or brand…" value={s} onChange={(e) => setS(e.target.value)} className="mb-3"
+      <Input autoFocus placeholder="Search SKU, name or brand…" value={sLive} onChange={(e) => setS(e.target.value)} className="mb-3"
         onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) { onPick(list[0]); setS(''); } }} />
       <table className="tbl"><thead><tr><th>Brand</th><th>SKU</th><th>Name</th><th className="num">Price</th></tr></thead>
         <tbody>{list.map((p) => <tr key={p.id} className="cursor-pointer" onClick={() => onPick(p)}><td className="text-muted">{p.brand}</td><td className="font-mono text-xs">{p.sku}</td><td>{p.name}</td><td className="num">${(+p.price).toFixed(2)}</td></tr>)}</tbody></table>

@@ -9,6 +9,7 @@ import { assignCustomers, SalesPersonSelect, salesPeople } from '@/components/As
 import { statsFor } from '@/components/Peek';
 import { cls } from '@/lib/utils';
 import type { Customer } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 const NONE = '__none';
 const PAGE = 100;
@@ -17,7 +18,7 @@ const PAGE = 100;
 export default function AssignSalesPeople() {
   const { me, money, settings, audit } = useApp();
   const { customers, sales, profiles, reload, loading } = useData(['customers', 'sales', 'profiles']);
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [groups, setGroups] = useState<string[]>([]);
   const [who, setWho] = useState<string>('');           // '' = everyone, NONE = no sales person, else a profile id
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -103,7 +104,7 @@ export default function AssignSalesPeople() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <Input placeholder="Search name, phone, address…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Input placeholder="Search name, phone, address…" value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <MultiSelect label="Group" options={allGroups.map((g) => ({ value: g, label: g }))} value={groups} onChange={setGroups} />
         <select aria-label="Showing" value={who} onChange={(e) => setWho(e.target.value)} className="h-8 rounded-lg border border-line bg-bg px-2 text-sm">
           <option value="">Everyone’s customers</option>

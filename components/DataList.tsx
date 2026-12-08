@@ -5,6 +5,7 @@ import { useApp } from '@/lib/store';
 import { cls } from '@/lib/utils';
 import { Btn, CardSkeleton, Input, Modal, TableSkeleton } from './ui';
 import { goWithTransition } from '@/lib/viewTransition';
+import { useMedia } from '@/lib/useVirtual';
 import { toast } from './Toast';
 
 export interface Column<T> {
@@ -40,6 +41,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
   const [limit, setLimit] = useState(pageSize);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const more = useRef<HTMLDivElement>(null);
+  const isDesk = useMedia('(min-width: 768px)');   // draw only the layout in use (table or cards), not both
 
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -87,7 +89,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
         </div>
       )}
       {/* table: tablets and computers */}
-      <div className="hidden md:block overflow-x-auto surface">
+      {isDesk && <div className="hidden md:block overflow-x-auto surface">
         <table className="tbl">
           <thead><tr>
             {bulk && <th className="w-8"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={(e) => setSel(e.target.checked ? new Set(shown.map(rowKey)) : new Set())} /></th>}
@@ -111,9 +113,9 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
         </table>
         {loading && !rows.length && <TableSkeleton cols={columns.length} />}
         {!loading && !rows.length && empty}
-      </div>
+      </div>}
       {/* cards: phones */}
-      <div className="md:hidden space-y-2">
+      {!isDesk && <div className="md:hidden space-y-2">
         {shown.map((r) => {
           const id = rowKey(r);
           const [first, ...rest] = columns;
@@ -135,7 +137,7 @@ export function DataList<T>({ rows, columns, rowKey, href, onRowClick, loading, 
         })}
         {loading && !rows.length && <CardSkeleton />}
         {!loading && !rows.length && <div className="surface">{empty}</div>}
-      </div>
+      </div>}
       {shown.length < sorted.length && (
         <div ref={more} className="text-center">
           <Btn onClick={() => setLimit(limit + pageSize)}>Show more ({sorted.length - shown.length} more)</Btn>

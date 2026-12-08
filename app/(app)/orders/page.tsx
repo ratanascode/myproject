@@ -17,6 +17,7 @@ import { OrdersSummary } from '@/components/ListSummaries';
 const FILTER_LABEL: Record<string, string> = { open: 'Open deliveries', late: 'Overdue deliveries', unpaid: 'Unpaid', all: 'All' };
 import { addDays, cls, daysBetween, download, toCSV, today } from '@/lib/utils';
 import type { Doc, Order } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 export default function Page() { return <Suspense><Orders /></Suspense>; }
 
@@ -26,7 +27,7 @@ function Orders() {
   const sp = useSearchParams();
   const hl = sp.get('highlight');
   const [filter, setFilter] = useState(sp.get('filter') || (hl ? 'all' : 'open'));
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [pay, setPay] = useState<Order | null>(null);
   const [view, setView] = useState<Order | null>(null);
   const [docsFor, setDocsFor] = useState<Order | null>(null);
@@ -65,7 +66,7 @@ function Orders() {
         { id: 'summary', label: 'To collect and deliver', size: 'full', node: <OrdersSummary orders={orders} onPick={(f) => { setFilter(f); setViewMode('list'); }} /> },
         { id: 'filters', label: 'Search and filters', size: 'full', node: (<div>
       <div className="flex flex-wrap gap-2 mb-3 items-center">
-        <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Input placeholder={t('search') + '…'} value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="open">Open deliveries</option><option value="late">Overdue deliveries</option><option value="unpaid">Unpaid</option><option value="all">All orders</option>
         </Select>

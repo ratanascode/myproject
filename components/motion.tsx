@@ -54,3 +54,35 @@ export function useFlip(container: React.RefObject<HTMLElement>, deps: any[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 }
+
+/**
+ * A highlight that slides to the chosen option of a tab bar or segmented control.
+ * Put a <span ref={indicator} className="seg-indicator …" /> inside the (position: relative) box;
+ * the chosen option is the child with aria-selected / aria-checked / aria-pressed = true.
+ * Only transform is animated (a FLIP from the old spot and width), so it stays on the GPU.
+ */
+export function useSlidingIndicator(box: React.RefObject<HTMLElement>, indicator: React.RefObject<HTMLElement>, key: unknown) {
+  const prev = useRef<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const b = box.current, i = indicator.current;
+    if (!b || !i) return;
+    const place = (animate: boolean) => {
+      const a = b.querySelector<HTMLElement>('[aria-selected="true"],[aria-checked="true"],[aria-pressed="true"]');
+      if (!a) { i.style.opacity = '0'; prev.current = null; return; }
+      const x = a.offsetLeft, y = a.offsetTop, w = a.offsetWidth, h = a.offsetHeight;
+      i.style.opacity = '1'; i.style.width = `${w}px`; i.style.height = `${h}px`;
+      i.style.transform = `translate(${x}px, ${y}px)`;
+      const p = prev.current;
+      const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (animate && p && w && (p.x !== x || p.w !== w) && !still && i.animate) {
+        i.animate([{ transform: `translate(${p.x}px, ${y}px) scaleX(${p.w / w})` }, { transform: `translate(${x}px, ${y}px) scaleX(1)` }],
+          { duration: 160, easing: 'cubic-bezier(.16, 1, .3, 1)' });
+      }
+      prev.current = { x, w };
+    };
+    place(true);
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}

@@ -20,6 +20,7 @@ import { DisplaySettings } from '@/components/DisplaySettings';
 import { SlidesSettings } from '@/components/SlidesSettings';
 import { AppearanceSettings, BackupSettings, BrandCard, BrandSettings, InstallCard, LayoutSettings } from '@/components/SettingsExtra';
 import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 type TabId = 'me' | 'co';
 type Part = { id: string; title?: string; node: React.ReactNode };
@@ -40,7 +41,7 @@ export default function Settings() {
   const layoutsOk = admin || can('quotations', 'edit');
   const [tab, setTab] = useState<TabId>('me');
   const [open, setOpen] = useState<string[]>([]);
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [more, setMore] = useState(false);
   const [flash, setFlash] = useState('');
 
@@ -106,7 +107,7 @@ export default function Settings() {
       <PageHeader title="Settings" subtitle={admin ? 'Your own choices, and the company’s' : 'Your own choices'}
         actions={<div className="relative w-64 max-w-full">
           <Icon name="search" size={18} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); }} placeholder="Search settings…" aria-label="Search settings" className="pl-9 h-9 rounded-xl" />
+          <Input value={qLive} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ(''); }} placeholder="Search settings…" aria-label="Search settings" className="pl-9 h-9 rounded-xl" />
         </div>} />
       {words.length ? (
         <div className="space-y-3">
@@ -446,11 +447,11 @@ function Targets() {
 function Labels() {
   const { settings, saveSettings, audit } = useApp();
   const [labels, setLabels] = useState(settings.labels || {});
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const keys = Object.keys(DICT).filter((k) => !q || `${k} ${DICT[k].en} ${DICT[k].km}`.toLowerCase().includes(q.toLowerCase()));
   return (
     <Card title="Rename any label (English & Khmer)" actions={<><Btn onClick={() => setLabels({})}>Reset all</Btn><Btn variant="primary" onClick={async () => { await saveSettings({ ...settings, labels }); await audit('edit', 'labels'); toast('Saved'); }}>Save</Btn></>} bodyClass="p-0">
-      <div className="p-3"><Input placeholder="Search labels…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" /></div>
+      <div className="p-3"><Input placeholder="Search labels…" value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" /></div>
       <div className="overflow-x-auto max-h-[65vh]"><table className="tbl"><thead><tr><th>Key</th><th>English</th><th>ខ្មែរ</th></tr></thead>
         <tbody>{keys.map((k) => <tr key={k}><td className="font-mono text-xs text-muted">{k}</td>
           {(['en', 'km'] as const).map((l) => <td key={l} className="p-1"><input className="w-full bg-transparent border border-line rounded px-2 h-7 text-sm" placeholder={DICT[k][l]} value={labels[k]?.[l] || ''} onChange={(e) => setLabels({ ...labels, [k]: { ...labels[k], [l]: e.target.value } })} /></td>)}</tr>)}</tbody></table></div>

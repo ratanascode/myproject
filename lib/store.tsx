@@ -163,38 +163,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setSkin = (k: Skin | null) => { setMySkinS(k); try { if (k) localStorage.setItem('pref:skin', k); else localStorage.removeItem('pref:skin'); } catch {} savePrefs({ skin: k }); };
 
   const currentRate = useMemo(() => rateOn(rates, today()), [rates]);
-  // personal choice > company default (Settings) > built-in default
-  const appearance: Appearance = { ...DEFAULT_APPEARANCE, ...(settings.appearance || {}), ...(myLook || {}) };
-  const setAppearance = (a: Appearance) => { setMyLook(a); try { localStorage.setItem('pref:appearance', JSON.stringify(a)); } catch {} savePrefs({ appearance: a }); };
+  // Stable helpers: they only change when what they read changes, so screens don't redraw for nothing
+  const t = useCallback((k: string) => translate(k, lang, settings.labels), [lang, settings.labels]);
+  const can = useCallback((m: Module, l: Level = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)), [me]);
+  const money = useCallback((usd: number, rate?: number, mode?: CurrencyMode) => {
+    const r = rate ?? currentRate; const md = mode || currency;
+    if (md === 'USD') return fmtUSD(usd);
+    if (md === 'KHR') return fmtKHR(usd * r);
+    return `${fmtUSD(usd)} · ${fmtKHR(usd * r)}`;
+  }, [currentRate, currency]);
 
-  const value: Ctx = {
-    ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance, skin, mySkin, setSkin,
-    setTheme, setLang, setCurrency, setMe,
-    t: (k) => translate(k, lang, settings.labels),
-    can: (m, l = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)),
-    money: (usd, rate, mode) => {
-      const r = rate ?? currentRate; const md = mode || currency;
-      if (md === 'USD') return fmtUSD(usd);
-      if (md === 'KHR') return fmtKHR(usd * r);
-      return `${fmtUSD(usd)} · ${fmtKHR(usd * r)}`;
-    },
-    audit: async (action, entity, entityId, details) => {
-      if (!me) return;
-      await db.insert('audit_log', { user_id: me.id, user_name: me.name, action, entity, entity_id: entityId, details, at: new Date().toISOString() }).catch(() => {});
-    },
-    saveSettings: async (s) => {
-      setSettings(s);
-      const ex = await db.get('settings', 'app');
-      if (ex) await db.update('settings', 'app', { value: s }); else await db.insert('settings', { id: 'app', value: s });
-    },
-    reloadRates: async () => setRates(await db.list('exchange_rates')),
-    savePrefs,
-    signOut: async () => {
-      if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
-      if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
-      cache.clear();
-      setMe(null);
-    },
-  };
+  const value = useMemo<Ctx>(() => {
+    // personal choice > company default (Settings) > built-in default
+    const appearance: Appearance = { ...DEFAULT_APPEARANCE, ...(settings.appearance || {}), ...(myLook || {}) };
+    const setAppearance = (a: Appearance) => { setMyLook(a); try { localStorage.setItem('pref:appearance', JSON.stringify(a)); } catch {} savePrefs({ appearance: a }); };
+    return {
+      ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance, skin, mySkin, setSkin,
+      setTheme, setLang, setCurrency, setMe,
+      t, can, money,
+      audit: async (action, entity, entityId, details) => {
+        if (!me) return;
+        await db.insert('audit_log', { user_id: me.id, user_name: me.name, action, entity, entity_id: entityId, details, at: new Date().toISOString() }).catch(() => {});
+      },
+      saveSettings: async (s) => {
+        setSettings(s);
+        const ex = await db.get('settings', 'app');
+        if (ex) await db.update('settings', 'app', { value: s }); else await db.insert('settings', { id: 'app', value: s });
+      },
+      reloadRates: async () => setRates(await db.list('exchange_rates')),
+      savePrefs,
+      signOut: async () => {
+        if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
+        if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
+        cache.clear();
+        setMe(null);
+      },
+    };
+  }, [ready, me, settings, rates, currentRate, theme, lang, currency, myLook, skin, mySkin, t, can, money, savePrefs]); // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={value}>{children}</C.Provider>;
 }

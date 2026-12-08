@@ -1,8 +1,10 @@
 'use client';
+import { memo } from 'react';
 import { cls } from '@/lib/utils';
 
 /** Tiny trend line. `tone` colours the line; the last point gets a dot. */
-export function Spark({ data, className, tone = 'fg', area = true, label }: { data: number[]; className?: string; tone?: 'fg' | 'ok' | 'warn' | 'bad' | 'muted'; area?: boolean; label?: string }) {
+/** Memoized: redraws only when its numbers change (compared by value), never because a parent re-rendered. */
+export const Spark = memo(function Spark({ data, className, tone = 'fg', area = true, label }: { data: number[]; className?: string; tone?: 'fg' | 'ok' | 'warn' | 'bad' | 'muted'; area?: boolean; label?: string }) {
   const w = 100, h = 30, pad = 2;
   if (!data.length) return null;
   const max = Math.max(...data), min = Math.min(0, ...data);
@@ -16,7 +18,7 @@ export function Spark({ data, className, tone = 'fg', area = true, label }: { da
       <polyline points={line} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="spark-line" pathLength={1} />
     </svg>
   );
-}
+}, (a, b) => a.className === b.className && a.tone === b.tone && a.area === b.area && a.label === b.label && a.data.length === b.data.length && a.data.every((v, k) => v === b.data[k]));
 
 /** Progress ring that fills up when shown. */
 export function Ring({ value, size = 120, stroke = 11, children, tone }: { value: number; size?: number; stroke?: number; children?: React.ReactNode; tone?: 'ok' | 'fg' }) {

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
-import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
+import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Segmented, Select, Tabs } from '@/components/ui';
 import { AddStock, GiveSample, KIND, priceListNames, SampleList, stockLabel, StockRow, stockStatus, useSamples, withoutBook } from '@/components/Samples';
 import * as XLSX from 'xlsx';
 import { today } from '@/lib/utils';
@@ -12,20 +12,21 @@ import type { SampleKind } from '@/lib/types';
 import { SampleImport } from '@/components/SampleImport';
 import { SampleReport } from '@/components/SampleReport';
 import { EditStock } from '@/components/SampleEdit';
+import { useDebounced } from '@/lib/useDebounced';
 
 export default function SamplesPage() {
   const { can, money } = useApp();
   const { customers, collections, products, sales } = useData(['customers', 'collections', 'products', 'sales']);
   const { samples, stock, missing } = useSamples();
   const [tab, setTab] = useState('out');
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [kinds, setKinds] = useState<string[]>([]);
   const [status, setStatus] = useState('out');
   const [give, setGive] = useState<null | { customerId?: string; collectionId?: string; kind?: SampleKind }>(null);
   const [add, setAdd] = useState(false);
   const [imp, setImp] = useState(false);
   const [show, setShow] = useState<'current' | 'disc' | 'all'>('current');
-  const [sq, setSq] = useState('');
+  const [sqLive, setSq] = useState(''); const sq = useDebounced(sqLive);
   const [editSt, setEditSt] = useState<null | typeof stock[number]>(null);
   const [covCol, setCovCol] = useState('');
   useEffect(() => { const p = new URLSearchParams(location.search); if (p.get('tab')) setTab(p.get('tab')!); if (p.get('c')) setCovCol(p.get('c')!); if (p.get('filter') === 'overdue') { setTab('out'); setStatus('overdue'); } }, []);
@@ -71,7 +72,7 @@ export default function SamplesPage() {
 
       {tab === 'out' && <>
         <div className="flex flex-wrap gap-2 mb-3 items-center">
-          <Input placeholder="Search customer, collection, brand, note or date…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+          <Input placeholder="Search customer, collection, brand, note or date…" value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
           <MultiSelect label="Type" value={kinds} onChange={setKinds} options={[{ value: 'book', label: 'Sample book' }, { value: 'hanger', label: 'Hanger' }]} />
           <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="out">With customer</option><option value="overdue">Return overdue</option><option value="returned">Returned</option><option value="lost">Lost</option><option value="all">All</option></Select>
         </div>
@@ -80,10 +81,8 @@ export default function SamplesPage() {
 
       {tab === 'stock' && <>
         <div className="flex flex-wrap gap-2 mb-3 items-center">
-          <Input placeholder="Search collection or brand…" value={sq} onChange={(e) => setSq(e.target.value)} className="max-w-xs" aria-label="Search stock" />
-          <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg border border-line bg-bg overflow-hidden">
-            {([['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)} className={show === k ? 'h-9 px-3 text-sm bg-brand text-brandfg font-medium' : 'h-9 px-3 text-sm text-muted hover:text-fg hover:bg-panel'}>{l}</button>)}
-          </div>
+          <Input placeholder="Search collection or brand…" value={sqLive} onChange={(e) => setSq(e.target.value)} className="max-w-xs" aria-label="Search stock" />
+          <Segmented<typeof show> label="Show" value={show} onChange={setShow} options={[['current', `Current (${stock.length - discN})`], ['disc', `Discontinued (${discN})`], ['all', `All (${stock.length})`]] as const} />
           <Btn onClick={exportStock}>Excel</Btn>
           <span className="text-xs text-muted">Discontinued = the collection’s name isn’t on your price list, or marked with “Discon.”{onList.size ? '' : ' (no price list yet, so nothing is discontinued automatically)'}</span>
         </div>

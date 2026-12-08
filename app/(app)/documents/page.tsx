@@ -8,13 +8,14 @@ import { DOC_INFO } from '@/lib/documents';
 import { Badge, Btn, Denied, Empty, Input, PageHeader, Tabs } from '@/components/ui';
 import { DataList } from '@/components/DataList';
 import type { Doc } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 export default function Documents() {
   const { t, can, money } = useApp();
   const { customers, orders } = useData(['customers', 'orders']);
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [kind, setKind] = useState('all');
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   useEffect(() => { db.all<Doc>('documents', 15_000).then(setDocs).catch(() => setDocs([])); }, []);
   if (!can('orders')) return <Denied />;
   const cname = new Map(customers.map((c) => [c.id, c.name]));
@@ -28,7 +29,7 @@ export default function Documents() {
     <div>
       <PageHeader title={t('documents')} subtitle="Invoices, delivery notes and receipts" actions={<Link href="/orders"><Btn>Go to orders</Btn></Link>} />
       <Tabs value={kind} onChange={setKind} tabs={[{ id: 'all', label: t('all') }, { id: 'invoice', label: 'Invoices' }, { id: 'delivery_note', label: 'Delivery notes' }, { id: 'receipt', label: 'Receipts' }]} />
-      <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs mb-3" />
+      <Input placeholder={t('search') + '…'} value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs mb-3" />
       <DataList rows={rows} rowKey={(d) => d.id} loading={docs === null} href={(d) => `/documents/${d.id}`} initialSort={{ key: 'date', dir: -1 }}
         columns={[
           { key: 'number', label: 'No.', sort: (d) => d.number, render: (d) => <span className="font-medium">{d.number}</span> },

@@ -12,6 +12,7 @@ import { toast } from '@/components/Toast';
 import { deleteWithUndo } from '@/lib/undo';
 import { download, rateOn, toCSV } from '@/lib/utils';
 import type { Sale } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 export default function Page() { return <Suspense><SalesRecords /></Suspense>; }
 
@@ -19,7 +20,7 @@ function SalesRecords() {
   const sp = useSearchParams();
   const { t, can, money, me, audit, rates } = useApp();
   const { sales, customers, profiles, loading } = useData(['sales', 'customers', 'profiles']);
-  const [q, setQ] = useState(sp.get('q') || '');
+  const [qLive, setQ] = useState(sp.get('q') || ''); const q = useDebounced(qLive);
   const [brands, setBrands] = useState<string[]>(sp.get('brand') ? [sp.get('brand')!] : []);
   const [from, setFrom] = useState(sp.get('from') || '');
   const [to, setTo] = useState(sp.get('to') || '');
@@ -53,7 +54,7 @@ function SalesRecords() {
       <PageHeader title={t('sales_records')} subtitle={`${rows.length.toLocaleString()} lines · ${invoices.toLocaleString()} invoices · ${money(total)}`}
         actions={<>{can('import', 'create') && <LiveLinkChip />}{(can('import', 'create') || me?.role === 'admin') && <Link href="/import/pdf"><Btn title="Record invoices you made by hand">⤒ Invoices from PDF</Btn></Link>}{(can('import', 'export') || can('customers', 'export')) && <Btn onClick={() => exportCsv(rows)}>{t('export')} CSV</Btn>}</>} />
       <div className="flex flex-wrap gap-2 mb-3 items-center">
-        <Input placeholder="Search invoice, customer, product…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Input placeholder="Search invoice, customer, product…" value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <MultiSelect label={t('brand')} value={brands} onChange={setBrands} options={allBrands.map((b) => ({ value: b, label: b }))} />
         <Input type="date" aria-label="From" value={from} onChange={(e) => { setFrom(e.target.value); setMonth(''); }} className="!w-[150px]" />
         <span className="text-muted text-sm">→</span>

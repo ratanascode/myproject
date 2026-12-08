@@ -1,6 +1,7 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CARD_BGS } from '@/lib/postcardStyles';
 import { LogoUpload } from '@/components/LogoUpload';
 import { imageToDataUrl } from '@/lib/image';
@@ -47,9 +48,22 @@ function Postcards() {
 
   const years = Array.from(new Set(sales.map((s) => +s.date.slice(0, 4)))).sort();
   const allBrands = Array.from(new Set(sales.map((s) => s.brand))).sort();
-  const targets = (sel.length ? customers.filter((c) => sel.includes(c.id)) : customers).slice(0, 60);
+  // The cards are drawn from a deferred copy of the settings: typing a message or picking months stays
+  // instant, and the 60 previews catch up in the background.
+  const inputs = useMemo(() => ({ sel, brands, m1, m2, ya, yb, message, cur, show, bg }), [sel, brands, m1, m2, ya, yb, message, cur, show, bg]);
+  const di = useDeferredValue(inputs);
+  const stale = di !== inputs;
+  const targets = useMemo(() => (di.sel.length ? customers.filter((c) => di.sel.includes(c.id)) : customers).slice(0, 60), [di.sel, customers]);
+  // the print copies are only built while printing
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener('beforeprint', before); window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
 
-  const cards = useMemo(() => targets.map((c) => {
+  const cards = useMemo(() => { const { brands, m1, m2, ya, yb, message, cur, show, bg } = di; return targets.map((c) => {
     const cs = sales.filter((s) => s.customer_id === c.id && (!brands.length || brands.includes(s.brand)) && +s.date.slice(5, 7) >= m1 && +s.date.slice(5, 7) <= m2);
     const yr = (y: number) => cs.filter((s) => s.date.startsWith(String(y)));
     const A = yr(ya), B = yr(yb);
@@ -69,7 +83,7 @@ function Postcards() {
       logo: companyLogo || null, customerLogo: c.logo || null, bg,
     };
     return { c, d };
-  }), [targets, sales, brands, m1, m2, ya, yb, message, cur, show, currentRate, settings.company.name, companyLogo, bg]);
+  }); }, [targets, sales, di, currentRate, settings.company.name, companyLogo]);
 
   if (!can('postcards')) return <Denied />;
   const canExport = can('postcards', 'export');
@@ -100,7 +114,7 @@ function Postcards() {
     <div>
       <PageHeader title={t('postcards')} subtitle={`${cards.length} card(s) · A6 (148 × 105 mm)`}
         actions={canExport && <>
-          <Btn onClick={() => window.print()}>{t('print')}</Btn>
+          <Btn onClick={() => { flushSync(() => setPrinting(true)); window.print(); }}>{t('print')}</Btn>
           <Btn variant="primary" onClick={pdfAll} disabled={!!busy || !cards.length}>{busy || `PDF (${cards.length})`}</Btn>
         </>} />
       <div className="no-print grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
@@ -144,11 +158,11 @@ function Postcards() {
             <button className="text-xs underline text-muted hover:text-fg" onClick={() => setMessage(t('thank_you'))}>Use the default thank-you ({t('thank_you')})</button>
           </StudioSection>
         </aside>
-        <div className="studio-grid rounded-[var(--radius)] border border-line/70 min-w-0 px-4 py-8 sm:px-8 sm:py-12 flex flex-wrap justify-center content-start gap-x-10 gap-y-12 min-h-[60vh]" aria-label="Postcard previews">
+        <div aria-busy={stale} className="studio-grid rounded-[var(--radius)] border border-line/70 min-w-0 px-4 py-8 sm:px-8 sm:py-12 flex flex-wrap justify-center content-start gap-x-10 gap-y-12 min-h-[60vh]" aria-label="Postcard previews">
           {loading && <div className="skeleton card-elev" style={{ width: '148mm', maxWidth: '100%', height: '105mm' }} />}
           {!loading && !cards.length && <p className="self-center text-sm text-muted">No customers to make postcards for yet.</p>}
           {cards.map(({ c, d }) => (
-            <figure key={c.id} className="space-y-3 max-w-full flex flex-col items-center">
+            <figure key={c.id} className="cv-card space-y-3 max-w-full flex flex-col items-center">
               <div className="overflow-x-auto max-w-full p-3 -m-3"><div className="card-elev rounded-[3px] w-max"><Postcard d={d} ref={(n) => { refs.current[c.id] = n; }} /></div></div>
               <figcaption className="text-xs text-muted">{c.name}</figcaption>
               {canExport && <div className="flex flex-wrap justify-center gap-2">
@@ -170,9 +184,9 @@ function Postcards() {
         try { await saveCustomerLogo(logoFor, await imageToDataUrl(f, 360)); } catch (err: any) { toast(err.message || 'Could not use that image.', 'bad'); }
       }} />
       {/* print layout: one card per A4 half, cut lines */}
-      <div className="hidden print-postcards">
+      {printing && <div className="hidden print-postcards">
         {cards.map(({ c, d }) => <div key={c.id} style={{ breakInside: 'avoid', margin: '10mm auto', width: '148mm' }}><Postcard d={d} /></div>)}
-      </div>
+      </div>}
       {share && (
         <Modal open onClose={() => setShare(null)} title={`Share · ${share.c.name}`}>
           <div className="space-y-3">

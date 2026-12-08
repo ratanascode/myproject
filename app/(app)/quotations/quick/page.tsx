@@ -16,6 +16,7 @@ import type { Colour, Customer, GroupPrice, Layout, Product, Quotation } from '@
 import { DiscountPct } from '@/components/DiscountPct';
 import { colourLabel, coloursText, designLabel, lineCode } from '@/lib/catalog';
 import { Swatch } from '@/components/Swatch';
+import { useDebounced } from '@/lib/useDebounced';
 
 interface Line { p: Product; qty: number; price: number; colour?: Colour }
 
@@ -28,8 +29,8 @@ function QuickQuote() {
   const { customers, products, profiles, quotations, sales, collections, reload } = useData(['customers', 'products', 'profiles', 'quotations', 'sales', 'collections']);
   const [step, setStep] = useState(sp.get('customer') ? 2 : 1);
   const [cid, setCid] = useState(sp.get('customer') || '');
-  const [cq, setCq] = useState('');
-  const [pq, setPq] = useState('');
+  const [cqLive, setCq] = useState(''); const cq = useDebounced(cqLive);
+  const [pqLive, setPq] = useState(''); const pq = useDebounced(pqLive);
   const [lines, setLines] = useState<Line[]>([]);
   const [pct, setPct] = useState(0);   // discount off the retail price, the same on every line
   // the design new quotations use: does it have a VAT line?
@@ -113,7 +114,7 @@ function QuickQuote() {
 
       {step === 1 && (
         <div className="space-y-3">
-          <Input autoFocus placeholder="Search customer name or phone…" value={cq} onChange={(e) => setCq(e.target.value)} className="h-11 text-base" />
+          <Input autoFocus placeholder="Search customer name or phone…" value={cqLive} onChange={(e) => setCq(e.target.value)} className="h-11 text-base" />
           <div className="surface divide-y divide-line overflow-hidden">
             {customers.filter((x) => !cq || `${x.name} ${x.company} ${x.phone}`.toLowerCase().includes(cq.toLowerCase())).slice(0, 30).map((x) => (
               <button key={x.id} onClick={() => { setCid(x.id); setStep(2); }} className="w-full text-left px-4 py-3 hover:bg-panel flex items-center gap-3">
@@ -129,7 +130,7 @@ function QuickQuote() {
       {step === 2 && c && (
         <div className="space-y-3">
           <div className="surface px-4 py-3 flex items-center justify-between gap-2 text-sm"><span>For <b>{c.name}</b></span><button className="underline text-muted" onClick={() => setStep(1)}>Change</button></div>
-          <Input autoFocus placeholder="Search product, code or brand…" value={pq} onChange={(e) => setPq(e.target.value)} className="h-11 text-base" />
+          <Input autoFocus placeholder="Search product, code or brand…" value={pqLive} onChange={(e) => setPq(e.target.value)} className="h-11 text-base" />
           {!pq && bought.size > 0 && <p className="text-xs text-muted">Products {c.name} bought before:</p>}
           <div className="surface divide-y divide-line overflow-hidden">
             {plist.map((p) => {
@@ -191,7 +192,7 @@ function QuickQuote() {
 
       {/* sticky bottom bar */}
       {step > 1 && (
-        <div className="fixed inset-x-0 z-30 border-t border-line/70 bg-bg/95 backdrop-blur px-4 py-3 md:pl-[calc(14rem+1rem)]" style={{ bottom: 'var(--bottom-nav, 0px)' }}>
+        <div className="fixed inset-x-0 z-30 border-t border-line/70 bg-bg px-4 py-3 md:pl-[calc(14rem+1rem)]" style={{ bottom: 'var(--bottom-nav, 0px)' }}>
           <div className="max-w-xl mx-auto flex items-center gap-3">
             <div className="flex-1 min-w-0 text-sm"><div className="font-semibold tabular-nums">{money(total)}</div><div className="text-xs text-muted">{lines.length} item{lines.length === 1 ? '' : 's'}{hasVat && settings.quote.vat_pct > 0 ? ' · incl. VAT' : ''}</div></div>
             {step === 2 && <Btn variant="primary" className="h-11 px-5" disabled={!lines.length} onClick={() => setStep(3)}>Review →</Btn>}

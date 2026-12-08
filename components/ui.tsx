@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { cls } from '@/lib/utils';
+import { useSlidingIndicator } from './motion';
 
 export const Btn = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'ghost' | 'danger' }>(function Btn({ variant = 'default', className, ...p }, ref) {
   return (
@@ -128,7 +130,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="backdrop-in fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 overflow-y-auto no-print" onMouseDown={onClose}>
+    <div className="backdrop-in fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto no-print" onMouseDown={onClose}>
       <div className={cls('modal-in surface w-full !shadow-2xl my-6', wide ? 'max-w-4xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h3 className="font-medium">{title}</h3>
@@ -317,12 +319,38 @@ export function Arrow({ v }: { v: number | null }) {
   return v > 0 ? <span className="text-ok">▲</span> : <span className="text-bad">▼</span>;
 }
 
-export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: React.ReactNode }[]; value: string; onChange: (id: string) => void }) {
+/**
+ * A <select> that builds its full option list only when it is about to open (focus or press).
+ * Until then it holds just the chosen option, so long tables with a drop-down per row stay light.
+ */
+export function LazySelect({ current, options, ...p }: { current: React.ReactNode; options: () => React.ReactNode } & React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const [open, setOpen] = useState(false);
+  const wake = () => { if (!open) flushSync(() => setOpen(true)); };
+  return <select {...p} onFocus={(e) => { wake(); p.onFocus?.(e); }} onPointerDown={(e) => { wake(); p.onPointerDown?.(e); }}>{open ? options() : current}</select>;
+}
+
+/** A small segmented control (radio buttons) with a sliding highlight. */
+export function Segmented<V extends string>({ label, value, onChange, options, size = 'md' }: { label: string; value: V; onChange: (v: V) => void; options: readonly (readonly [V, React.ReactNode])[]; size?: 'sm' | 'md' }) {
+  const box = useRef<HTMLDivElement>(null), ind = useRef<HTMLSpanElement>(null);
+  useSlidingIndicator(box, ind, value);
   return (
-    <div role="tablist" className="no-print mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-line/70 bg-bg/85 backdrop-blur p-1 shadow-sm">
+    <div ref={box} role="radiogroup" aria-label={label} className="relative inline-flex rounded-lg border border-line bg-bg overflow-hidden">
+      <span ref={ind} aria-hidden="true" className="seg-indicator bg-brand" />
+      {options.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => onChange(k)}
+        className={cls('btn-fx relative z-[1] px-3 text-sm whitespace-nowrap', size === 'sm' ? 'h-[32px] text-[13px]' : 'h-9', value === k ? 'text-brandfg font-medium' : 'text-muted hover:text-fg hover:bg-panel')}>{l}</button>)}
+    </div>
+  );
+}
+
+export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: React.ReactNode }[]; value: string; onChange: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null), ind = useRef<HTMLSpanElement>(null);
+  useSlidingIndicator(box, ind, value);
+  return (
+    <div ref={box} role="tablist" className="no-print relative mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl border border-line/70 bg-bg p-1 shadow-sm">
+      <span ref={ind} aria-hidden="true" className="seg-indicator rounded-lg bg-brand shadow-sm" />
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={cls('btn-fx px-3 h-8 rounded-lg text-sm whitespace-nowrap', value === t.id ? 'bg-brand text-brandfg font-medium shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>{t.label}</button>
+          className={cls('btn-fx relative z-[1] px-3 h-8 rounded-lg text-sm whitespace-nowrap', value === t.id ? 'text-brandfg font-medium' : 'text-muted hover:text-fg hover:bg-panel')}>{t.label}</button>
       ))}
     </div>
   );

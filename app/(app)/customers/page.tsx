@@ -21,6 +21,7 @@ import { statsFor } from '@/components/Peek';
 import { HEALTH_INFO, Health } from '@/lib/insights';
 import { goWithTransition, plainClick } from '@/lib/viewTransition';
 import { useRouter } from 'next/navigation';
+import { useDebounced } from '@/lib/useDebounced';
 
 const COLS = ['name', 'health', 'trend', 'company', 'contact_person', 'phone', 'telegram', 'group', 'sales_person', 'payment_terms', 'credit_limit', 'tags', 'ytd', 'last_order'] as const;
 type Col = typeof COLS[number];
@@ -35,7 +36,7 @@ export default function Customers() {
   const [health, setHealth] = useState<string[]>([]);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [galleryLimit, setGalleryLimit] = useState(60);
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [groups, setGroups] = useState<string[]>([]);
   const [people, setPeople] = useState<string[]>([]);
   const [onlyInactive, setOnlyInactive] = useState(false);
@@ -113,7 +114,7 @@ export default function Customers() {
           {can('customers', 'create') && <Btn variant="primary" onClick={() => setForm(true)}>+ {t('new')}</Btn>}
         </>} />
       <div className="flex flex-wrap gap-2 mb-4 items-center">
-        <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Input placeholder={t('search') + '…'} value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <MultiSelect label={t('group')} options={allGroups.map((g) => ({ value: g, label: g }))} value={groups} onChange={setGroups} />
         {me?.role === 'admin' && <MultiSelect label={t('sales_person')} options={[{ value: '__none', label: 'No sales person' }, ...profiles.map((p) => ({ value: p.id, label: p.name }))]} value={people} onChange={setPeople} />}
         <MultiSelect label="Health" options={HEALTHS.map((h) => ({ value: h, label: HEALTH_INFO[h].label }))} value={health} onChange={setHealth} />

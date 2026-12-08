@@ -16,12 +16,13 @@ import { celebrate } from '@/components/Celebrate';
 import { deleteWithUndo } from '@/lib/undo';
 import { download, toCSV, today } from '@/lib/utils';
 import type { Quotation } from '@/lib/types';
+import { useDebounced } from '@/lib/useDebounced';
 
 
 export default function Quotations() {
   const { t, can, money, me, audit } = useApp();
   const { quotations, customers, profiles, loading } = useData(['quotations', 'customers', 'profiles']);
-  const [q, setQ] = useState('');
+  const [qLive, setQ] = useState(''); const q = useDebounced(qLive);
   const [status, setStatus] = useState('');
   const [person, setPerson] = useState('');
   const [view, setView] = useViewMode('quotations');
@@ -52,7 +53,7 @@ export default function Quotations() {
         { id: 'pipeline', label: 'Pipeline', size: 'full', node: <PipelineStrip quotations={quotations} onPick={(st) => { setStatus(st); setView('list'); }} /> },
         { id: 'filters', label: 'Search and filters', size: 'full', node: (<div>
       <div className="flex flex-wrap gap-2 mb-3 items-center">
-        <Input placeholder={t('search') + '…'} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+        <Input placeholder={t('search') + '…'} value={qLive} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           <option value="">{t('status')}: {t('all')}</option>{['draft', 'sent', 'accepted', 'rejected', 'converted', 'expired'].map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
