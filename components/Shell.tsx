@@ -97,6 +97,14 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   }, [ready, me?.id, L.menu?.start]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleCollapsed = () => setCollapsed((c) => { try { localStorage.setItem('pref:sidebar', c ? 'open' : 'collapsed'); } catch {} return !c; });
 
+  // The phone menu's real height (taller on iPhones with a home bar), so bars that sit on top of it are never hidden under it.
+  const navRef = React.useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = navRef.current; if (!el) return;
+    const put = () => document.documentElement.style.setProperty('--bottom-nav', `${el.offsetHeight}px`);
+    put(); const ro = new ResizeObserver(put); ro.observe(el, { box: 'border-box' }); window.addEventListener('resize', put);
+    return () => { ro.disconnect(); window.removeEventListener('resize', put); };
+  }, [ready, !!me]);   // the menu appears once loading is done
   if (!ready || !me) return <div className="min-h-screen p-6 md:p-10 max-w-6xl mx-auto"><PageSkeleton kpis rows={8} /></div>;
 
   const items = NAV.filter((n) => n.key === 'settings' || can(n.mod, 'view'));
@@ -167,6 +175,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     </button>
   );
 
+
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
@@ -225,7 +234,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1 min-w-0 p-4 pb-24 md:p-6 lg:p-8 flex flex-col"><EditBar /><LiveLinkWatcher /><div className="flex-1 min-w-0">{children}</div><Copyright className="mt-12 pt-4 border-t border-line/50 text-center" /></main>
 
-      <nav className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
+      <nav ref={navRef} className="no-print md:hidden fixed inset-x-0 bottom-0 z-30 bg-bg/95 backdrop-blur border-t border-line/70 flex pb-[env(safe-area-inset-bottom,0px)]" aria-label="Main">
         {tabs.map((n) => (
           <Link key={n.href} href={n.href} className={cls('flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors', active(n.href) ? 'text-fg font-semibold' : 'text-muted')}>
             <span className={cls('h-7 w-12 grid place-items-center rounded-full transition-colors', active(n.href) && 'bg-soft text-brand')}><Icon name={n.icon} filled={active(n.href)} size={22} className={active(n.href) ? 'icon-pop' : ''} /></span>

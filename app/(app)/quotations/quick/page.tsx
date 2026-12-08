@@ -191,7 +191,7 @@ function QuickQuote() {
 
       {/* sticky bottom bar */}
       {step > 1 && (
-        <div className="fixed inset-x-0 bottom-[60px] md:bottom-0 z-30 border-t border-line/70 bg-bg/95 backdrop-blur px-4 py-3 md:pl-[calc(14rem+1rem)]">
+        <div className="fixed inset-x-0 z-30 border-t border-line/70 bg-bg/95 backdrop-blur px-4 py-3 md:pl-[calc(14rem+1rem)]" style={{ bottom: 'var(--bottom-nav, 0px)' }}>
           <div className="max-w-xl mx-auto flex items-center gap-3">
             <div className="flex-1 min-w-0 text-sm"><div className="font-semibold tabular-nums">{money(total)}</div><div className="text-xs text-muted">{lines.length} item{lines.length === 1 ? '' : 's'}{hasVat && settings.quote.vat_pct > 0 ? ' · incl. VAT' : ''}</div></div>
             {step === 2 && <Btn variant="primary" className="h-11 px-5" disabled={!lines.length} onClick={() => setStep(3)}>Review →</Btn>}
