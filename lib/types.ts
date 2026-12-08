@@ -56,6 +56,7 @@ export interface Customer {
 }
 
 export interface Product {
+  created_at?: string;
   id: string;
   brand: string;
   sku: string;

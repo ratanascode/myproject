@@ -2,19 +2,23 @@
 import { toast } from '@/components/Toast';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
-import { db } from '@/lib/db';
+import { db, uid } from '@/lib/db';
+import { importPriceList, norm, type PriceRow } from '@/lib/priceList';
+import { launchOf, useName } from '@/lib/catalog';
 import { extractPdfRows, parsePrice, PdfRow } from '@/lib/pdfTable';
 import { Badge, Btn, Card, Field, Input, Select } from '@/components/ui';
 import { cls } from '@/lib/utils';
 import type { ImportTemplate, Product } from '@/lib/types';
 
 const PFIELDS = [
-  { k: '', label: '— ignore —' }, { k: 'brand', label: 'Brand' }, { k: 'sku', label: 'SKU / Code' }, { k: 'name', label: 'Product name' },
+  { k: '', label: '— ignore —' }, { k: 'brand', label: 'Brand' }, { k: 'collection', label: 'Collection' }, { k: 'collection_code', label: 'Collection code' },
+  { k: 'sku', label: 'Design code / SKU' }, { k: 'name', label: 'Design / product name' }, { k: 'use', label: 'Use / category' }, { k: 'launch', label: 'Launch' },
   { k: 'description', label: 'Description' }, { k: 'unit', label: 'Unit' }, { k: 'price', label: 'Price' }, { k: 'cost', label: 'Cost' },
 ];
 const SYN: Record<string, string[]> = {
-  sku: ['sku', 'code', 'item code', 'item no', 'ref', 'barcode', 'លេខកូដ'], name: ['product', 'name', 'item', 'product name', 'description', 'ឈ្មោះ'],
-  unit: ['unit', 'uom', 'pack', 'ឯកតា'], price: ['price', 'unit price', 'selling price', 'wholesale', 'តម្លៃ'], cost: ['cost', 'buying'], brand: ['brand', 'ម៉ាក'],
+  sku: ['sku', 'code', 'item code', 'item no', 'ref', 'barcode', 'design id', 'material design id', 'design code', 'លេខកូដ'], name: ['product', 'name', 'item', 'product name', 'description', 'design', 'design name', 'ឈ្មោះ'],
+  unit: ['unit', 'uom', 'pack', 'ឯកតា'], price: ['price', 'unit price', 'selling price', 'wholesale', 'retail price', 'retail', 'តម្លៃ'], cost: ['cost', 'buying'], brand: ['brand', 'ម៉ាក'],
+  collection: ['collection', 'sample book', 'range'], collection_code: ['collection id', 'material collection id', 'collection code'], use: ['category', 'use', 'usage', 'type'], launch: ['launch', 'launch date', 'launched'],
 };
 
 type R = PdfRow & { skip: boolean };
@@ -33,6 +37,8 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
   const [markRemoved, setMarkRemoved] = useState(true);
   const [tpls, setTpls] = useState<ImportTemplate[]>([]);
   const [usedOcr, setUsedOcr] = useState(false);
+  const [unit, setUnit] = useState('m');
+  const [busy, setBusy] = useState(false);
   useEffect(() => { db.list<ImportTemplate>('import_templates', { kind: 'products_pdf' }).then(setTpls); }, []);
 
   async function read() {
@@ -55,6 +61,13 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
         const skuCol = idx.find((i) => score(i, (s) => /^[A-Z0-9][A-Z0-9\-_/.]{2,}$/i.test(s.trim()) && /\d/.test(s)) > body.length * 0.4);
         const nameCol = idx.filter((i) => i !== skuCol && i !== priceCol).sort((a, b) => body.reduce((x, r) => x + (r.cells[b] || '').length, 0) - body.reduce((x, r) => x + (r.cells[a] || '').length, 0))[0];
         if (priceCol !== undefined) m[priceCol] = 'price'; if (skuCol !== undefined) m[skuCol] = 'sku'; if (nameCol !== undefined) m[nameCol] = 'name';
+      }
+      if (m.includes('collection') && (!m.includes('sku') || !m.includes('collection_code'))) {
+        const body = res.rows.filter((r) => !r.heading);
+        const codeCols = Array.from({ length: res.ncols }, (_, i) => i).filter((i) => !m[i] && body.filter((r) => /^[A-Z]{0,3}\d{3,}[A-Z0-9-]*$/i.test((r.cells[i] || '').trim())).length > body.length * 0.4)
+          .map((i) => ({ i, distinct: new Set(body.map((r) => (r.cells[i] || '').trim())).size })).sort((a, b) => b.distinct - a.distinct);
+        if (!m.includes('sku') && codeCols[0]) m[codeCols.shift()!.i] = 'sku';
+        if (!m.includes('collection_code') && codeCols[0]) m[codeCols[0].i] = 'collection_code';
       }
       setNcols(res.ncols); setMap(m);
       setRows(res.rows.map((r) => ({ ...r, skip: false })));
@@ -81,7 +94,8 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
       if (r.heading && headingBrand) { const h = r.cells[0].trim(); if (h.length > 1 && h.length < 40 && !/page|\d+\s*\/\s*\d+|^\d+$/i.test(h)) brand = h; }
       const get = (k: string) => { const i = map.indexOf(k); return i >= 0 ? (r.cells[i] || '').trim() : ''; };
       const p: Partial<Product> = { brand: get('brand') || brand || 'Unbranded', sku: get('sku'), name: get('name'), description: get('description'), unit: get('unit'), price: parsePrice(get('price')) ?? 0, cost: map.includes('cost') ? parsePrice(get('cost')) : undefined };
-      if (!p.sku) p.sku = (p.brand!.slice(0, 3).toUpperCase() + '-' + p.name!.replace(/\W+/g, '').slice(0, 10)).toUpperCase();
+      if (!p.sku && !map.includes('collection')) p.sku = (p.brand!.slice(0, 3).toUpperCase() + '-' + p.name!.replace(/\W+/g, '').slice(0, 10)).toUpperCase();
+      (p as any).collection = get('collection'); (p as any).collection_code = get('collection_code'); (p as any).use = get('use'); (p as any).launch = get('launch');
       out.push({ idx, p, skip: r.skip || autoSkip(r) });
     });
     return out;
@@ -94,7 +108,7 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
     const newP: Partial<Product>[] = [], changed: { old: Product; p: Partial<Product> }[] = [], same: Partial<Product>[] = [];
     const seen = new Set<string>();
     good.forEach(({ p }) => {
-      const ex = bySku.get(p.sku!.toLowerCase()); seen.add(p.sku!.toLowerCase());
+      const ex = p.sku ? bySku.get(p.sku.toLowerCase()) : undefined; seen.add((p.sku || '').toLowerCase());
       if (!ex) newP.push(p); else if (Math.abs(ex.price - (p.price || 0)) > 0.0001 || (p.cost != null && ex.cost !== p.cost) || ex.name !== p.name || ex.active === false) changed.push({ old: ex, p }); else same.push(p);
     });
     const brandsIn = new Set(good.map((g) => g.p.brand));
@@ -117,6 +131,38 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
     onDone();
   }
 
+  // a price list with a Collection column goes into Brand → Collection → Design, like the Excel price list import
+  const catalogue = map.includes('collection');
+  const cat = useMemo(() => {
+    if (!catalogue) return null;
+    const list: PriceRow[] = good.map(({ p }) => {
+      const x = p as any;
+      return { brand: String(p.brand || '').trim(), collection: String(x.collection || p.name || '').trim(), design: String(p.name || '').trim(), code: p.sku || '', collection_code: x.collection_code || '',
+        use: useName(x.use), price: p.price ?? null, unit: p.unit || unit, cost: p.cost ?? null, launch: launchOf(x.launch) };
+    }).filter((r) => r.design && r.brand);
+    const looseN = new Map<string, number>();
+    existing.filter((p) => !p.collection_id).forEach((p) => looseN.set(norm(p.name), (looseN.get(norm(p.name)) || 0) + 1));
+    let adopt = 0, copies = 0;
+    new Set(list.map((r) => norm(r.design))).forEach((n) => { const c = looseN.get(n) || 0; if (c) { adopt++; copies += c - 1; } });
+    return { list, cols: new Set(list.map((r) => norm(r.brand) + '|' + norm(r.collection))).size, designs: new Set(list.map((r) => norm(r.brand) + '|' + norm(r.collection) + '|' + norm(r.design))).size,
+      brands: new Set(list.map((r) => norm(r.brand))).size, adopt, copies, loose: existing.filter((p) => !p.collection_id).length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogue, good, existing, unit]);
+
+  async function applyCatalogue() {
+    if (!cat || busy) return;
+    setBusy(true);
+    const created: string[] = [], backup: any[] = [], id = uid();
+    try {
+      const res = await importPriceList(cat.list, created, backup);
+      await db.insert('imports', { id, filename: file!.name, kind: 'products', uploaded_by: me!.id, uploaded_by_name: me!.name, row_count: cat.list.length, created_ids: created, backup, created_at: new Date().toISOString() });
+      await audit('import', 'products_pdf', id, `${file!.name}: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} updated, ${res.adopted} moved into collections, ${res.merged} copies merged`);
+      toast(`Price list imported: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} updated${res.adopted ? ` (${res.adopted} moved into their collection${res.merged ? `, ${res.merged} copies merged` : ''})` : ''}. Undo it in Data Import → Import history.`, 'ok', { life: 12000 });
+      onDone();
+    } catch (e: any) { toast('Import stopped: ' + (e?.message || e) + '. Anything already saved can be undone in Data Import → Import history.', 'bad', { life: 12000 }); }
+    finally { setBusy(false); }
+  }
+
   const editCell = (ri: number, ci: number, v: string) => setRows((rs) => rs!.map((r, i) => i === ri ? { ...r, cells: r.cells.map((c, j) => (j === ci ? v : c)) } : r));
 
   return (
@@ -137,6 +183,7 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
           <div className="flex flex-wrap gap-4 mb-3 text-sm items-center">
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={headingBrand} onChange={(e) => setHeadingBrand(e.target.checked)} />Single-text lines are brand headings</label>
             <span className="flex items-center gap-1.5">Default brand <Input className="w-40" value={defaultBrand} onChange={(e) => setDefaultBrand(e.target.value)} /></span>
+            {catalogue && <span className="flex items-center gap-1.5">Unit (when the PDF has none) <Input className="w-20" value={unit} onChange={(e) => setUnit(e.target.value)} /></span>}
             <span className="text-muted">{good.length} product rows · {parsed.length - good.length} skipped</span>
           </div>
           <div className="overflow-auto max-h-[60vh] rounded border border-line">
@@ -161,7 +208,24 @@ export function PdfImport({ existing, onDone }: { existing: Product[]; onDone: (
         </Card>
       )}
 
-      {rows && good.length > 0 && (
+      {rows && good.length > 0 && cat && (
+        <Card title="3 · Collections in this price list">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-sm">
+            <div className="rounded border border-line p-2"><div className="text-muted text-xs">Brands</div><div className="text-lg font-semibold">{cat.brands}</div></div>
+            <div className="rounded border border-line p-2"><div className="text-muted text-xs">Collections</div><div className="text-lg font-semibold">{cat.cols.toLocaleString()}</div></div>
+            <div className="rounded border border-line p-2"><div className="text-muted text-xs">Designs</div><div className="text-lg font-semibold">{cat.designs.toLocaleString()}</div></div>
+            <div className="rounded border border-line p-2"><div className="text-muted text-xs">Already on your list without a collection</div><div className="text-lg font-semibold">{cat.adopt.toLocaleString()}</div></div>
+          </div>
+          <ul className="text-sm space-y-1 text-muted list-disc pl-5">
+            <li>New collections and designs are added; designs already in a collection get the new price.</li>
+            {cat.adopt > 0 && <li><b className="text-fg">{cat.adopt.toLocaleString()} designs</b> already on your list without a collection are moved into their collection and get their real design code{cat.copies > 0 && <>; <b className="text-fg">{cat.copies.toLocaleString()} copies</b> of them are merged</>}.</li>}
+            <li>Nothing is removed. You can undo the whole import in Data Import → Import history.</li>
+          </ul>
+          <div className="flex justify-end mt-4"><Btn variant="primary" disabled={busy || !cat.list.length} onClick={applyCatalogue}>{busy ? 'Importing…' : `Import ${cat.list.length.toLocaleString()} rows`}</Btn></div>
+        </Card>
+      )}
+
+      {rows && good.length > 0 && !cat && (
         <Card title="3 · Changes compared to current product list">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 text-sm">
             <div className="rounded border border-line p-2"><div className="text-muted text-xs">New products</div><div className="text-lg font-semibold">{diff.newP.length}</div></div>

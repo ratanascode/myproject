@@ -10,6 +10,7 @@ import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, Select, Tabs
 import { MONTHS, cls, fmtUSD, rateOn } from '@/lib/utils';
 import type { Collection, Customer, ImportRecord, ImportTemplate, Product, Profile, Sale } from '@/lib/types';
 import { launchOf, useName } from '@/lib/catalog';
+import { importPriceList, madeUpCode, restoreBackup, type PriceRow } from '@/lib/priceList';
 
 type Kind = 'sales' | 'customers' | 'products';
 const FIELDS: Record<Kind, { k: string; label: string; req?: boolean; syn: string[] }[]> = {
@@ -92,6 +93,8 @@ export default function ImportPage() {
   const [dateOrder, setDateOrder] = useState<'DMY' | 'MDY'>('DMY');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [dupAction, setDupAction] = useState<'skip' | 'overwrite' | 'both'>('skip');
+  // price lists: rows already on the list are updated (new price, moved into their collection) unless you choose to skip them
+  useEffect(() => { setDupAction(kind === 'products' ? 'overwrite' : 'skip'); }, [kind]);
   const [history, setHistory] = useState<ImportRecord[]>([]);
   const [busy, setBusy] = useState('');
   const [onlyErr, setOnlyErr] = useState(false);
@@ -132,11 +135,11 @@ export default function ImportPage() {
 
   async function preview() {
     const [sales, customers, profiles] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers'), db.list<Profile>('profiles')]);
-    const pmeta = { cols: new Map<string, Collection>(), byName: new Map<string, Collection[]>(), designs: new Map<string, Product>(), skus: new Map<string, Product>() };
+    const pmeta = { cols: new Map<string, Collection>(), byName: new Map<string, Collection[]>(), designs: new Map<string, Product>(), skus: new Map<string, Product>(), loose: new Map<string, number>() };
     if (kind === 'products') {
       const [cs, ps] = await Promise.all([db.list<Collection>('collections').catch(() => [] as Collection[]), db.list<Product>('products')]);
       cs.forEach((c) => { pmeta.cols.set(norm(c.brand) + '|' + norm(c.name), c); pmeta.byName.set(norm(c.name), [...(pmeta.byName.get(norm(c.name)) || []), c]); });
-      ps.forEach((p) => { if (p.collection_id) pmeta.designs.set(p.collection_id + '|' + norm(p.name), p); if (p.sku) pmeta.skus.set(norm(p.sku), p); });
+      ps.forEach((p) => { if (p.collection_id) pmeta.designs.set(p.collection_id + '|' + norm(p.name), p); if (p.sku && !madeUpCode(p)) pmeta.skus.set(norm(p.sku), p); if (!p.collection_id) pmeta.loose.set(norm(p.name), (pmeta.loose.get(norm(p.name)) || 0) + 1); });
       setDupAction('overwrite');
     }
     setExisting({ sales, customers, profiles });
@@ -171,6 +174,7 @@ export default function ImportPage() {
         const col = pmeta.cols.get(ck) || (pmeta.byName.get(norm(d.collection))?.length === 1 ? pmeta.byName.get(norm(d.collection))![0] : undefined);
         if (col && pmeta.designs.has(col.id + '|' + norm(d.design))) dup = 'Design already exists: colours and price will be updated';
         else if (d.code && pmeta.skus.has(norm(d.code))) dup = `Code ${d.code} already exists: it will be updated and put in this collection`;
+        else if (pmeta.loose.get(norm(d.design))) dup = `Already on your list without a collection: it will be moved into ${d.collection}${(pmeta.loose.get(norm(d.design)) || 0) > 1 ? ` and its ${pmeta.loose.get(norm(d.design))} copies merged` : ''}`;
       } else {
         d.name = String(d.name).trim();
         const n = num(d.credit_limit); if (Number.isNaN(n)) errors.push('Bad credit limit'); d.credit_limit = Number.isNaN(n) ? null : n;
@@ -193,11 +197,11 @@ export default function ImportPage() {
       const findPerson = (v: any) => { const s = norm(v); return s ? profiles.find((p) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
       const todo = rows.filter((r) => r.include && !r.errors.length && !(r.dup && (r.action || dupAction) === 'skip'));
       if (kind === 'products') {
-        const res = await importCatalog(todo.map((r) => r.data), created, backup);
+        const res = await importPriceList(todo.map((r) => r.data as PriceRow), created, backup);
         await db.insert('imports', { id: importId, filename: file!.name, kind, uploaded_by: me.id, uploaded_by_name: me.name, row_count: todo.length, created_ids: created, backup, created_at: new Date().toISOString() });
-        await audit('import', 'products', importId, `${file!.name}: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} updated`);
+        await audit('import', 'products', importId, `${file!.name}: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} updated, ${res.adopted} moved into collections, ${res.merged} copies merged`);
         setRows(null); setFile(null); setTab('history'); loadMeta();
-        toast(`Imported: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} designs updated, ${res.colours} colours`, 'ok', { life: 8000 });
+        toast(`Imported: ${res.newCols} new collections, ${res.newDesigns} new designs, ${res.updated} designs updated${res.adopted ? ` (${res.adopted} moved into their collection${res.merged ? `, ${res.merged} copies merged` : ''})` : ''}, ${res.colours} colours`, 'ok', { life: 10000 });
         return;
       }
       if (kind === 'customers') {
@@ -246,7 +250,7 @@ export default function ImportPage() {
     const by: Record<string, string[]> = {};
     h.created_ids.forEach((x) => { const [tb, id] = x.split(':'); (by[tb] ||= []).push(id); });
     for (const [tb, ids] of Object.entries(by)) await db.remove(tb, ids);
-    for (const b of h.backup || []) await db.upsert(b.table, [b.row]);
+    await restoreBackup(h.backup || []);
     await db.update('imports', h.id, { undone: true });
     await audit('undo_import', h.kind, h.id, h.filename);
     loadMeta();
@@ -309,8 +313,8 @@ export default function ImportPage() {
               actions={<label className="text-xs flex gap-1 items-center"><input type="checkbox" checked={onlyErr} onChange={(e) => setOnlyErr(e.target.checked)} />Only problems</label>}>
               {nDup > 0 && (
                 <div className="mb-3 flex flex-wrap items-center gap-2 text-sm rounded-md border border-warn/40 bg-warn/5 p-2">
-                  Duplicates ({kind === 'sales' ? 'same invoice no. + customer + date' : kind === 'products' ? 'same design in the same collection; “overwrite” updates it' : 'same name or phone'}):
-                  {(['skip', 'overwrite', 'both'] as const).map((a) => <label key={a} className="flex items-center gap-1"><input type="radio" checked={dupAction === a} onChange={() => setDupAction(a)} />{a === 'both' ? 'keep both' : a}</label>)}
+                  Duplicates ({kind === 'sales' ? 'same invoice no. + customer + date' : kind === 'products' ? 'designs already on your list' : 'same name or phone'}):
+                  {(kind === 'products' ? (['overwrite', 'skip'] as const) : (['skip', 'overwrite', 'both'] as const)).map((a) => <label key={a} className="flex items-center gap-1"><input type="radio" checked={dupAction === a} onChange={() => setDupAction(a)} />{kind === 'products' ? (a === 'overwrite' ? 'update them' : 'skip them') : a === 'both' ? 'keep both' : a}</label>)}
                   <span className="text-xs text-muted">(can be changed per row)</span>
                 </div>
               )}
@@ -392,75 +396,3 @@ function BrandMonth() {
  * Price list rows → collections and designs (colours collected inside each design).
  * A collection's price is the price most of its designs have; designs with another price keep their own.
  */
-async function importCatalog(rows: Record<string, any>[], created: string[], backup: any[]) {
-  const [cols, prods] = await Promise.all([db.list<Collection>('collections'), db.list<Product>('products')]);
-  const colBy = new Map(cols.map((c) => [norm(c.brand) + '|' + norm(c.name), c]));
-  // the same collection name under a differently spelled brand ("Fibre Guard" / "FibreGuard") counts as the same collection
-  const byName = new Map<string, Collection[]>(); cols.forEach((c) => byName.set(norm(c.name), [...(byName.get(norm(c.name)) || []), c]));
-  const desBy = new Map(prods.filter((p) => p.collection_id).map((p) => [p.collection_id + '|' + norm(p.name), p]));
-  const bySku = new Map(prods.filter((p) => p.sku).map((p) => [norm(p.sku), p]));
-  const first = (xs: string[]) => xs.filter(Boolean).sort()[0] || null;
-  const mode = <T,>(xs: T[]) => { const m = new Map<T, number>(); xs.forEach((x) => m.set(x, (m.get(x) || 0) + 1)); return Array.from(m).sort((a, b) => b[1] - a[1])[0]?.[0]; };
-  // group rows: collection → design
-  const groups = new Map<string, { brand: string; name: string; designs: Map<string, Record<string, any>[]> }>();
-  rows.forEach((r) => {
-    const ck = norm(r.brand) + '|' + norm(r.collection);
-    const g = groups.get(ck) || { brand: r.brand, name: r.collection, designs: new Map() };
-    const dk = norm(r.design); g.designs.set(dk, [...(g.designs.get(dk) || []), r]); groups.set(ck, g);
-  });
-  const now = new Date().toISOString();
-  const newCols: any[] = [], newDesigns: any[] = [];
-  let updated = 0, colours = 0;
-  for (const [ck, g] of Array.from(groups)) {
-    const all = Array.from(g.designs.values()).flat();
-    let col = colBy.get(ck) || (byName.get(norm(g.name))?.length === 1 ? byName.get(norm(g.name))![0] : undefined);
-    if (!col) {
-      const designPrices = Array.from(g.designs.values()).map((rs) => mode(rs.map((r) => r.price).filter((x) => x != null)));
-      col = { id: uid(), brand: g.brand, name: g.name, code: mode(all.map((r) => r.collection_code).filter(Boolean)) || null, launched: first(all.map((r) => r.launch)), price: mode(designPrices.filter((x) => x != null)) ?? null, use: mode(all.map((r) => r.use).filter(Boolean)) || null, unit: mode(all.map((r) => r.unit).filter(Boolean)) || 'm', active: true, created_at: now } as Collection;
-      newCols.push(col); colBy.set(ck, col); created.push('collections:' + col.id);
-    } else {
-      // fill in the code and launch date if the collection didn't have them
-      const code = mode(all.map((r) => r.collection_code).filter(Boolean)) as string | undefined, launched = first(all.map((r) => r.launch));
-      const patch: any = {};
-      if (code && !col.code) patch.code = code;
-      if (launched && !col.launched) patch.launched = launched;
-      if (Object.keys(patch).length) { backup.push({ table: 'collections', row: col }); await db.update('collections', col.id, patch); Object.assign(col, patch); }
-    }
-    for (const [dk, rs] of Array.from(g.designs)) {
-      const cs = rs.filter((r) => r.colour).map((r) => ({ name: r.colour, ...(r.colour_code ? { code: String(r.colour_code) } : {}), ...(/^https?:\/\//i.test(r.image || '') ? { image: r.image } : {}) }));
-      const price = mode(rs.map((r) => r.price).filter((x) => x != null)) as number | undefined;
-      const use = mode(rs.map((r) => r.use).filter(Boolean)) as string | undefined;
-      const code = rs.find((r) => r.code)?.code as string | undefined;
-      const width = mode(rs.map((r) => (r.width === '' || r.width == null ? null : Number(String(r.width).replace(/[^0-9.]/g, '')))).filter((x) => x != null && !isNaN(x as number) && (x as number) > 0)) as number | undefined;
-      const composition = mode(rs.map((r) => String(r.composition ?? '').trim()).filter(Boolean)) as string | undefined;
-      // the same design already in this collection, or the same code anywhere (e.g. added before collections existed)
-      const ex = desBy.get(col.id + '|' + dk) || (code ? bySku.get(norm(code)) : undefined);
-      if (ex) {
-        const have = new Set((ex.colours || []).map((c) => norm(c.name)));
-        const add = cs.filter((c) => !have.has(norm(c.name)));
-        // colours already there get the file's picture when they have none (or a different one)
-        const pic = new Map(cs.filter((c) => c.image).map((c) => [norm(c.name), c.image!]));
-        const kept = (ex.colours || []).map((c) => (pic.get(norm(c.name)) && pic.get(norm(c.name)) !== c.image ? { ...c, image: pic.get(norm(c.name)) } : c));
-        const patch: any = { colours: [...kept, ...add], updated_at: now };
-        if (price != null) { patch.price = price; patch.price_own = price !== col.price; }
-        if (code && !ex.sku) patch.sku = code;
-        if (width != null && width !== ex.width_cm) patch.width_cm = width;
-        if (composition && composition !== ex.composition) patch.composition = composition;
-        if (ex.collection_id !== col.id) { patch.collection_id = col.id; patch.name = rs[0].design; patch.brand = col.brand; if (use) patch.use = use !== col.use ? use : null; }
-        backup.push({ table: 'products', row: ex });
-        await db.update('products', ex.id, patch);
-        if (price != null && price !== ex.price) await db.insert('price_history', { product_id: ex.id, sku: ex.sku, old_price: ex.price, new_price: price, changed_at: now }).catch(() => {});
-        updated++; colours += add.length;
-      } else {
-        const seen = new Set<string>(); const uniq = cs.filter((c) => (seen.has(norm(c.name)) ? false : (seen.add(norm(c.name)), true)));
-        const d = { id: uid(), brand: col.brand, collection_id: col.id, sku: rs.find((r) => r.code)?.code || '', name: rs[0].design, colours: uniq, use: use && use !== col.use ? use : null,
-          unit: rs.find((r) => r.unit)?.unit || col.unit || '', price: price ?? col.price ?? 0, price_own: price != null && price !== col.price, cost: rs.find((r) => r.cost != null)?.cost ?? null, active: true, updated_at: now,
-          ...(width != null ? { width_cm: width } : {}), ...(composition ? { composition } : {}) };
-        newDesigns.push(d); desBy.set(col.id + '|' + dk, d as any); created.push('products:' + d.id); colours += uniq.length;
-      }
-    }
-  }
-  if (newCols.length) await db.insert('collections', newCols);
-  if (newDesigns.length) await db.insert('products', newDesigns);
-  return { newCols: newCols.length, newDesigns: newDesigns.length, updated, colours };
-}

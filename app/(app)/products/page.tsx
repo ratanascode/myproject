@@ -9,6 +9,8 @@ import { db } from '@/lib/db';
 import { Badge, Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select, Tabs } from '@/components/ui';
 import { toast } from '@/components/Toast';
 import { PdfImport } from './PdfImport';
+import { TidyDesigns } from '@/components/TidyDesigns';
+import { planTidy } from '@/lib/priceList';
 import { NewCollection } from '@/components/NewCollection';
 import { StockLookup } from '@/components/StockLookup';
 import { coloursText, launchLabel, parseColours, USES, useOf } from '@/lib/catalog';
@@ -31,6 +33,7 @@ export default function Products() {
   const [limit, setLimit] = useState(100);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [newCol, setNewCol] = useState<null | { forDesigns?: string[] }>(null);
+  const [tidy, setTidy] = useState(false);
   const showCost = me?.role === 'admin' || me?.visibility?.show_cost;
   const showMargin = me?.role === 'admin' || me?.visibility?.show_margin;
   const canEdit = can('products', 'edit');
@@ -53,6 +56,8 @@ export default function Products() {
     && (!ql || `${c.name} ${c.brand}`.toLowerCase().includes(ql) || (designsOf.get(c.id) || []).some(matchP)))
     .sort((a, b) => a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name)), [collections, designsOf, q, brands, uses, showInactive]); // eslint-disable-line react-hooks/exhaustive-deps
   const loose = products.filter((p) => !p.collection_id && p.active !== false).length;
+  const canTidy = can('products', 'edit') && can('products', 'delete');
+  const tidyN = useMemo(() => (canTidy ? planTidy(products, collections).steps.length : 0), [products, collections, canTidy]);
 
   if (!can('products')) return <Denied />;
 
@@ -113,6 +118,7 @@ export default function Products() {
           <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />Show removed</label>
           {tab === 'designs' && <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={onlyLoose} onChange={(e) => setOnlyLoose(e.target.checked)} />Not in a collection ({loose})</label>}
           {tab === 'designs' && <div className="ml-auto flex gap-2">
+            {canTidy && tidyN > 0 && <Btn onClick={() => setTidy(true)} title="Merge copies of the same design and put designs into their collection">Tidy up ({tidyN.toLocaleString()})</Btn>}
             {can('products', 'create') && <Btn onClick={() => ed('new-' + Date.now(), 'active', true)}>+ Design</Btn>}
             {dirty && <><Btn onClick={() => setEditing({})}>{t('cancel')}</Btn><Btn variant="primary" onClick={saveAll}>{t('save')} ({Object.keys(editing).length})</Btn></>}
           </div>}
@@ -121,7 +127,7 @@ export default function Products() {
 
       {tab === 'collections' && (
         <div className="space-y-4">
-          {loose > 0 && <div className="surface px-4 py-3 flex flex-wrap items-center gap-3 text-sm"><Badge tone="warn">{loose.toLocaleString()}</Badge><span className="flex-1">designs are not in a collection yet. Tick them on the Designs tab and choose “Move to collection”, or import your price list from Excel with a Collection column.</span><Btn onClick={() => { setTab('designs'); setOnlyLoose(true); }}>Show them</Btn></div>}
+          {loose > 0 && <div className="surface px-4 py-3 flex flex-wrap items-center gap-3 text-sm"><Badge tone="warn">{loose.toLocaleString()}</Badge><span className="flex-1">designs are not in a collection yet. Upload your price list with its Collection column (PDF or Excel) and they are moved into their collections, with copies merged. Or tick them on the Designs tab and choose “Move to collection”.</span>{canTidy && tidyN > 0 && <Btn variant="primary" onClick={() => setTidy(true)}>Tidy up ({tidyN.toLocaleString()})</Btn>}{can('products', 'create') && <Btn onClick={() => setTab('pdf')}>Upload price list</Btn>}<Btn onClick={() => { setTab('designs'); setOnlyLoose(true); }}>Show them</Btn></div>}
           {allBrands.filter((b) => colRows.some((c) => c.brand === b)).map((b) => (
             <section key={b} className="surface overflow-hidden">
               <header className="flex items-center justify-between px-5 py-3 border-b border-line/70"><h3 className="font-medium">{b}</h3><span className="text-xs text-muted">{(() => { const n = colRows.filter((c) => c.brand === b).length; return `${n} collection${n === 1 ? '' : 's'}`; })()}</span></header>
@@ -210,7 +216,8 @@ export default function Products() {
       )}
 
       {tab === 'stock' && <StockLookup products={products} collections={collections} />}
-      {tab === 'pdf' && <PdfImport existing={products} onDone={() => { reload(); setTab('designs'); }} />}
+      {tab === 'pdf' && <PdfImport existing={products} onDone={() => { reload(); setTab('collections'); }} />}
+      {tidy && <TidyDesigns products={products} collections={collections} onClose={() => setTidy(false)} onDone={reload} onUploadPdf={() => setTab('pdf')} />}
 
       {tab === 'history' && (
         <div className="overflow-x-auto surface">
