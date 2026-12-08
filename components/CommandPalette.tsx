@@ -61,7 +61,7 @@ export function CommandPalette({ open, onClose, pages }: { open: boolean; onClos
 
   return (
     <div className="backdrop-in no-print fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px] flex items-start justify-center p-3 pt-[12vh]" onMouseDown={onClose}>
-      <div className="modal-in w-full max-w-xl rounded-2xl border border-line bg-bg shadow-2xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Quick search">
+      <div className="modal-in w-full max-w-xl rounded-xl border border-line bg-bg shadow-2xl overflow-hidden" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Quick search">
         <div className="flex items-center gap-2 border-b border-line px-4">
           <Icon name="search" size={20} className="text-muted" />
           <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers, quotations, orders, products, pages…"

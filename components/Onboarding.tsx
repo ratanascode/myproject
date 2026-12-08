@@ -71,7 +71,7 @@ export function WelcomeTour() {
   const close = () => { setOpen(false); savePrefs({ tour_done: true }); };
   return (
     <div className="backdrop-in no-print fixed inset-0 z-[75] grid place-items-center bg-black/40 backdrop-blur-[2px] p-4" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <div className="modal-in w-full max-w-md rounded-2xl border border-line bg-bg shadow-2xl p-6 text-center">
+      <div className="modal-in w-full max-w-md rounded-xl border border-line bg-bg shadow-2xl p-6 text-center">
         <div className="text-4xl mb-3" aria-hidden="true">{s.icon}</div>
         <h2 id="tour-title" className="text-lg font-semibold">{s.title}</h2>
         <p className="text-sm text-muted mt-2 leading-relaxed">{s.text}</p>

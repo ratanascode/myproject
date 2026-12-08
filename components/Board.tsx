@@ -21,7 +21,7 @@ export function Board<T>({ columns, items, column, rowKey, href, onOpen, onMove,
           <section key={col.id} aria-label={col.label}
             onDragOver={(e) => { if (drag && !col.locked) { e.preventDefault(); setOver(col.id); } }} onDragLeave={() => setOver(null)}
             onDrop={(e) => { e.preventDefault(); setOver(null); const x = items.find((i) => rowKey(i) === drag); if (x && column(x) !== col.id && !col.locked) onMove(x, col.id); setDrag(null); }}
-            className={cls('snap-start shrink-0 w-[82vw] sm:w-72 rounded-2xl border bg-bg/70 backdrop-blur p-2 transition-colors', over === col.id ? 'border-fg bg-panel' : 'border-line/70')}>
+            className={cls('snap-start shrink-0 w-[82vw] sm:w-72 rounded-xl border bg-bg/70 backdrop-blur p-2 transition-colors', over === col.id ? 'border-fg bg-panel' : 'border-line/70')}>
             <header className="flex items-center justify-between px-2 py-1.5">
               <span className="text-sm font-medium">{col.label} <span className="text-muted font-normal">{list.length}</span></span>
               {total && <span className="text-xs text-muted tabular-nums">{total(list)}</span>}

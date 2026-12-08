@@ -48,12 +48,14 @@ const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customer
 /** Language switch (EN / ខ្មែរ). Currency and dark mode live in Settings → Appearance (or Ctrl+K). */
 export function Toggles({ compact }: { compact?: boolean }) {
   const { lang, setLang } = useApp();
-  const seg = 'h-7 px-2.5 text-xs';
+  const opt = (v: 'en' | 'km', label: string) => (
+    <button type="button" role="radio" aria-checked={lang === v} onClick={() => setLang(v)}
+      className={cls('h-7 rounded-full text-xs font-medium transition-all', lang === v ? 'bg-bg text-fg shadow-sm ring-1 ring-line' : 'text-muted hover:text-fg')}>{label}</button>
+  );
   return (
-    <div className={cls('flex items-center gap-2', compact && 'justify-center')}>
-      <div className="flex rounded-md border border-line overflow-hidden" title="Language">
-        <button onClick={() => setLang('en')} className={cls(seg, lang === 'en' ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>EN</button>
-        <button onClick={() => setLang('km')} className={cls(seg, lang === 'km' ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>ខ្មែរ</button>
+    <div className={cls('flex items-center', compact && 'justify-center')}>
+      <div role="radiogroup" aria-label="Language" title="Language" className="grid grid-cols-2 w-full max-w-[200px] rounded-full bg-panel p-[3px] ring-1 ring-inset ring-line">
+        {opt('en', 'EN')}{opt('km', 'ខ្មែរ')}
       </div>
     </div>
   );
@@ -179,7 +181,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-56')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg/85 backdrop-blur-md px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
@@ -219,7 +221,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
       {open && (
         <div className="backdrop-in no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)}>
-          <div className="modal-in absolute inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl bg-bg border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-in absolute inset-x-0 bottom-0 max-h-[80vh] rounded-t-xl bg-bg border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div className="min-w-0"><div className="text-sm font-medium truncate">{me.name}</div><div className="text-[11px] text-muted">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}</div></div>
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>

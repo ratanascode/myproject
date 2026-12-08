@@ -54,7 +54,7 @@ export function LiveLinkWatcher() {
   }, [active, rates]);
   if (!link || !can('import', 'create')) return null;
   const bar = (children: React.ReactNode, tone: 'info' | 'warn' = 'info') => (
-    <div className={cls('no-print surface !rounded-2xl px-4 py-2.5 mb-4 flex flex-wrap items-center gap-2 text-sm', tone === 'warn' && 'ring-1 ring-warn/50')}>{children}</div>
+    <div className={cls('no-print surface !rounded-xl px-4 py-2.5 mb-4 flex flex-wrap items-center gap-2 text-sm', tone === 'warn' && 'ring-1 ring-warn/50')}>{children}</div>
   );
   if (link.paused) return null;
   if (needOk) return bar(<><span className="flex-1">Sales Excel link: allow the CRM to read <b>{link.name}</b> again (the browser asks once per visit).</span>

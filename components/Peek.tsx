@@ -88,7 +88,7 @@ export function PeekHost() {
   const left = Math.max(12, Math.min(t.rect.left, window.innerWidth - W - 12));
   const style: React.CSSProperties = below ? { top: t.rect.bottom + 8, left, width: W } : { bottom: window.innerHeight - t.rect.top + 8, left, width: W };
   return createPortal(
-    <div ref={cardRef} style={{ position: 'fixed', ...style }} className="peek-in z-[70] rounded-2xl border border-line bg-bg shadow-2xl p-3.5 text-sm"
+    <div ref={cardRef} style={{ position: 'fixed', ...style }} className="peek-in z-[70] rounded-xl border border-line bg-bg shadow-2xl p-3.5 text-sm"
       onMouseLeave={() => { hideTimer.current = setTimeout(() => setT(null), 180); }} role="dialog" aria-label="Preview">
       <PeekBody t={t} close={() => setT(null)} />
     </div>, document.body);

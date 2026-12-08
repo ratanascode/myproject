@@ -78,7 +78,7 @@ export default function CustomerPortal() {
               <button className="btn-fx h-9 px-3 rounded-lg border border-line bg-bg text-sm" onClick={() => window.print()}>Print</button>
             </div>
           </div>
-          <div className={cls('rounded-2xl border p-4', accepted ? 'border-ok/50 bg-ok/5' : 'border-line bg-panel/40')}>
+          <div className={cls('rounded-xl border p-4', accepted ? 'border-ok/50 bg-ok/5' : 'border-line bg-panel/40')}>
             {accepted ? <div className="text-center py-2"><div className="text-3xl" aria-hidden="true">✅</div><p className="font-medium mt-1">Accepted{p.accepted_by ? ` by ${p.accepted_by}` : ''}</p>
               {p.accepted_at && <p className="text-xs text-muted">{new Date(p.accepted_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
               <p className="text-sm text-muted mt-2">Thank you for your order. We’ll contact you about delivery.</p></div>

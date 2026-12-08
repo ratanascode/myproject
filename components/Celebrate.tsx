@@ -36,7 +36,7 @@ export function CelebrateHost() {
       <canvas ref={cv} className="fixed inset-0 z-[90] pointer-events-none w-screen h-screen" aria-hidden="true" />
       {msg && (
         <div key={msg.n} role="status" className="party-pop fixed left-1/2 top-[38%] z-[91] -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <div className="rounded-2xl bg-fg text-bg shadow-2xl px-6 py-4 text-center min-w-[240px] max-w-[90vw]">
+          <div className="rounded-xl bg-fg text-bg shadow-2xl px-6 py-4 text-center min-w-[240px] max-w-[90vw]">
             <div className="text-lg font-semibold tracking-tight">{msg.title}</div>
             {msg.sub && <div className="text-sm opacity-75 mt-0.5">{msg.sub}</div>}
           </div>

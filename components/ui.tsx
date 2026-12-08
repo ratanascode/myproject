@@ -142,7 +142,7 @@ export function Modal({ open, onClose, title, children, wide, footer }: { open: 
 }
 
 /** Dropdown with checkboxes. Empty selection = all. */
-export function MultiSelect({ label, options, value, onChange, wide }: { label: string; options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; wide?: boolean }) {
+export function MultiSelect({ label, options, value, onChange, wide, bare, className }: { label: string; options: { value: string; label: string }[]; value: string[]; onChange: (v: string[]) => void; wide?: boolean; bare?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -152,10 +152,15 @@ export function MultiSelect({ label, options, value, onChange, wide }: { label: 
   }, []);
   const txt = value.length === 0 ? `${label}: All` : value.length === 1 ? `${label}: ${options.find((o) => o.value === value[0])?.label ?? value[0]}` : `${label}: ${value.length}`;
   return (
-    <div className={cls('relative', wide && 'w-full')} ref={ref}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cls('field h-9 rounded-lg border border-line bg-bg pl-3 pr-2.5 text-sm flex items-center gap-2 hover:bg-panel', wide ? 'w-full justify-between' : 'max-w-[240px]')}>
+    <div className={cls('relative', wide && 'w-full', className)} ref={ref}>
+      {bare
+        // inside a filter bar: no border of its own, muted name + value
+        ? <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={txt} className="h-full w-full pl-3 pr-2.5 flex items-center gap-1.5 bg-transparent outline-none text-[13px] max-w-[220px]">
+            <span className="text-muted shrink-0">{label}</span><span className={cls('truncate', value.length ? 'text-fg font-medium' : 'text-fg/80')}>{txt.slice(label.length + 2)}</span><Chevron className="ml-0.5" />
+          </button>
+        : <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cls('field h-9 rounded-lg border border-line bg-bg pl-3 pr-2.5 text-sm flex items-center gap-2 hover:bg-panel', wide ? 'w-full justify-between' : 'max-w-[240px]')}>
         <span className="truncate">{txt}</span><Chevron />
-      </button>
+      </button>}
       {open && (
         <div className="modal-in absolute z-40 mt-1 w-64 max-h-72 overflow-auto rounded-xl border border-line bg-bg shadow-xl p-1">
           <div className="flex justify-between px-2 py-1 text-xs">
@@ -193,7 +198,7 @@ export function Empty({ children, action, secondary, icon = 'list', title }: { c
   }
   return (
     <div className="py-12 px-6 flex flex-col items-center text-center">
-      <div className="mb-4 grid place-items-center h-16 w-16 rounded-2xl bg-soft text-brand ring-1 ring-line/60"><EmptyArt kind={icon} /></div>
+      <div className="mb-4 grid place-items-center h-16 w-16 rounded-xl bg-soft text-brand ring-1 ring-line/60"><EmptyArt kind={icon} /></div>
       {head && <h3 className="text-[15px] font-semibold text-fg">{head}</h3>}
       {body && <div className={cls('max-w-sm text-sm text-muted leading-relaxed', head && 'mt-1')}>{body}</div>}
       {(action || secondary) && <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{action}{secondary}</div>}

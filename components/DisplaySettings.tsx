@@ -13,7 +13,7 @@ const SKINS: { id: Skin; name: string; hint: string; c: { ground: string; card: 
 function SkinTile({ s, on, onClick }: { s: typeof SKINS[number]; on: boolean; onClick: () => void }) {
   const c = s.c;
   return (
-    <button onClick={onClick} aria-pressed={on} className={cls('btn-fx text-left rounded-2xl overflow-hidden border-2 bg-bg w-full', on ? 'border-brand' : 'border-line')}>
+    <button onClick={onClick} aria-pressed={on} className={cls('btn-fx text-left rounded-xl overflow-hidden border-2 bg-bg w-full', on ? 'border-brand' : 'border-line')}>
       <svg viewBox="0 0 160 84" className="block w-full" aria-hidden="true">
         <rect width="160" height="84" fill={c.ground} />
         <rect x="10" y="10" width="86" height="64" rx="10" fill={c.card} />

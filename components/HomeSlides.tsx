@@ -8,7 +8,7 @@ import { addDays, daysBetween, MONTHS, today } from '@/lib/utils';
 import { DEFAULT_SUPPORTERS } from './SupportersBanner';
 import { CustomerLogo } from './CustomerLogo';
 import { Slider } from './Slider';
-import { Ring } from './Spark';
+import { GoalSummary } from './Widgets';
 import type { Activity, Customer, Order, Quotation, Sale, Target } from '@/lib/types';
 
 /** The slider at the top of Home: my goal, news and promotions, collections, top supporters. */
@@ -19,7 +19,7 @@ export function HomeSlides({ sales, targets, customers, quotations, orders, acti
   if (!nodes.length) return null;
   return (
     <div className="relative">
-      <Slider slides={nodes} label="Highlights" className="surface overflow-hidden h-[236px] sm:h-[220px]" interval={7000} />
+      <Slider slides={nodes} label="Highlights" className="surface overflow-hidden h-[236px] sm:h-[168px]" interval={7000} />
       {me?.role === 'admin' && !listOverride && <Link href="/settings?tab=slides" className="hide-in-edit absolute right-3 top-3 z-[3] text-[11px] rounded-full bg-bg/90 border border-line px-2.5 h-6 grid place-items-center hover:bg-bg">✎ Edit slides</Link>}
     </div>
   );
@@ -34,13 +34,13 @@ function SlideBody({ s, data }: { s: HomeSlide; data: Data }) {
   const small = s.image ? smallOf(s.image) : null;
   return (
     <div className="h-full grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <div className="p-5 sm:p-7 flex flex-col justify-center min-w-0 bg-gradient-to-br from-soft to-bg">
+      <div className="p-5 sm:px-7 sm:py-4 flex flex-col justify-center min-w-0 bg-gradient-to-br from-soft to-bg">
         <span className="text-[11px] font-medium text-brand">{s.kind === 'collection' ? 'New collection' : 'News'}</span>
-        <h3 className="text-lg sm:text-2xl font-semibold tracking-tight leading-tight mt-1 line-clamp-2">{s.title}</h3>
-        {s.text && <p className="text-sm text-muted mt-1.5 line-clamp-2 sm:line-clamp-3">{s.text}</p>}
+        <h3 className="text-lg sm:text-[22px] font-semibold tracking-tight leading-tight mt-1 line-clamp-2 sm:line-clamp-1">{s.title}</h3>
+        {s.text && <p className="text-sm text-muted mt-1.5 line-clamp-2">{s.text}</p>}
         {s.link && (external
-          ? <a href={s.link} target="_blank" rel="noreferrer" className="btn-fx mt-3 w-fit h-8 px-3.5 rounded-full bg-brand text-brandfg text-sm grid place-items-center">{s.linkLabel || 'Open'} ↗</a>
-          : <Link href={s.link} className="btn-fx mt-3 w-fit h-8 px-3.5 rounded-full bg-brand text-brandfg text-sm grid place-items-center">{s.linkLabel || 'Open'} →</Link>)}
+          ? <a href={s.link} target="_blank" rel="noreferrer" className="btn-fx mt-2.5 w-fit h-8 px-3.5 rounded-full bg-brand text-brandfg text-sm grid place-items-center">{s.linkLabel || 'Open'} ↗</a>
+          : <Link href={s.link} className="btn-fx mt-2.5 w-fit h-8 px-3.5 rounded-full bg-brand text-brandfg text-sm grid place-items-center">{s.linkLabel || 'Open'} →</Link>)}
       </div>
       <div className="relative min-w-0 bg-panel">
         {s.image && <picture>{small && <source media="(max-width: 900px)" srcSet={small} />}<img src={s.image} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" /></picture>}
@@ -50,7 +50,7 @@ function SlideBody({ s, data }: { s: HomeSlide; data: Data }) {
 }
 
 function GoalSlide({ data }: { data: Data }) {
-  const { me, money } = useApp();
+  const { me } = useApp();
   const td = today(); const ym = td.slice(0, 7); const y = +td.slice(0, 4), m = +td.slice(5, 7);
   const mine = data.targets.find((x) => x.user_id === me?.id && x.year === y && x.month === m)?.amount || 0;
   const team = me?.role === 'admin' && !mine;
@@ -63,14 +63,8 @@ function GoalSlide({ data }: { data: Data }) {
   const [shown, setShown] = useState(0);
   useEffect(() => { const t = setTimeout(() => setShown(r), 200); return () => clearTimeout(t); }, [r]);
   return (
-    <div className="h-full flex items-center gap-5 sm:gap-8 px-5 sm:px-8 bg-gradient-to-br from-soft to-bg">
-      <Ring value={shown} size={132} stroke={13}><div><div className="text-[11px] text-muted">{target ? 'of goal' : 'this month'}</div><div className="text-2xl font-semibold display tabular-nums">{target ? Math.round(r * 100) + '%' : money(actual, undefined, 'USD')}</div></div></Ring>
-      <div className="min-w-0">
-        <span className="text-[11px] font-medium text-brand">{team ? 'Team goal' : 'My goal'} · {MONTHS[m - 1]}</span>
-        <div className="text-2xl sm:text-3xl font-semibold display tabular-nums mt-0.5">{money(actual, undefined, 'USD')}</div>
-        <p className="text-sm text-muted">{target ? <>of {money(target, undefined, 'USD')} · {left} day{left === 1 ? '' : 's'} left{actual < target ? <> · about <b className="text-fg">{money((target - actual) / left, undefined, 'USD')}</b> a day</> : ' · 🎉 reached!'}</> : 'No target set for this month yet.'}</p>
-        {st && st.days >= 2 && <p className="text-sm mt-2">🔥 <b>{st.days}-day streak</b></p>}
-      </div>
+    <div className="h-full flex items-center px-4 sm:px-7 sm:pr-14 bg-gradient-to-br from-soft to-bg">
+      <div className="w-full"><GoalSummary title={`${team ? 'Team goal' : 'My goal'} · ${MONTHS[m - 1]}`} actual={actual} target={target} left={left} shown={shown} streakDays={st?.days || 0} noTarget="No target set for this month yet." /></div>
     </div>
   );
 }
@@ -91,7 +85,7 @@ function SupportersSlide({ data }: { data: Data }) {
       <span className="text-[11px] font-medium text-brand">Thank you</span>
       <h3 className="text-lg sm:text-2xl font-semibold tracking-tight">{cfg.title || 'Our top supporters'}</h3>
       <div className="flex gap-3 sm:gap-4 mt-3 overflow-hidden">
-        {top.map((c) => <Link key={c.id} href={`/customers/${c.id}`} title={c.name} className="shrink-0 flex flex-col items-center gap-1 w-[64px] sm:w-[76px]"><CustomerLogo c={c} size={52} className="!rounded-2xl bg-white" /><span className="text-[10.5px] text-center leading-tight line-clamp-2 text-muted">{c.name}</span></Link>)}
+        {top.map((c) => <Link key={c.id} href={`/customers/${c.id}`} title={c.name} className="shrink-0 flex flex-col items-center gap-1 w-[64px] sm:w-[76px]"><CustomerLogo c={c} size={52} className="!rounded-xl bg-white" /><span className="text-[10.5px] text-center leading-tight line-clamp-2 text-muted">{c.name}</span></Link>)}
         {!top.length && <p className="text-sm text-muted">Your best customers appear here once sales are recorded.</p>}
       </div>
     </div>

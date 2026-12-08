@@ -95,7 +95,7 @@ export function EditBar() {
   const run = async (k: string, f: () => Promise<void>) => { setBusy(k); try { await f(); } catch (e: any) { toast('Could not save: ' + (e?.message || e), 'bad'); } finally { setBusy(''); } };
   const b = 'btn-fx h-8 px-3 rounded-lg text-sm whitespace-nowrap disabled:opacity-40';
   return (
-    <div className="no-print sticky top-12 md:top-2 z-30 mb-4 rounded-2xl bg-fg text-bg shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-2 modal-in" role="toolbar" aria-label="Rearrange">
+    <div className="no-print sticky top-12 md:top-2 z-30 mb-4 rounded-xl bg-fg text-bg shadow-xl px-4 py-2.5 flex flex-wrap items-center gap-2 modal-in" role="toolbar" aria-label="Rearrange">
       <div className="min-w-0 flex-1">
         <div className="font-medium text-sm flex items-center gap-1.5"><Icon name="edit" size={17} />Rearranging {L.page ? L.page.label : 'the menu'}</div>
         <div className="text-[11px] opacity-70 hidden sm:block">{L.page ? 'Drag blocks, change their width or hide them. ' : ''}In the menu: drag, rename or hide pages.</div>
@@ -159,7 +159,7 @@ export function Blocks({ page, label, blocks, className }: { page: string; label
         ))}
       </div>
       {editing && (
-        <div className="no-print mt-6 rounded-2xl border-2 border-dashed border-line p-3 flex flex-wrap items-center gap-2 text-sm">
+        <div className="no-print mt-6 rounded-xl border-2 border-dashed border-line p-3 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted mr-1">Hidden blocks:</span>
           {hidden.length ? hidden.map((h) => (
             <button key={h.id} onClick={() => set((xs) => xs.map((x) => (x.id === h.id ? { ...x, hidden: false } : x)))} className="btn-fx rounded-full bg-soft text-brand font-medium px-3 h-8">+ {h.label}</button>

@@ -111,7 +111,7 @@ export function NotificationBell({ align = 'left' }: { align?: 'left' | 'right' 
         {unread > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-bad text-white text-[10px] font-semibold grid place-items-center">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && createPortal(
-        <div ref={pop} style={{ position: 'fixed', ...pos }} className="modal-in z-[65] w-[min(360px,calc(100vw-24px))] rounded-2xl border border-line bg-bg shadow-2xl overflow-hidden">
+        <div ref={pop} style={{ position: 'fixed', ...pos }} className="modal-in z-[65] w-[min(360px,calc(100vw-24px))] rounded-xl border border-line bg-bg shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-line">
             <span className="font-medium text-sm">Notifications</span>
             {notes.length > 0 && <button className="text-xs underline text-muted hover:text-fg" onClick={() => savePrefs({ notif_seen: notes.map((n) => n.id) })}>Mark all as read</button>}

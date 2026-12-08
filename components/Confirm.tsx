@@ -30,7 +30,7 @@ export function ConfirmHost() {
   const blocked = !!ask.typeToConfirm && typed.trim().toUpperCase() !== ask.typeToConfirm.toUpperCase();
   return (
     <div className="backdrop-in no-print fixed inset-0 z-[80] grid place-items-center bg-black/40 backdrop-blur-[2px] p-4" onMouseDown={() => done(false)}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="cfm-title" className="modal-in w-full max-w-sm rounded-2xl border border-line bg-bg shadow-2xl p-5 space-y-3" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="cfm-title" className="modal-in w-full max-w-sm rounded-xl border border-line bg-bg shadow-2xl p-5 space-y-3" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex gap-3">
           {ask.danger && <span className="mt-0.5 h-8 w-8 shrink-0 grid place-items-center rounded-full bg-bad/10 text-bad font-bold" aria-hidden="true">!</span>}
           <div className="min-w-0">

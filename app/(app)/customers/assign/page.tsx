@@ -75,7 +75,7 @@ export default function AssignSalesPeople() {
       <button key={id} type="button" {...target(id)}
         onClick={() => (selected.length ? give(id === NONE ? null : id) : setWho(active ? '' : id))}
         title={selected.length ? `Give the ${selected.length} ticked customer${selected.length === 1 ? '' : 's'} to ${id === NONE ? 'no one' : nameOf(id)}` : active ? 'Show everyone' : 'Show only these customers'}
-        className={cls('btn-fx surface !rounded-2xl p-3 flex items-center gap-3 text-left min-w-0 transition-shadow',
+        className={cls('btn-fx surface !rounded-xl p-3 flex items-center gap-3 text-left min-w-0 transition-shadow',
           over === id && 'ring-2 ring-brand scale-[1.02]', active && !selected.length && 'ring-2 ring-fg/70',
           selected.length > 0 && 'hover:ring-2 hover:ring-brand', warn && 'bg-warn/5')}>
         {avatar}
@@ -142,7 +142,7 @@ export default function AssignSalesPeople() {
 
       {selected.length > 0 && (
         <div className="fixed inset-x-0 bottom-[calc(var(--bottom-nav,64px)+0.75rem)] md:bottom-5 z-30 flex justify-center px-4 md:pl-60 pointer-events-none">
-        <div className="pointer-events-auto w-full max-w-4xl surface !rounded-2xl shadow-lg px-4 py-3 flex flex-wrap items-center gap-2 toast-in" role="region" aria-label="Give ticked customers">
+        <div className="pointer-events-auto w-full max-w-4xl surface !rounded-xl shadow-lg px-4 py-3 flex flex-wrap items-center gap-2 toast-in" role="region" aria-label="Give ticked customers">
           <span className="text-sm font-medium mr-1">{selected.length} ticked → give to</span>
           <div className="flex gap-1.5 overflow-x-auto max-w-full">
             {people.map((p) => (

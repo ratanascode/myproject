@@ -116,7 +116,7 @@ export default function CustomerPage() {
       {/* header card */}
       <section className="surface p-5 vt-hero">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl border border-line bg-white grid place-items-center overflow-hidden shrink-0 text-lg font-semibold text-neutral-700">
+          <div className="w-14 h-14 rounded-xl border border-line bg-white grid place-items-center overflow-hidden shrink-0 text-lg font-semibold text-neutral-700">
             {c.logo ? <img src={c.logo} alt="" className="max-w-[85%] max-h-[85%] object-contain" /> : initials}
           </div>
           <div className="min-w-0 flex-1">

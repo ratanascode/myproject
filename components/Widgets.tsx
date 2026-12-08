@@ -31,21 +31,49 @@ export function GoalCard({ sales, targets, quotations, orders, activities, profi
   useEffect(() => { const t = setTimeout(() => setShown(r), 120); return () => clearTimeout(t); }, [r]);
   useEffect(() => { if (target && r >= 1 && me) celebrateOnce(`target:${ym}:${team ? 'team' : me.id}`, { title: '🎯 Target reached!', sub: `${money(actual, undefined, 'USD')} of ${money(target, undefined, 'USD')} in ${MONTHS[m - 1]}`, big: true }); }, [target, r >= 1]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Card title={team ? `Team goal · ${MONTHS[m - 1]}` : `My goal · ${MONTHS[m - 1]}`}>
-      <div className="flex flex-wrap items-center gap-5">
-        <Ring value={shown}>
-          <div><div className="text-2xl font-semibold tabular-nums display">{target ? <CountUp value={r * 100} format={(n) => Math.round(n) + '%'} /> : '—'}</div><div className="text-[10px] text-muted">of target</div></div>
+    <Card title={team ? `Team goal · ${MONTHS[m - 1]}` : `My goal · ${MONTHS[m - 1]}`} bodyClass="px-5 py-4">
+      <GoalSummary actual={actual} target={target} left={left} shown={shown} streakDays={st?.days || 0}
+        noTarget={me?.role === 'admin' ? <Link className="underline" href="/settings?tab=targets">Set monthly targets</Link> : 'No target set for this month'} />
+    </Card>
+  );
+}
+
+/**
+ * Goal at a glance: the progress ring and this month's figure on the left,
+ * Remaining / Daily target / Streak as small stat pills on the right (they wrap underneath on narrow cards).
+ */
+export function GoalSummary({ actual, target, left, shown, streakDays, title, noTarget }: { actual: number; target: number; left: number; shown: number; streakDays: number; title?: React.ReactNode; noTarget?: React.ReactNode }) {
+  const { money } = useApp();
+  const r = target ? actual / target : 0;
+  const perDay = target > actual ? (target - actual) / Math.max(1, left) : 0;
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="flex items-center gap-4 min-w-0 flex-1 basis-[260px]">
+        <Ring value={shown} size={84} stroke={8}>
+          <div className="text-base font-semibold tabular-nums">{target ? <CountUp value={r * 100} format={(n) => Math.round(n) + '%'} /> : '—'}</div>
         </Ring>
-        <div className="min-w-0 flex-1 space-y-2">
-          <div><div className="text-xl font-semibold tabular-nums display">{money(actual, undefined, 'USD')}</div><div className="text-xs text-muted">{target ? `of ${money(target, undefined, 'USD')} · ${left} day${left === 1 ? '' : 's'} left` : me?.role === 'admin' ? <Link className="underline" href="/settings?tab=targets">Set monthly targets</Link> : 'No target set for this month'}</div></div>
-          {target > 0 && (r >= 1 ? <Badge tone="ok">🎉 Reached · {money(actual - target, undefined, 'USD')} above</Badge> : <p className="text-xs text-muted">About <b className="text-fg">{money(perDay, undefined, 'USD')}</b> a day to reach it</p>)}
-          {st && <div>
-            <div className="flex gap-[3px]" aria-label={`Active on ${st.last14.filter(Boolean).length} of the last 14 days`}>{st.last14.map((on, i) => <span key={i} className={cls('h-3.5 w-3.5 rounded-[4px]', on ? 'bg-chart' : 'bg-line')} style={{ animation: `rise .4s var(--ease) ${i * 30}ms backwards` }} />)}</div>
-            <p className="text-xs mt-1.5">{st.days >= 2 ? <><span aria-hidden="true">🔥</span> <b>{st.days}-day streak</b> <span className="text-muted">· sales, quotes or calls every working day</span></> : <span className="text-muted">Log a sale, quote or call today to start a streak</span>}</p>
-          </div>}
+        <div className="min-w-0">
+          {title && <div className="text-[11px] font-medium text-brand">{title}</div>}
+          <div className="text-[26px] leading-8 font-semibold tracking-tight tabular-nums truncate">{money(actual, undefined, 'USD')}</div>
+          <div className="text-xs text-muted tabular-nums truncate">{target ? `of ${money(target, undefined, 'USD')} · ${left} day${left === 1 ? '' : 's'} left` : noTarget || 'No target set for this month'}</div>
         </div>
       </div>
-    </Card>
+      <ul className="grid grid-cols-3 gap-2 w-full sm:flex sm:flex-wrap sm:w-auto" aria-label="Goal details">
+        {target > 0 && r < 1 && <StatPill label="Remaining" value={money(target - actual, undefined, 'USD')} />}
+        {target > 0 && r < 1 && <StatPill label="Daily target" value={money(perDay, undefined, 'USD')} unit="/ day" />}
+        {target > 0 && r >= 1 && <StatPill label="Above goal" value={`🎉 ${money(actual - target, undefined, 'USD')}`} tone="ok" />}
+        <StatPill label="Streak" value={streakDays >= 1 ? `🔥 ${streakDays} day${streakDays === 1 ? '' : 's'}` : '—'} />
+      </ul>
+    </div>
+  );
+}
+
+function StatPill({ label, value, unit, tone }: { label: string; value: React.ReactNode; unit?: string; tone?: 'ok' }) {
+  return (
+    <li className={cls('rounded-lg border px-2.5 sm:px-3 py-1.5 min-w-0 sm:min-w-[104px]', tone === 'ok' ? 'border-ok/30 bg-ok/10' : 'border-line bg-panel/70')}>
+      <div className="text-[10px] sm:text-[10.5px] font-medium uppercase tracking-[0.06em] text-muted truncate">{label}</div>
+      <div className="text-[13px] sm:text-sm font-semibold tabular-nums whitespace-nowrap truncate">{value}{unit && <span className="hidden sm:inline text-xs font-normal text-muted"> {unit}</span>}</div>
+    </li>
   );
 }
 
