@@ -85,7 +85,7 @@ export function LiveLinkChip() {
 export function LiveLinkSetup() {
   const { can, rates, audit } = useApp();
   const link = useLiveLink();
-  const [draft, setDraft] = useState<null | { handle: any; name: string; wb: any; table: SheetTable; map: Record<string, string>; order: DateOrder; sheet?: string }>(null);
+  const [draft, setDraft] = useState<null | { handle: any; name: string; wb: any; table: SheetTable; map: Record<string, string>; order: DateOrder; sheet?: string; fillEmpty?: boolean }>(null);
   const [check, setCheck] = useState<null | { lines: number; skipped: { row: number; why: string }[]; added: number; matched: number; newCustomers: number; total: number; sample: any[] }>(null);
   const [busy, setBusy] = useState('');
   const [showSkipped, setShowSkipped] = useState(false);
@@ -101,7 +101,7 @@ export function LiveLinkSetup() {
       if (!table) { toast('No sheet with sales columns was found in that file.', 'bad'); return; }
       const map = edit?.map || autoMap(table.headers);
       const dates = table.rows.slice(0, 400).map((r) => (map.date ? r[table.headers.indexOf(map.date)] : ''));
-      setDraft({ handle, name: file.name, wb, table, map, order: edit?.order || guessDateOrder(dates) || 'DMY', sheet: table.sheet });
+      setDraft({ handle, name: file.name, wb, table, map, order: edit?.order || guessDateOrder(dates) || 'DMY', sheet: table.sheet, fillEmpty: !!edit?.fillEmpty });
     } catch (e: any) { if (e?.name !== 'AbortError') toast('Could not open the file: ' + (e?.message || e), 'bad'); }
   }
 
@@ -110,8 +110,8 @@ export function LiveLinkSetup() {
     if (!draft) { setCheck(null); return; }
     let live = true;
     (async () => {
-      const { lines, skipped } = toLines(draft.table, draft.map, draft.order);
-      const ok = SALES_COLS.filter((c) => c.req).every((c) => draft.map[c.k]) && !!(draft.map.amount || draft.map.amount_alt || (draft.map.qty && draft.map.unit_price));
+      const { lines, skipped } = toLines(draft.table, draft.map, draft.order, { fillEmpty: draft.fillEmpty });
+      const ok = SALES_COLS.filter((c) => c.req).every((c) => draft.map[c.k]) && (draft.fillEmpty ? !!(draft.map.amount || draft.map.amount_alt || (draft.map.qty && draft.map.unit_price)) : !!draft.map.amount);
       if (!ok) { if (live) setCheck(null); return; }
       const r = await syncSales(lines, linkIdFor(draft.name), { rates, dryRun: true, force: true });
       if (live) setCheck({ lines: lines.length, skipped, added: r.added, matched: r.matched + r.kept, newCustomers: r.newCustomers, total: lines.reduce((a, l) => a + l.amount, 0), sample: lines.slice(-6).reverse() });
@@ -122,7 +122,7 @@ export function LiveLinkSetup() {
   async function confirm() {
     if (!draft) return;
     setBusy('Linking…');
-    const l: LiveLink = { id: linkIdFor(draft.name), handle: draft.handle, name: draft.name, sheet: draft.sheet, map: draft.map, order: draft.order, lastModified: 0 };
+    const l: LiveLink = { id: linkIdFor(draft.name), handle: draft.handle, name: draft.name, sheet: draft.sheet, map: draft.map, order: draft.order, fillEmpty: !!draft.fillEmpty, lastModified: 0 };
     await saveLink(l);
     const r = await runSync(rates, { force: true, always: true });
     await audit('import', 'sales', l.id, `Linked ${draft.name}: ${r?.link.last ? say(r.link.last) : ''}`);
@@ -143,7 +143,7 @@ export function LiveLinkSetup() {
   if (draft) {
     const set = (k: string, v: string) => setDraft({ ...draft, map: { ...draft.map, [k]: v } });
     const missing = SALES_COLS.filter((c) => c.req && !draft.map[c.k]).map((c) => c.label);
-    if (!draft.map.amount && !draft.map.amount_alt && !(draft.map.qty && draft.map.unit_price)) missing.push('Total (or Quantity and Price)');
+    if (draft.fillEmpty ? !draft.map.amount && !draft.map.amount_alt && !(draft.map.qty && draft.map.unit_price) : !draft.map.amount) missing.push(draft.fillEmpty ? 'Total (or Quantity and Price)' : 'Total');
     return (
       <div className="space-y-4">
         <Card title={<span>Link <b>{draft.name}</b></span>} actions={<Btn onClick={() => setDraft(null)}>Cancel</Btn>}>
@@ -159,6 +159,7 @@ export function LiveLinkSetup() {
               </Field>
             ))}
           </div>
+          <CountChoice value={!!draft.fillEmpty} onChange={(v) => setDraft({ ...draft, fillEmpty: v })} />
           {missing.length > 0 && <p className="text-sm text-bad mt-3">Choose a column for: {missing.join(', ')}.</p>}
         </Card>
         {check && (
@@ -290,13 +291,39 @@ function Copies({ link }: { link: LiveLink }) {
   );
 }
 
+/** Only the TOTAL column (like an Excel pivot of TOTAL), or fill empty totals and subtract credit-note rows. */
+function CountChoice({ value, onChange }: { value: boolean; onChange: (fillEmpty: boolean) => void }) {
+  return (
+    <fieldset className="mt-4 text-sm space-y-1.5">
+      <legend className="text-xs text-muted mb-1">How to count each row</legend>
+      <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={!value} onChange={() => onChange(false)} /><span><b>Only the TOTAL column</b>, like an Excel pivot of TOTAL. An empty TOTAL counts as $0; type credit notes with a minus.</span></label>
+      <label className="flex items-start gap-2"><input type="radio" className="mt-1" checked={value} onChange={() => onChange(true)} /><span><b>Fill in empty totals</b> from the backup total or quantity × price, and subtract rows marked CN.</span></label>
+    </fieldset>
+  );
+}
+
 /** “Why doesn’t the CRM match my Excel?” The file’s TOTAL column next to what the CRM counts, row by row where they differ. */
 function ExcelCheck({ link }: { link: LiveLink }) {
-  const { money } = useApp();
+  const { money, rates } = useApp();
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const c = link.check;
   if (!c) return null;
   const same = Math.abs(c.excel - c.crm) < 0.005 && !c.n;
+  const empty = c.empty || [];
+  const table = (rows: NonNullable<typeof c.empty>) => (
+    <div className="overflow-x-auto mt-2"><table className="tbl"><thead><tr><th>Row</th><th>Customer</th><th>Design</th><th>Invoice</th><th className="num">TOTAL in Excel</th><th className="num">In the CRM</th><th>Why</th></tr></thead>
+      <tbody>{rows.map((d) => <tr key={d.row}><td className="text-muted">{d.row}</td><td>{d.customer}</td><td>{d.product}</td><td className="text-muted whitespace-nowrap">{d.invoice_no}</td>
+        <td className="num">{d.excel == null ? <span className="text-muted">empty</span> : money(d.excel)}</td><td className="num">{d.crm == null ? <span className="text-muted">—</span> : money(d.crm)}</td><td className="text-xs text-muted">{d.why}</td></tr>)}</tbody></table></div>
+  );
+  async function setMode(fillEmpty: boolean) {
+    if (fillEmpty === !!link.fillEmpty || busy) return;
+    setBusy(true);
+    await saveLink({ ...link, fillEmpty });
+    const r = await runSync(rates, { force: true, always: true });
+    setBusy(false);
+    if (r?.link.last) toast(`Re-counted: ${say(r.link.last)}`);
+  }
   return (
     <div className="mt-4 rounded-xl border border-line p-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
@@ -304,14 +331,17 @@ function ExcelCheck({ link }: { link: LiveLink }) {
         <span>TOTAL column: <b className="tabular-nums">{money(c.excel)}</b></span>
         <span>In the CRM from this file: <b className="tabular-nums">{money(c.crm)}</b></span>
         {same ? <span className="text-ok">✓ the same</span> : <button className="underline" onClick={() => setOpen(!open)}>{c.n} row{c.n === 1 ? '' : 's'} differ{c.n === 1 ? 's' : ''} ({money(c.crm - c.excel)})</button>}
+        {empty.length > 0 && <button className="underline text-warn" onClick={() => setOpen(!open)}>{empty.length} row{empty.length === 1 ? ' has' : 's have'} an empty TOTAL</button>}
       </div>
-      {!same && open && <>
-        <div className="overflow-x-auto mt-2"><table className="tbl"><thead><tr><th>Row</th><th>Customer</th><th>Design</th><th>Invoice</th><th className="num">TOTAL in Excel</th><th className="num">In the CRM</th><th>Why</th></tr></thead>
-          <tbody>{c.diffs.map((d) => <tr key={d.row}><td className="text-muted">{d.row}</td><td>{d.customer}</td><td>{d.product}</td><td className="text-muted whitespace-nowrap">{d.invoice_no}</td>
-            <td className="num">{d.excel == null ? <span className="text-muted">empty</span> : money(d.excel)}</td><td className="num">{d.crm == null ? <span className="text-muted">—</span> : money(d.crm)}</td><td className="text-xs text-muted">{d.why}</td></tr>)}</tbody></table></div>
+      {open && <>
+        {!same && table(c.diffs)}
         {c.n > c.diffs.length && <p className="text-xs text-muted mt-1">…and {c.n - c.diffs.length} more.</p>}
-        <p className="text-xs text-muted mt-2">To make your Excel totals match, type the CRM amount into those TOTAL cells (with a minus for credit notes) and save. The dashboard’s Total Sales can also differ because it only counts the dates you pick, and adds sales from other places (orders, PDF invoices).</p>
+        {empty.length > 0 && <>{!same && <p className="text-xs text-muted mt-3">Rows with an empty TOTAL:</p>}{table(empty)}
+          <p className="text-xs text-muted mt-2">Type the amount into those TOTAL cells in Excel (with a minus for a credit note) and save: the CRM and your pivot both pick it up.</p></>}
+        {!same && <p className="text-xs text-muted mt-2">To make your Excel totals match, type the CRM amount into those TOTAL cells (with a minus for credit notes) and save.</p>}
+        <p className="text-xs text-muted mt-1">The dashboard’s Total Sales can also differ because it only counts the dates you pick, and adds sales from other places (orders, PDF invoices).</p>
       </>}
+      <div className={cls(busy && 'opacity-60 pointer-events-none')}><CountChoice value={!!link.fillEmpty} onChange={setMode} /></div>
     </div>
   );
 }

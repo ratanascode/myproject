@@ -21,7 +21,8 @@ export type LiveLink = {
   pending?: SyncResult & { lines: number };   // a big change waiting for your OK
   error?: string;
   copies?: number;
-  check?: Check;                  // the file's TOTAL column compared with what the CRM counts                // sales outside the link that look like copies of file rows (an earlier upload)
+  check?: Check;
+  fillEmpty?: boolean;            // false: only the TOTAL column counts, like an Excel pivot; true: fill empty totals, subtract CN rows                  // the file's TOTAL column compared with what the CRM counts                // sales outside the link that look like copies of file rows (an earlier upload)
 };
 
 export const fsSupported = () => typeof window !== 'undefined' && 'showOpenFilePicker' in window;
@@ -73,7 +74,8 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     try { file = await link.handle.getFile(); }
     catch { const l = { ...link, error: `Can’t open ${link.name}. Was it moved, renamed or deleted?` }; await saveLink(l); return { link: l, changed: false }; }
     // links made before credit notes were understood: look for that column once, and re-read the file
-    const upgrade = link.map.credit === undefined || link.check === undefined;
+    const upgrade = link.map.credit === undefined || link.check === undefined || link.fillEmpty === undefined;
+    if (link.fillEmpty === undefined) link.fillEmpty = false;   // links made before this choice: count TOTAL only, like the pivot
     if (!o.always && !o.force && !upgrade && file.lastModified === link.lastModified) {
       // links made before copies were checked: look once
       if (link.copies === undefined && link.lastSync) { const l = { ...link, copies: (await findCopies(link.id)).length }; await saveLink(l); return { link: l, changed: false }; }
@@ -89,7 +91,7 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     const di = link.map.date ? t.headers.indexOf(link.map.date) : -1;
     const order = (di >= 0 && guessDateOrder(t.rows.map((r) => r[di]))) || link.order;
     if (order !== link.order) link.order = order;
-    const { lines, skipped } = toLines(t, link.map, order);
+    const { lines, skipped } = toLines(t, link.map, order, { fillEmpty: link.fillEmpty });
     const r = await syncSales(lines, link.id, { rates, force: o.force });
     const copies = r.needsOk ? link.copies : (await findCopies(link.id)).length;
     const now = new Date().toISOString();
