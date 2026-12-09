@@ -6,6 +6,7 @@ import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
 import { LiveLinkChip } from '@/components/LiveLink';
+import { SalesSources, SOURCE_LABEL, sourceOf, useUploads, type SaleSource } from '@/components/SalesSources';
 import { Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';
 import { toast } from '@/components/Toast';
@@ -19,7 +20,9 @@ export default function Page() { return <Suspense><SalesRecords /></Suspense>; }
 function SalesRecords() {
   const sp = useSearchParams();
   const { t, can, money, me, audit, rates } = useApp();
-  const { sales, customers, profiles, loading } = useData(['sales', 'customers', 'profiles']);
+  const { sales, customers, profiles, orders, loading } = useData(['sales', 'customers', 'profiles', 'orders']);
+  const uploads = useUploads();
+  const [src, setSrc] = useState<SaleSource | ''>('');
   const [qLive, setQ] = useState(sp.get('q') || ''); const q = useDebounced(qLive);
   const [brands, setBrands] = useState<string[]>(sp.get('brand') ? [sp.get('brand')!] : []);
   const [from, setFrom] = useState(sp.get('from') || '');
@@ -33,17 +36,19 @@ function SalesRecords() {
   const cname = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
   const pname = new Map(profiles.map((p) => [p.id, p.name]));
   const allBrands = Array.from(new Set(sales.map((s) => s.brand))).sort();
-  const rows = useMemo(() => sales.filter((s) =>
+  const base = useMemo(() => sales.filter((s) =>
     (!brands.length || brands.includes(s.brand)) && (!month || s.date.startsWith(month)) && (!from || s.date >= from) && (!to || s.date <= to)
     && (!person || s.sales_person === person) && (!cust || s.customer_id === cust)
     && (!q || `${s.invoice_no} ${cname.get(s.customer_id) || s.customer_name} ${s.product} ${s.sku} ${s.brand}`.toLowerCase().includes(q.toLowerCase()))),
   [sales, brands, month, from, to, person, cust, q, cname]);
+  // "Show" in the breakdown narrows the list to one source (Excel, orders, uploads, by hand)
+  const rows = useMemo(() => (src ? base.filter((s) => sourceOf(s, uploads).kind === src) : base), [base, src, uploads]);
   const total = rows.reduce((a, s) => a + s.amount, 0);
   const invoices = new Set(rows.map((s) => s.invoice_no)).size;
 
   if (!can('customers') && !can('dashboard')) return <Denied />;
   const canEdit = can('import', 'edit'), canDel = can('import', 'delete');
-  const clear = () => { setQ(''); setBrands([]); setFrom(''); setTo(''); setMonth(''); setPerson(''); setCust(''); };
+  const clear = () => { setQ(''); setBrands([]); setFrom(''); setTo(''); setMonth(''); setPerson(''); setCust(''); setSrc(''); };
   const exportCsv = async (list: Sale[]) => {
     download('sales-records.csv', toCSV(list.map((s) => ({ invoice_no: s.invoice_no, date: s.date, customer: cname.get(s.customer_id) || s.customer_name, brand: s.brand, product: s.product, sku: s.sku, qty: s.qty, unit_price: s.unit_price, amount: s.amount, sales_person: pname.get(s.sales_person || '') }))), 'text/csv');
     await audit('export', 'sales', undefined, `${list.length} rows`);
@@ -70,7 +75,9 @@ function SalesRecords() {
         ...(to ? [{ label: `To ${to}`, onRemove: () => setTo('') }] : []),
         ...(person ? [{ label: pname.get(person) || 'Sales person', onRemove: () => setPerson('') }] : []),
         ...(cust ? [{ label: cname.get(cust) || 'Customer', onRemove: () => setCust('') }] : []),
+        ...(src ? [{ label: SOURCE_LABEL[src], onRemove: () => setSrc('') }] : []),
       ]} />
+      {!loading && <SalesSources rows={base} orders={orders} cname={cname} show={src} onShow={setSrc} defaultOpen={sp.get('sources') === '1'} />}
       <DataList rows={rows} rowKey={(s) => s.id} loading={loading} initialSort={{ key: 'date', dir: -1 }} onRowClick={canEdit ? (s) => setEdit(s) : undefined}
         columns={[
           { key: 'date', label: t('date'), sort: (s) => s.date, render: (s) => <span className="whitespace-nowrap">{s.date}</span> },

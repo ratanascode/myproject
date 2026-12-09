@@ -11,6 +11,7 @@ import { SetupChecklist, WelcomeTour } from '@/components/Onboarding';
 import { SupportersBanner } from '@/components/SupportersBanner';
 import { ForecastCard, GoalCard, LeaderboardCard, RecapCard, TeamFeed } from '@/components/Widgets';
 import { Spark } from '@/components/Spark';
+import { isExcelSale } from '@/components/SalesSources';
 import { AiAsk, useAiEnabled } from '@/components/AiHelper';
 import { monthlySeries } from '@/lib/insights';
 import { useChartColors } from '@/lib/useChartColors';
@@ -92,6 +93,12 @@ export default function Dashboard() {
 
   const calc = useMemo(() => {
     const totalUSD = inRange.reduce((a, s) => a + s.amount, 0);
+    // when sales come from the Excel link, say how much of the total comes from elsewhere (orders, uploads, by hand)
+    const hasExcel = base.some(isExcelSale);
+    const notExcel = hasExcel ? inRange.filter((s) => !isExcelSale(s)) : [];
+    const notExcelTotal = notExcel.reduce((a, s) => a + s.amount, 0);
+    const notExcelOrders = new Set(notExcel.filter((s) => s.order_id).map((s) => s.order_id)).size;
+    const notExcelOther = notExcel.filter((s) => !s.order_id).length;
     const totalKHR = inRange.reduce((a, s) => a + s.amount * (s.rate || currentRate), 0);
     const newCust = customers.filter((c) => (c.created_at || '').slice(0, 10) >= from && (c.created_at || '').slice(0, 10) <= to).length;
     const ordersIn = orders.filter((o) => o.date >= from && o.date <= to && (!custs.length || custs.includes(o.customer_id)));
@@ -133,9 +140,9 @@ export default function Dashboard() {
     const sparkOrders = monthlySeries(orders.filter((o) => !custs.length || custs.includes(o.customer_id)), (o) => o.date);
     const lyBase = base.filter((x) => x.date.startsWith(String(y - 1)));
     const sparkYoy = MONTHS.map((_, i) => base.filter((x) => x.date.startsWith(`${y}-${String(i + 1).padStart(2, '0')}`)).reduce((a, x) => a + x.amount, 0) - lyBase.filter((x) => x.date.slice(5, 7) === String(i + 1).padStart(2, '0')).reduce((a, x) => a + x.amount, 0)).slice(0, +td.slice(5, 7));
-    return { totalUSD, totalKHR, newCust, ordersIn, openQ, conv, td, thisMonth, lastYearMonth, mChange, byBrand, cy, trend, cname, topC, topB, dueSoon, lateDeliv, unpaid, tMonth, tYear, targetRows, sparkSales, sparkCust, sparkOrders, sparkYoy };
+    return { hasExcel, notExcelTotal, notExcelOrders, notExcelOther, totalUSD, totalKHR, newCust, ordersIn, openQ, conv, td, thisMonth, lastYearMonth, mChange, byBrand, cy, trend, cname, topC, topB, dueSoon, lateDeliv, unpaid, tMonth, tYear, targetRows, sparkSales, sparkCust, sparkOrders, sparkYoy };
   }, [base, inRange, from, to, custs, sales, customers, orders, quotations, profiles, targets, lang, currentRate, settings.due_soon_days, me, y]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { totalUSD, totalKHR, newCust, ordersIn, openQ, conv, td, thisMonth, lastYearMonth, mChange, byBrand, cy, trend, cname, topC, topB, dueSoon, lateDeliv, unpaid, tMonth, tYear, targetRows, sparkSales, sparkCust, sparkOrders, sparkYoy } = calc;
+  const { hasExcel, notExcelTotal, notExcelOrders, notExcelOther, totalUSD, totalKHR, newCust, ordersIn, openQ, conv, td, thisMonth, lastYearMonth, mChange, byBrand, cy, trend, cname, topC, topB, dueSoon, lateDeliv, unpaid, tMonth, tYear, targetRows, sparkSales, sparkCust, sparkOrders, sparkYoy } = calc;
 
   const custHref = useCallback((id: string) => `/customers/${id}`, []);
   const brandHref = useCallback((b: string) => `/sales?brand=${encodeURIComponent(b)}&from=${from}&to=${to}`, [from, to]);
@@ -169,6 +176,7 @@ export default function Dashboard() {
       </Card>
     ),
     kpis: (
+      <div>
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <Kpi href={`/sales?from=${from}&to=${to}`} label={mine ? 'My Sales' : t('total_sales')}
           value={khrFirst ? <CountUp value={totalKHR} format={(n) => '៛' + Math.round(n).toLocaleString()} /> : <CountUp value={totalUSD} format={(n) => money(n, undefined, 'USD')} />}
@@ -177,6 +185,13 @@ export default function Dashboard() {
         <Kpi label={`${t('total_orders')} · ${t('open_quotations')}`} value={`${ordersIn.length} · ${openQ}`} sub={`${t('conversion')}: ${conv.toFixed(0)}%`} spark={sparkOrders} stale={stale} />
         <Kpi label={t('vs_last_year')} value={<CountUp value={thisMonth} format={(n) => money(n, undefined, khrFirst ? 'KHR' : 'USD')} />}
           sub={<span className={cls(mChange !== null && mChange > 0 && 'text-ok', mChange !== null && mChange < 0 && 'text-bad')}>{mChange !== null && mChange > 0 ? '▲' : mChange !== null && mChange < 0 ? '▼' : ''} {fmtPct(mChange)} vs {money(lastYearMonth, undefined, khrFirst ? 'KHR' : 'USD')}</span>} spark={sparkYoy} sparkTone={mChange !== null && mChange < 0 ? 'bad' : 'ok'} stale={stale} />
+      </div>
+      {hasExcel && Math.abs(notExcelTotal) >= 0.005 && <p className="mt-2 text-xs text-muted flex flex-wrap items-center gap-x-1.5">
+        <span className="h-1.5 w-1.5 rounded-full bg-warn shrink-0" aria-hidden="true" />
+        Total Sales includes <b className="text-fg tabular-nums">{money(notExcelTotal, undefined, 'USD')}</b> that isn’t from your Excel file
+        ({[notExcelOrders ? `${notExcelOrders} order${notExcelOrders === 1 ? '' : 's'} made in the CRM` : '', notExcelOther ? `${notExcelOther} other line${notExcelOther === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}).
+        <Link className="underline hover:text-fg" href={`/sales?from=${from}&to=${to}&sources=1`}>See where it comes from →</Link>
+      </p>}
       </div>
     ),
     brand: (

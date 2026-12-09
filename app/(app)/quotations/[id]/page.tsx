@@ -25,9 +25,10 @@ import { layoutValues, quoteNumber } from '@/lib/documents';
 import { fillBillTo, missingDetails } from '@/lib/billTo';
 import { SaveLayoutModal } from '@/components/LayoutModal';
 import { CustomerForm } from '@/components/CustomerForm';
-import { addDays, rateOn, today } from '@/lib/utils';
+import { addDays, cls, rateOn, today } from '@/lib/utils';
+import { isExcelSale } from '@/components/SalesSources';
 import { nodesToPdf } from '@/lib/exporter';
-import type { Collection, Colour, GroupPrice, Layout, Product, Quotation } from '@/lib/types';
+import type { Collection, Colour, GroupPrice, Layout, Product, Quotation, Sale } from '@/lib/types';
 import { useDebounced } from '@/lib/useDebounced';
 
 
@@ -279,6 +280,9 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
   const [paymentDue, setPaymentDue] = useState(addDays(today(), 30));
   const [paid, setPaid] = useState('0');
   const [recordSale, setRecordSale] = useState(true);
+  // when sales come from the Excel link, the invoice will arrive from Excel: recording it here too would count it twice
+  const [fromExcel, setFromExcel] = useState(false);
+  useEffect(() => { db.all<Sale>('sales', 60_000).then((ss) => { if (ss.some(isExcelSale)) { setFromExcel(true); setRecordSale(false); } }).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   async function go() {
     if (!q.customer_id) { toast('Select a customer first.', 'bad'); return; }
@@ -309,6 +313,7 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
         <Field label="Payment due"><Input type="date" value={paymentDue} onChange={(e) => setPaymentDue(e.target.value)} /></Field>
         <Field label="Deposit / paid now (USD)"><Input type="number" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>
         <label className="flex items-center gap-2"><input type="checkbox" checked={recordSale} onChange={(e) => setRecordSale(e.target.checked)} />Record as sales (counts in dashboard & reports)</label>
+        {fromExcel && <p className={cls('text-xs', recordSale ? 'text-warn' : 'text-muted')}>{recordSale ? 'Careful: your sales come from your Excel file. If this invoice goes into Excel too, it will count twice.' : 'Off, because your sales come from your Excel file: the sale counts once it is in Excel.'}</p>}
       </div>
     </Modal>
   );

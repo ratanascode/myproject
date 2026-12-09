@@ -339,7 +339,7 @@ function ExcelCheck({ link }: { link: LiveLink }) {
         {empty.length > 0 && <>{!same && <p className="text-xs text-muted mt-3">Rows with an empty TOTAL:</p>}{table(empty)}
           <p className="text-xs text-muted mt-2">Type the amount into those TOTAL cells in Excel (with a minus for a credit note) and save: the CRM and your pivot both pick it up.</p></>}
         {!same && <p className="text-xs text-muted mt-2">To make your Excel totals match, type the CRM amount into those TOTAL cells (with a minus for credit notes) and save.</p>}
-        <p className="text-xs text-muted mt-1">The dashboard’s Total Sales can also differ because it only counts the dates you pick, and adds sales from other places (orders, PDF invoices).</p>
+        <p className="text-xs text-muted mt-1">The dashboard’s Total Sales can also differ because it only counts the dates you pick, and adds sales from other places (orders made in the CRM, PDF invoices). <a className="underline" href="/sales?sources=1">See where your sales come from</a>.</p>
       </>}
       <div className={cls(busy && 'opacity-60 pointer-events-none')}><CountChoice value={!!link.fillEmpty} onChange={setMode} /></div>
     </div>
