@@ -247,9 +247,18 @@ export default function ImportPage() {
   }
 
   async function undo(h: ImportRecord) {
-    if (!(await confirmDialog({ title: `Undo import “${h.filename}”?`, message: `This removes the ${h.row_count} rows it added and puts back any rows it overwrote.`, confirmLabel: 'Undo import', danger: true }))) return;
     const by: Record<string, string[]> = {};
     h.created_ids.forEach((x) => { const [tb, id] = x.split(':'); (by[tb] ||= []).push(id); });
+    // sales lines that the live Excel link has taken over since belong to the link now: they stay
+    let kept = 0;
+    if (by.sales?.length) {
+      const now = await db.list<Sale>('sales');
+      const exists = new Set(now.map((x) => x.id)), linked = new Set(now.filter((x) => x.import_id?.startsWith('live:')).map((x) => x.id));
+      kept = by.sales.filter((id) => linked.has(id)).length;
+      by.sales = by.sales.filter((id) => exists.has(id) && !linked.has(id));   // lines already removed are skipped too
+    }
+    const n = Object.values(by).reduce((a, l) => a + l.length, 0);
+    if (!(await confirmDialog({ title: `Undo import “${h.filename}”?`, message: `This removes the ${n.toLocaleString()} row${n === 1 ? '' : 's'} it added${kept ? ` (${kept.toLocaleString()} more were taken over by your live Excel link and stay)` : ''} and puts back any rows it overwrote.`, confirmLabel: 'Undo import', danger: true }))) return;
     for (const [tb, ids] of Object.entries(by)) await db.remove(tb, ids);
     await restoreBackup(h.backup || []);
     await db.update('imports', h.id, { undone: true });

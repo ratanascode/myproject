@@ -28,6 +28,15 @@ export function useUploads() {
   }, [imports]);
 }
 
+const norm = (v?: string | null) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Ways to recognise the same sale saved twice: same day + customer + quantity + total, or same invoice + customer + quantity + total/design. */
+function sameSaleKeys(s: Sale): string[] {
+  const q = (+(s.qty ?? 1)).toFixed(3), a = (+s.amount).toFixed(2), inv = norm(s.invoice_no), design = norm(String(s.product || '').split(/\s[–-]\s/)[0]);
+  const out = [`d|${s.date}|${s.customer_id}|${q}|${a}`];
+  if (inv) out.push(`i|${inv}|${s.customer_id}|${q}|${a}`, `p|${inv}|${s.customer_id}|${design}|${q}`);
+  return out;
+}
+
 export function sourceOf(s: Sale, up: ReturnType<typeof useUploads>): { kind: SaleSource; upload?: ImportRecord } {
   if (isExcelSale(s)) return { kind: 'excel' };
   if (s.order_id) return { kind: 'order' };
@@ -40,10 +49,13 @@ export function sourceOf(s: Sale, up: ReturnType<typeof useUploads>): { kind: Sa
  * your Excel file, orders made in the CRM, uploads (PDF invoices, Data Import) and lines typed by hand,
  * so a total that differs from the Excel pivot can be explained line by line.
  */
-export function SalesSources({ rows, orders, cname, show, onShow, defaultOpen }: { rows: Sale[]; orders: Order[]; cname: Map<string, string>; show: SaleSource | ''; onShow: (k: SaleSource | '') => void; defaultOpen?: boolean }) {
+export function SalesSources({ rows, all, orders, cname, show, onShow, defaultOpen }: { rows: Sale[]; all: Sale[]; orders: Order[]; cname: Map<string, string>; show: SaleSource | ''; onShow: (k: SaleSource | '') => void; defaultOpen?: boolean }) {
   const { money, can, audit, me } = useApp();
   const up = useUploads();
   const [open, setOpen] = useState(!!defaultOpen);
+  // every sale the Excel link holds, by the ways the same sale could be recognised
+  const excelKeys = useMemo(() => new Set(all.filter(isExcelSale).flatMap(sameSaleKeys)), [all]);
+  const inExcel = (s: Sale) => sameSaleKeys(s).some((k) => excelKeys.has(k));
   const g = useMemo(() => {
     const sum: Record<SaleSource, { total: number; n: number }> = { excel: { total: 0, n: 0 }, order: { total: 0, n: 0 }, upload: { total: 0, n: 0 }, hand: { total: 0, n: 0 } };
     const files = new Map<string, number>();
@@ -62,6 +74,10 @@ export function SalesSources({ rows, orders, cname, show, onShow, defaultOpen }:
   if (!g.sum.excel.n || Math.abs(extra) < 0.005) return null;   // only needed when the total mixes Excel with other sources
   const orderById = new Map(orders.map((o) => [o.id, o]));
   const canDel = can('import', 'delete') || me?.role === 'admin';
+  const removeLines = async (list: Sale[], what: string) => {
+    if (!(await confirmDialog({ title: `Remove ${what} from sales?`, message: 'Only these sales lines go; your Excel file and the upload history are not touched. You can undo.', confirmLabel: 'Remove from sales', danger: true }))) return;
+    await deleteWithUndo({ table: 'sales', rows: list, label: `${list.length} sales line${list.length === 1 ? '' : 's'}`, audit });
+  };
   const removeOrders = async (list: Sale[], what: string) => {
     if (!(await confirmDialog({ title: `Remove ${what} from sales?`, message: 'The order itself stays (delivery, payment, documents). Only these sales lines go, so they stop counting in the dashboard and reports. You can undo.', confirmLabel: 'Remove from sales', danger: true }))) return;
     await deleteWithUndo({ table: 'sales', rows: list, label: `${list.length} sales line${list.length === 1 ? '' : 's'} from ${what}`, audit });
@@ -106,14 +122,26 @@ export function SalesSources({ rows, orders, cname, show, onShow, defaultOpen }:
           {canDel && g.byOrder.size > 1 && <Btn className="mt-2" variant="danger" onClick={() => removeOrders(Array.from(g.byOrder.values()).flat(), `${g.byOrder.size} orders`)}>Remove all {g.byOrder.size} from sales</Btn>}
         </div>}
 
-        {g.byUpload.size > 0 && <div className="mt-4">
-          <h3 className="text-sm font-medium">Invoices from PDF and other uploads</h3>
-          <p className="text-xs text-muted mt-0.5">Lines added by uploading a file. If the same invoices are in your Excel file, undo the upload on the Import page.</p>
-          <ul className="mt-2 divide-y divide-line/70 text-sm">{Array.from(g.byUpload.values()).map(({ u, rows }) => (
-            <li key={u.id} className="py-1.5 flex flex-wrap items-center gap-3"><span className="flex-1 min-w-0 truncate">{u.filename}</span><span className="text-xs text-muted">{(u as any).created_at?.slice(0, 10) || ''}</span><span className="tabular-nums">{money(rows.reduce((a, s) => a + s.amount, 0), undefined, 'USD')}</span></li>
-          ))}</ul>
-          <Link href="/import" className="text-xs underline mt-1 inline-block">Open upload history (undo an upload)</Link>
-        </div>}
+        {g.byUpload.size > 0 && (() => {
+          const lines = Array.from(g.byUpload.values()).flatMap(({ u, rows }) => rows.map((x) => ({ u, s: x, twice: inExcel(x) })));
+          const twice = lines.filter((x) => x.twice).map((x) => x.s);
+          return <div className="mt-4">
+            <h3 className="text-sm font-medium">Invoices from PDF and other uploads</h3>
+            <p className="text-xs text-muted mt-0.5">Lines added by uploading a file, not by your Excel link. <b className="text-fg">Counted twice</b> means your Excel file has the same sale (same day, customer, quantity and amount, or same invoice), so this copy should go. <b className="text-fg">Only here</b> means your Excel doesn’t have it: add it to Excel, or remove it if it’s wrong.</p>
+            <div className="overflow-x-auto mt-2"><table className="tbl">
+              <thead><tr><th>Date</th><th>Invoice</th><th>Customer</th><th>Design</th><th className="num">Qty</th><th className="num">Amount</th><th>Uploaded file</th><th /><th /></tr></thead>
+              <tbody>{lines.slice(0, 200).map(({ u, s: x, twice: tw }) => <tr key={x.id}>
+                <td className="whitespace-nowrap text-muted">{x.date}</td><td className="whitespace-nowrap">{x.invoice_no || <span className="text-muted">—</span>}</td>
+                <td><Link className="hover:underline" href={`/customers/${x.customer_id}`}>{cname.get(x.customer_id) || x.customer_name || 'Customer'}</Link></td>
+                <td className="max-w-[220px] truncate" title={x.product}>{x.product}</td><td className="num">{x.qty}</td><td className="num">{money(x.amount, undefined, 'USD')}</td>
+                <td className="text-xs text-muted max-w-[180px] truncate" title={u.filename}>{u.filename} · {(u as any).created_at?.slice(0, 10) || ''}</td>
+                <td>{tw ? <Badge tone="warn" dot>Counted twice</Badge> : <Badge>Only here</Badge>}</td>
+                <td className="text-right">{canDel && <Btn variant="ghost" className="text-xs" onClick={() => removeLines([x], `this ${money(x.amount, undefined, 'USD')} line`)}>Remove</Btn>}</td>
+              </tr>)}</tbody>
+            </table></div>
+            {canDel && twice.length > 0 && <Btn className="mt-2" variant="danger" onClick={() => removeLines(twice, `${twice.length} line${twice.length === 1 ? '' : 's'} counted twice`)}>Remove the {twice.length} counted twice ({money(twice.reduce((a, x) => a + x.amount, 0), undefined, 'USD')})</Btn>}
+          </div>;
+        })()}
 
         {g.sum.hand.n > 0 && <p className="text-xs text-muted mt-4">“Typed in by hand or older data”: lines added on this page or by an upload whose history was cleared. Press “Show” beside it to list them.</p>}
       </div>}

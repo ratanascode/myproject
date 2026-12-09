@@ -77,7 +77,7 @@ function SalesRecords() {
         ...(cust ? [{ label: cname.get(cust) || 'Customer', onRemove: () => setCust('') }] : []),
         ...(src ? [{ label: SOURCE_LABEL[src], onRemove: () => setSrc('') }] : []),
       ]} />
-      {!loading && <SalesSources rows={base} orders={orders} cname={cname} show={src} onShow={setSrc} defaultOpen={sp.get('sources') === '1'} />}
+      {!loading && <SalesSources rows={base} all={sales} orders={orders} cname={cname} show={src} onShow={setSrc} defaultOpen={sp.get('sources') === '1'} />}
       <DataList rows={rows} rowKey={(s) => s.id} loading={loading} initialSort={{ key: 'date', dir: -1 }} onRowClick={canEdit ? (s) => setEdit(s) : undefined}
         columns={[
           { key: 'date', label: t('date'), sort: (s) => s.date, render: (s) => <span className="whitespace-nowrap">{s.date}</span> },
