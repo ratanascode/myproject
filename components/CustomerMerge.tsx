@@ -2,18 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '@/lib/db';
 import { useApp } from '@/lib/store';
-import { today } from '@/lib/utils';
+import { CUSTOMER_TABLES, customerKey, mergeCustomers } from '@/lib/customers';
 import type { Customer, Profile } from '@/lib/types';
 import { Badge, Btn, Modal, Select } from './ui';
 import { toast } from './Toast';
 
 // ---------- finding likely duplicates ----------
-const SUFFIX = /(companylimited|coltd|co|ltd|limited|plc|enterprise)$/;
-export const nameKey = (s?: string) => {
-  let k = String(s || '').toLowerCase().replace(/[^a-z0-9ក-៿]+/g, '');
-  for (let i = 0; i < 2; i++) k = k.replace(SUFFIX, '');
-  return k;
-};
+/** Same rule as every importer (lib/customers): case, spaces, punctuation, accents and "Co., Ltd." don't count. */
+export const nameKey = customerKey;
 const phoneKey = (s?: string) => { const d = String(s || '').replace(/\D/g, '').replace(/^855/, '0'); return d.length >= 8 ? d.slice(-8) : ''; };
 
 /** Groups of customers that share a name (ignoring case, spaces, punctuation, "Co., Ltd.") or a phone number. */
@@ -37,7 +33,7 @@ const FIELDS: { k: keyof Customer; label: string }[] = [
   { k: 'email', label: 'Email' }, { k: 'address', label: 'Address' }, { k: 'group_name', label: 'Group / type' },
   { k: 'assigned_to', label: 'Sales person' }, { k: 'payment_terms', label: 'Payment terms' }, { k: 'credit_limit', label: 'Credit limit' },
 ];
-const LINKED = ['sales', 'quotations', 'orders', 'documents', 'activities', 'tasks'] as const;
+const LINKED = CUSTOMER_TABLES;
 
 export function MergeCustomersModal({ list, profiles, onClose, onDone }: { list: Customer[]; profiles: Profile[]; onClose: () => void; onDone: (keptId: string) => void }) {
   const { audit, me, money } = useApp();
@@ -89,24 +85,13 @@ export function MergeCustomersModal({ list, profiles, onClose, onDone }: { list:
       FIELDS.forEach(({ k }) => { const v = choice[k as string]; patch[k] = k === 'credit_limit' ? (v ? +v : 0) : v || null; });
       patch.name = patch.name || kept.name;
       if (!kept.lat && others.some((o) => o.lat)) { const o = others.find((x) => x.lat)!; patch.lat = o.lat; patch.lng = o.lng; }
-      await db.update('customers', keep, patch);
-      for (const o of others) {
-        setBusy(`Moving records from ${o.name}…`);
-        await db.updateWhere('sales', { customer_id: o.id }, { customer_id: keep, customer_name: patch.name });
-        for (const t of ['quotations', 'orders', 'documents', 'activities', 'tasks']) await db.updateWhere(t, { customer_id: o.id }, { customer_id: keep }).catch((e) => { if (t !== 'documents') throw e; });
-      }
-      for (const p of await db.list<Profile>('profiles')) {
-        const hc = p.visibility?.hidden_customers || [];
-        if (others.some((o) => hc.includes(o.id))) await db.update('profiles', p.id, { visibility: { ...p.visibility, hidden_customers: Array.from(new Set(hc.map((x) => (others.some((o) => o.id === x) ? keep : x)))) } });
-      }
-      await db.remove('customers', others.map((o) => o.id));
-      await db.insert('activities', { customer_id: keep, type: 'note', text: `Merged ${others.map((o) => `“${o.name}”`).join(', ')} into this customer.`, date: today(), by: me?.id, by_name: me?.name });
-      await audit('merge', 'customer', keep, `${others.map((o) => o.name).join(', ')} → ${patch.name}`);
-      toast(`Merged ${list.length} customers into “${patch.name}”`);
+      if (!kept.logo && others.some((o) => o.logo)) patch.logo = others.find((o) => o.logo)!.logo;
+      await mergeCustomers({ keep: kept, others, patch, me, audit, step: setBusy });
+      toast(`Merged ${list.length} customers into “${patch.name}”. Imports and your Excel link will use it for ${others.length === 1 ? `“${others[0].name}”` : 'their old names'} too.`);
       onDone(keep);
     } catch (e: any) {
       setBusy('');
-      toast('Merge stopped: ' + (e.message || e) + '. Nothing was deleted; run it again to finish.', 'bad');
+      toast('Merge stopped: ' + (e.message || e) + '. Nothing was lost; run it again to finish.', 'bad', { life: 10000 });
     }
   }
 
@@ -124,7 +109,7 @@ export function MergeCustomersModal({ list, profiles, onClose, onDone }: { list:
                   <span className="font-medium block truncate">{c.name}</span>
                   <span className="text-xs text-muted block">{[c.phone, c.group_name, pname.get(c.assigned_to || '')].filter(Boolean).join(' · ') || '—'}</span>
                   {counts ? <span className="text-xs text-muted block mt-1">
-                    {money(totals[c.id] || 0)} sales · {counts[c.id].sales || 0} sales lines · {counts[c.id].quotations || 0} quotations · {counts[c.id].orders || 0} orders{counts[c.id].documents ? ` · ${counts[c.id].documents} documents` : ''}
+                    {money(totals[c.id] || 0)} sales · {counts[c.id].sales || 0} sales lines · {counts[c.id].quotations || 0} quotations · {counts[c.id].orders || 0} orders{counts[c.id].documents ? ` · ${counts[c.id].documents} documents` : ''}{counts[c.id].samples ? ` · ${counts[c.id].samples} samples` : ''}
                   </span> : <span className="text-xs text-muted block mt-1">Counting records…</span>}
                 </span>
               </label>
@@ -152,7 +137,7 @@ export function MergeCustomersModal({ list, profiles, onClose, onDone }: { list:
           <p className="text-xs text-muted mt-2">Tags from all of them are combined, and their notes are joined.</p>
         </section>
         <section className="rounded-xl bg-panel p-3 text-xs space-y-1">
-          <p><b>What happens:</b> all sales, quotations, orders, invoices, receipts, notes and tasks of {others.map((o) => `“${o.name}”`).join(', ')} move to “{choice.name || kept.name}”. Then {others.length === 1 ? 'that customer is' : 'those customers are'} deleted.</p>
+          <p><b>What happens:</b> all sales, quotations, orders, invoices, receipts, samples, notes, follow-ups and comments of {others.map((o) => `“${o.name}”`).join(', ')} move to “{choice.name || kept.name}”. Then {others.length === 1 ? 'that customer is' : 'those customers are'} deleted, and {others.length === 1 ? 'its name is' : 'their names are'} remembered: when an import or your Excel file uses {others.length === 1 ? 'it' : 'them'} again, the sales go to “{choice.name || kept.name}” instead of creating the duplicate again.</p>
           <p>Reports and year-over-year comparisons will count them as one customer. This can’t be undone automatically, so download a backup first (Settings → Backup) if you’re unsure.</p>
         </section>
       </div>

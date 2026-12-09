@@ -127,6 +127,14 @@ select.bare-field:not([multiple]) { padding-right: 18px; background-position: ri
 .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 480px; }
 .cv-card { content-visibility: auto; contain-intrinsic-size: auto 148mm auto 132mm; }
 
+/* ---------- Login loading view ---------- */
+.login-spinner { width: 28px; height: 28px; border-radius: 9999px; border: 3px solid rgb(var(--brand) / .18); border-top-color: rgb(var(--brand)); animation: login-spin .8s linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
+.login-seg { transform: scaleX(.2); animation: login-seg 1.4s var(--ease) infinite alternate; }
+@keyframes login-seg { from { transform: scaleX(.2); } to { transform: scaleX(.85); } }
+.tip-in { animation: tip-in .35s var(--ease) both; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
 /* ---------- Filter bar: one 34px control strip with hairline dividers (separate controls on phones) ---------- */
 .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .filter-bar > .fb-item { height: 34px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgb(var(--line)); border-radius: 8px; background-color: rgb(var(--bg)); font-size: 13px; color: rgb(var(--fg)); position: relative; }

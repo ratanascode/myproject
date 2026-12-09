@@ -1,6 +1,8 @@
 'use client';
 import { toast } from '@/components/Toast';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { loadResolver, type Resolver } from '@/lib/customers';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
 import type { Customer, Profile } from '@/lib/types';
@@ -15,6 +17,12 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
   const [mapLink, setMapLink] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Customer, v: any) => setC((x) => ({ ...x, [k]: v }));
+  // a new customer whose name already exists (or was merged into another customer) is flagged, not added twice
+  const [R, setR] = useState<Resolver | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  useEffect(() => { if (open && !c.id) loadResolver().then(setR).catch(() => {}); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const match = !c.id && R && c.name?.trim() ? R.find(c.name) : null;
+  useEffect(() => { setAnyway(false); }, [match?.id]);
 
   function parseMap(s: string) {
     setMapLink(s);
@@ -27,6 +35,7 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
 
   async function save() {
     if (!c.name?.trim()) { toast('Enter a name for the customer.', 'bad'); return; }
+    if (match && !anyway) { toast(`“${match.name}” is already in Customers. Open it, or choose “Add anyway”.`, 'bad'); return; }
     setBusy(true);
     try {
       const row = { ...c, credit_limit: c.credit_limit ? +c.credit_limit : 0, lat: c.lat ? +c.lat : null, lng: c.lng ? +c.lng : null };
@@ -41,7 +50,11 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
     <Modal open={open} onClose={onClose} wide title={c.id ? `${t('edit')} · ${c.name}` : `${t('new')} ${t('customer')}`}
       footer={<><Btn onClick={onClose}>{t('cancel')}</Btn><Btn variant="primary" onClick={save} disabled={busy}>{t('save')}</Btn></>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Field label={t('name') + ' *'}><Input value={c.name || ''} onChange={(e) => set('name', e.target.value)} /></Field>
+        <div>
+          <Field label={t('name') + ' *'}><Input value={c.name || ''} onChange={(e) => set('name', e.target.value)} aria-invalid={!!match && !anyway} /></Field>
+          {match && <p className="text-xs mt-1 text-warn">{R?.how(c.name || '') === 'merged' ? <>This name was merged into “{match.name}”.</> : <>“{match.name}” is already in Customers.</>}{' '}
+            <Link className="underline" href={`/customers/${match.id}`} onClick={onClose}>Open it</Link>{!anyway && <> · <button type="button" className="underline" onClick={() => setAnyway(true)}>Add anyway</button></>}</p>}
+        </div>
         <Field label={t('company')}><Input value={c.company || ''} onChange={(e) => set('company', e.target.value)} /></Field>
         <Field label={t('contact_person')}><Input value={c.contact_person || ''} placeholder="Who you deal with, e.g. Mr. Dara" onChange={(e) => set('contact_person', e.target.value)} /></Field>
         <Field label={t('phone')}><Input value={c.phone || ''} onChange={(e) => set('phone', e.target.value)} /></Field>

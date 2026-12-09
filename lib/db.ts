@@ -67,6 +67,8 @@ export const cache = {
   get: (t: string) => tables.get(t)?.rows ?? null,
   age: (t: string) => (tables.has(t) ? Date.now() - tables.get(t)!.at : Infinity),
   clear: () => { tables.clear(); },
+  /** drop these tables from the cache: every open page that shows them loads them again */
+  invalidate: (...ts: string[]) => { ts.forEach((t) => { if (tables.delete(t)) emit(t); }); },
   subscribe: (l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; },
   onStatus: (l: (s: SaveStatus) => void) => { statusListeners.add(l); l(status); return () => { statusListeners.delete(l); }; },
   /** an empty table for now (e.g. a database update not run yet); asked again next time */
@@ -95,9 +97,16 @@ async function tracked<T>(t: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Demo mode only: pretend the network is slow (localStorage 'crm:demo-latency' = milliseconds), to try loading states. */
+async function demoLatency() {
+  let ms = 0; try { ms = +(localStorage.getItem('crm:demo-latency') || 0); } catch {}
+  if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+}
+
 export const db = {
   async list<T = any>(t: string, f?: Filter): Promise<T[]> {
     if (supabase) return sbAll(t, f);
+    await demoLatency();
     return readLocal(t).filter((r) => match(r, f)).map((r) => ({ ...r }));
   },
   /** Whole table: from the shared cache if it is younger than maxAgeMs, otherwise fetched (and cached). */
@@ -113,6 +122,7 @@ export const db = {
       if (error) throw error;
       return data as T;
     }
+    await demoLatency();
     const r = readLocal(t).find((x) => x.id === id);
     return r ? { ...r } : null;
   },

@@ -1,3 +1,4 @@
+import { customerKey, customerResolver, loadMerges } from './customers';
 import * as XLSX from 'xlsx';
 import { db, uid } from './db';
 import { rateOn } from './utils';
@@ -159,7 +160,10 @@ export function compareWithExcel(lines: Line[], skipped: Skipped[]): Check {
 
 /** The same sale gives the same key, in the file and in the CRM. */
 const keyOf = (x: { invoice_no?: string; date: string; customer: string; brand: string; product?: string; qty?: number | null; amount: number }) =>
-  [norm(x.invoice_no), x.date, norm(x.customer), brandKey(x.brand), norm(x.product), (+(x.qty ?? 1)).toFixed(3), (+x.amount).toFixed(2)].join('|');
+  [norm(x.invoice_no), x.date, customerKey(x.customer), brandKey(x.brand), norm(x.product), (+(x.qty ?? 1)).toFixed(3), (+x.amount).toFixed(2)].join('|');
+/** The same sale, recognised by the customer it belongs to (survives renames and merges). */
+const idKeyOf = (customerId: string, x: { invoice_no?: string; date: string; brand: string; product?: string; qty?: number | null; amount: number }) =>
+  [norm(x.invoice_no), x.date, 'id:' + customerId, brandKey(x.brand), norm(x.product), (+(x.qty ?? 1)).toFixed(3), (+x.amount).toFixed(2)].join('|');
 
 const q3 = (n: any) => (+(n ?? 1)).toFixed(3), a2 = (n: any) => (+(n ?? 0)).toFixed(2);
 const designOf = (p?: string) => norm(String(p || '').split(/\s[–-]\s/)[0]);
@@ -170,7 +174,7 @@ type KeyIn = { invoice_no?: string; date: string; customer: string; product?: st
  * same invoice + customer + design + quantity, or same date + customer + quantity + total.
  */
 const looseKeys = (x: KeyIn) => {
-  const inv = norm(x.invoice_no), c = norm(x.customer), out: string[] = [];
+  const inv = norm(x.invoice_no), c = customerKey(x.customer), out: string[] = [];
   if (inv) out.push(['i', inv, c, q3(x.qty), a2(x.amount)].join('|'), ['p', inv, c, designOf(x.product), q3(x.qty)].join('|'));
   out.push(['d', x.date, c, q3(x.qty), a2(x.amount)].join('|'));
   // an earlier upload may have read 2/1/2026 the other way round
@@ -187,12 +191,17 @@ export type SyncResult = { added: number; removed: number; matched: number; kept
  * being added twice. If the file would remove a lot at once, nothing changes unless `force` is set.
  */
 export async function syncSales(lines: Line[], linkId: string, o: { rates: ExchangeRate[]; force?: boolean; dryRun?: boolean }): Promise<SyncResult> {
-  const [customers, sales, products, profiles] = await Promise.all([db.list<Customer>('customers'), db.list<Sale>('sales'), db.list<any>('products'), db.list<any>('profiles').catch(() => [])]);
+  const [customers, sales, products, profiles, merges] = await Promise.all([db.list<Customer>('customers'), db.list<Sale>('sales'), db.list<any>('products'), db.list<any>('profiles').catch(() => []), loadMerges()]);
   const cname = new Map(customers.map((c) => [c.id, c.name]));
-  const custBy = new Map(customers.map((c) => [norm(c.name), c]));
+  // finds a customer by spelling, by the same name with other case/spaces/"Co., Ltd.", or by a merged-away name
+  const R = customerResolver(customers, merges);
   const saleKey = (s: Sale) => keyOf({ invoice_no: s.invoice_no, date: s.date, customer: s.customer_name || cname.get(s.customer_id) || '', brand: s.brand, product: s.product, qty: s.qty, amount: s.amount });
 
   const mine = sales.filter((s) => s.import_id === linkId);
+  // the file's sales already in the CRM, by name as written and by the customer they belong to
+  const idPool = new Map<string, Sale[]>(); mine.forEach((s) => { const k = idKeyOf(s.customer_id, s); idPool.set(k, [...(idPool.get(k) || []), s]); });
+  const usedMine = new Set<string>();
+  const takeMine = (list?: Sale[]) => { const s = list?.find((x) => !usedMine.has(x.id)); if (s) usedMine.add(s.id); return s; };
   const others = sales.filter((s) => s.import_id !== linkId && !s.order_id);
   const pool = new Map<string, Sale[]>(); mine.forEach((s) => { const k = saleKey(s); pool.set(k, [...(pool.get(k) || []), s]); });
   const otherPool = new Map<string, Sale[]>(); others.forEach((s) => { const k = saleKey(s); otherPool.set(k, [...(otherPool.get(k) || []), s]); });
@@ -205,8 +214,9 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   let kept = 0;
   for (const l of lines) {
     const k = keyOf(l);
-    const have = pool.get(k);
-    if (have?.length) { have.pop(); kept++; continue; }
+    // already in the CRM: same name as written, or the same customer (also after a merge or a rename)
+    const known = R.find(l.customer);
+    if (takeMine(pool.get(k)) || (known && takeMine(idPool.get(idKeyOf(known.id, l))))) { kept++; continue; }
     const same = take(otherPool.get(k));
     if (same) { toClaim.push(same); continue; }
     // saved a little differently before (e.g. without the colour): replace that copy with the file's row
@@ -215,7 +225,7 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
     if (old) toReplace.push(old);
     toAdd.push(l);
   }
-  const toRemove = Array.from(pool.values()).flat();
+  const toRemove = mine.filter((s) => !usedMine.has(s.id));
   const res: SyncResult = { added: toAdd.length - toReplace.length, removed: toRemove.length, matched: toClaim.length + toReplace.length, kept, newCustomers: 0 };
   // a big drop usually means the wrong sheet, a filter, or rows deleted by mistake: ask first
   if (!o.force && toRemove.length > 5 && toRemove.length > mine.length * 0.2) return { ...res, needsOk: true };
@@ -223,7 +233,8 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   const brandSpell = new Map<string, string>();
   [...products.map((p) => p.brand), ...sales.map((x) => x.brand)].forEach((b) => { if (b && !brandSpell.has(brandKey(b))) brandSpell.set(brandKey(b), b); });
   const newCust: any[] = [];
-  for (const l of toAdd) if (!custBy.has(norm(l.customer))) { const c = { id: uid(), name: l.customer, assigned_to: null, tags: [] } as any; custBy.set(norm(l.customer), c); newCust.push(c); }
+  // a new customer only when no customer (and no merged-away name) matches
+  for (const l of toAdd) if (!R.find(l.customer)) { const c = { id: uid(), name: l.customer.trim().replace(/\s+/g, ' '), assigned_to: null, tags: [] } as any; R.add(c); newCust.push(c); }
   res.newCustomers = newCust.length;
   if (o.dryRun) return res;
 
@@ -232,9 +243,9 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
   if (toRemove.length || toReplace.length) await db.remove('sales', [...toRemove, ...toReplace].map((s) => s.id));
   const rows = toAdd.map((l) => {
-    const c = custBy.get(norm(l.customer))!;
+    const c = R.find(l.customer)!;
     if (!brandSpell.has(brandKey(l.brand))) brandSpell.set(brandKey(l.brand), l.brand);
-    return { invoice_no: l.invoice_no, date: l.date, customer_id: c.id, customer_name: c.name, brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku, qty: l.qty, unit_price: l.unit_price, amount: l.amount, cost: null,
+    return { invoice_no: l.invoice_no, date: l.date, customer_id: c.id, customer_name: l.customer,   // the name as written in the file brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku, qty: l.qty, unit_price: l.unit_price, amount: l.amount, cost: null,
       sales_person: person(l.sales_person) || c.assigned_to || null, rate: rateOn(o.rates, l.date), import_id: linkId };
   });
   for (let i = 0; i < rows.length; i += 500) await db.insert('sales', rows.slice(i, i + 500));

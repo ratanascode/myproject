@@ -40,6 +40,8 @@ interface Ctx {
   savePrefs: (patch: Record<string, any>) => Promise<void>;
   setMe: (p: Profile | null) => void;
   signOut: () => Promise<void>;
+  /** after logging in: the profile plus the company settings and rates the login screen already loaded (no second load) */
+  primeSession: (p: Profile, data?: { settings?: any; rates?: ExchangeRate[] }) => void;
 }
 
 const C = createContext<Ctx>(null as any);
@@ -125,10 +127,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!pid) await loadSettings(false);
   }
 
-  // after logging in (or switching user), load the full settings and exchange rates
+  // after logging in (or switching user), load the full settings and exchange rates,
+  // unless the login screen just loaded them (primeSession)
+  const primed = React.useRef(false);
   const meId = me?.id;
   useEffect(() => {
     if (!meId) return;
+    if (primed.current) { primed.current = false; return; }
     loadSettings(true);
     db.list<ExchangeRate>('exchange_rates').then(setRates).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -147,6 +152,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const n = settings.company?.name;
     if (n) document.title = n;
   }, [settings.company?.name]);
+
+  const primeSession = useCallback((p: Profile, data?: { settings?: any; rates?: ExchangeRate[] }) => {
+    if (data?.settings && Object.keys(data.settings).length) applySettings(data.settings);
+    if (data?.rates) setRates(data.rates);
+    if (p.prefs?.theme) setThemeS(p.prefs.theme);
+    if (p.prefs?.lang) setLangS(p.prefs.lang);
+    if (p.prefs?.appearance) setMyLook(p.prefs.appearance);
+    if (p.prefs?.skin === 'mono' || p.prefs?.skin === 'lavender') setMySkinS(p.prefs.skin);
+    primed.current = !!data?.settings;
+    setMe(p);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const savePrefs = useCallback(async (patch: Record<string, any>) => {
     setMe((cur) => {
@@ -191,7 +207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (ex) await db.update('settings', 'app', { value: s }); else await db.insert('settings', { id: 'app', value: s });
       },
       reloadRates: async () => setRates(await db.list('exchange_rates')),
-      savePrefs,
+      savePrefs, primeSession,
       signOut: async () => {
         if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
         if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
@@ -199,6 +215,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMe(null);
       },
     };
-  }, [ready, me, settings, rates, currentRate, theme, lang, currency, myLook, skin, mySkin, t, can, money, savePrefs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, settings, rates, currentRate, theme, lang, currency, myLook, skin, mySkin, t, can, money, savePrefs, primeSession]); // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={value}>{children}</C.Provider>;
 }

@@ -9,6 +9,7 @@ import { db, uid } from '@/lib/db';
 import { Badge, Btn, Card, Denied, Empty, Field, Input, PageHeader, Select, Tabs } from '@/components/ui';
 import { MONTHS, cls, fmtUSD, rateOn } from '@/lib/utils';
 import type { Collection, Customer, ImportRecord, ImportTemplate, Product, Profile, Sale } from '@/lib/types';
+import { customerKey, customerResolver, loadMerges, type CustomerMerge } from '@/lib/customers';
 import { launchOf, useName } from '@/lib/catalog';
 import { LiveLinkSetup } from '@/components/LiveLink';
 import { importPriceList, madeUpCode, restoreBackup, type PriceRow } from '@/lib/priceList';
@@ -99,7 +100,7 @@ export default function ImportPage() {
   const [history, setHistory] = useState<ImportRecord[]>([]);
   const [busy, setBusy] = useState('');
   const [onlyErr, setOnlyErr] = useState(false);
-  const [existing, setExisting] = useState<{ sales: Sale[]; customers: Customer[]; profiles: Profile[] }>({ sales: [], customers: [], profiles: [] });
+  const [existing, setExisting] = useState<{ sales: Sale[]; customers: Customer[]; profiles: Profile[]; merges: CustomerMerge[] }>({ sales: [], customers: [], profiles: [], merges: [] });
 
   const loadMeta = async () => {
     setTemplates(await db.list('import_templates'));
@@ -135,7 +136,9 @@ export default function ImportPage() {
   }
 
   async function preview() {
-    const [sales, customers, profiles] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers'), db.list<Profile>('profiles')]);
+    const [sales, customers, profiles, merges] = await Promise.all([db.list<Sale>('sales'), db.list<Customer>('customers'), db.list<Profile>('profiles'), loadMerges()]);
+    // finds existing customers by spelling, by the same name written differently, or by a merged-away name
+    const R = customerResolver(customers, merges);
     const pmeta = { cols: new Map<string, Collection>(), byName: new Map<string, Collection[]>(), designs: new Map<string, Product>(), skus: new Map<string, Product>(), loose: new Map<string, number>() };
     if (kind === 'products') {
       const [cs, ps] = await Promise.all([db.list<Collection>('collections').catch(() => [] as Collection[]), db.list<Product>('products')]);
@@ -143,10 +146,11 @@ export default function ImportPage() {
       ps.forEach((p) => { if (p.collection_id) pmeta.designs.set(p.collection_id + '|' + norm(p.name), p); if (p.sku && !madeUpCode(p)) pmeta.skus.set(norm(p.sku), p); if (!p.collection_id) pmeta.loose.set(norm(p.name), (pmeta.loose.get(norm(p.name)) || 0) + 1); });
       setDupAction('overwrite');
     }
-    setExisting({ sales, customers, profiles });
+    setExisting({ sales, customers, profiles, merges });
     const col = (f: string) => headers.indexOf(mapping[f]);
     const out: Row[] = [];
-    const invKeys = new Set(sales.map((s) => `${norm(s.invoice_no)}|${norm(s.customer_name || customers.find((c) => c.id === s.customer_id)?.name)}|${s.date}`));
+    const cnameById = new Map(customers.map((c) => [c.id, c.name]));
+    const invKeys = new Set(sales.map((s) => `${norm(s.invoice_no)}|${customerKey(s.customer_name || cnameById.get(s.customer_id))}|${s.date}`));
     const custKeys = new Map<string, string>();
     customers.forEach((c) => { custKeys.set('n:' + norm(c.name), c.id); if (c.phone) custKeys.set('p:' + c.phone.replace(/\D/g, ''), c.id); });
     const seen = new Set<string>();
@@ -165,7 +169,7 @@ export default function ImportPage() {
         if (d.amount == null && d.qty != null && d.unit_price != null) d.amount = +(d.qty * d.unit_price).toFixed(2);
         if (d.amount == null) errors.push('Missing Amount (or Qty × Price)');
         d.customer = String(d.customer).trim(); d.brand = String(d.brand).trim();
-        if (pd && d.invoice_no !== '' && invKeys.has(`${norm(d.invoice_no)}|${norm(d.customer)}|${pd}`)) dup = `Invoice ${d.invoice_no} already exists`;
+        if (pd && d.invoice_no !== '' && invKeys.has(`${norm(d.invoice_no)}|${customerKey(d.customer)}|${pd}`)) dup = `Invoice ${d.invoice_no} already exists`;
       } else if (kind === 'products') {
         for (const k of ['brand', 'collection', 'design', 'code', 'collection_code', 'colour', 'colour_code', 'unit', 'image']) d[k] = String(d[k] ?? '').trim();
         d.launch = launchOf(d.launch);
@@ -180,8 +184,10 @@ export default function ImportPage() {
         d.name = String(d.name).trim();
         const n = num(d.credit_limit); if (Number.isNaN(n)) errors.push('Bad credit limit'); d.credit_limit = Number.isNaN(n) ? null : n;
         const ph = String(d.phone || '').replace(/\D/g, '');
-        if (custKeys.has('n:' + norm(d.name)) || (ph && custKeys.has('p:' + ph))) dup = 'Customer already exists';
-        if (seen.has(norm(d.name))) dup = 'Duplicate inside file'; seen.add(norm(d.name));
+        const same = R.find(d.name);
+        if (same && R.how(d.name) === 'merged') dup = `Merged into “${same.name}” before: it won’t be created again`;
+        else if (same || (ph && custKeys.has('p:' + ph))) dup = 'Customer already exists';
+        if (seen.has(customerKey(d.name))) dup = 'Duplicate inside file'; seen.add(customerKey(d.name));
       }
       out.push({ i: headerIdx + 2 + i, data: d, errors, dup, include: !errors.length });
     });
@@ -192,7 +198,8 @@ export default function ImportPage() {
     if (!rows || !me) return;
     setBusy('Importing…');
     try {
-      const { sales, customers, profiles } = existing;
+      const { sales, customers, profiles, merges } = existing;
+      const R = customerResolver(customers, merges);
       const importId = uid();
       const created: string[] = []; const backup: any[] = [];
       const findPerson = (v: any) => { const s = norm(v); return s ? profiles.find((p) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
@@ -210,20 +217,23 @@ export default function ImportPage() {
         for (const r of todo) {
           const d = r.data;
           const row = { name: d.name, company: d.company || '', contact_person: d.contact_person || '', phone: String(d.phone || ''), telegram: d.telegram || '', email: d.email || '', address: d.address || '', group_name: d.group_name || '', payment_terms: d.payment_terms || '', credit_limit: d.credit_limit || 0, assigned_to: findPerson(d.sales_person) || me.id, tags: d.tags ? String(d.tags).split(',').map((x) => x.trim()) : [], notes: d.notes || '' };
-          const ex = r.dup && (r.action || dupAction) === 'overwrite' ? customers.find((c) => norm(c.name) === norm(d.name)) : null;
-          if (ex) { backup.push({ table: 'customers', row: ex }); await db.update('customers', ex.id, row); }
-          else ins.push(row);
+          const ex = R.find(d.name);
+          if (ex && String(ex.id).startsWith('pending:')) continue;   // the same customer twice in this file: added once
+          if (ex && r.dup && (r.action || dupAction) === 'overwrite') {
+            // a merged-away name updates the kept customer but doesn't rename it back
+            backup.push({ table: 'customers', row: ex }); await db.update('customers', ex.id, R.how(d.name) === 'merged' ? { ...row, name: ex.name } : row);
+          } else if (!ex) { ins.push(row); R.add({ ...row, id: 'pending:' + ins.length } as any); }
         }
         const res = await db.insert('customers', ins); res.forEach((x) => created.push('customers:' + x.id));
       } else {
-        const cmap = new Map(customers.map((c) => [norm(c.name), c]));
+        // a new customer only when no customer (and no merged-away name) matches
         const newCust: any[] = [];
-        todo.forEach((r) => { const k = norm(r.data.customer); if (!cmap.has(k)) { const c = { id: uid(), name: r.data.customer, assigned_to: findPerson(r.data.sales_person) || me.id, tags: [] } as any; cmap.set(k, c); newCust.push(c); } });
+        todo.forEach((r) => { if (!R.find(r.data.customer)) { const c = { id: uid(), name: String(r.data.customer).trim().replace(/\s+/g, ' '), assigned_to: findPerson(r.data.sales_person) || me.id, tags: [] } as any; R.add(c); newCust.push(c); } });
         if (newCust.length) { await db.insert('customers', newCust); newCust.forEach((c) => created.push('customers:' + c.id)); }
         // overwrite: remove old rows of that invoice first
-        const overwriteInv = new Set(todo.filter((r) => r.dup && (r.action || dupAction) === 'overwrite').map((r) => `${norm(r.data.invoice_no)}|${norm(r.data.customer)}|${r.data.date}`));
+        const overwriteInv = new Set(todo.filter((r) => r.dup && (r.action || dupAction) === 'overwrite').map((r) => `${norm(r.data.invoice_no)}|${customerKey(r.data.customer)}|${r.data.date}`));
         if (overwriteInv.size) {
-          const old = sales.filter((s) => overwriteInv.has(`${norm(s.invoice_no)}|${norm(s.customer_name || customers.find((c) => c.id === s.customer_id)?.name)}|${s.date}`));
+          const old = sales.filter((s) => overwriteInv.has(`${norm(s.invoice_no)}|${customerKey(s.customer_name || customers.find((c) => c.id === s.customer_id)?.name)}|${s.date}`));
           old.forEach((s) => backup.push({ table: 'sales', row: s }));
           await db.remove('sales', old.map((s) => s.id));
         }
@@ -234,8 +244,8 @@ export default function ImportPage() {
         [...products.map((p) => p.brand), ...sales.map((x) => x.brand)].forEach((b) => { if (b && !known.has(brandKey(b))) known.set(brandKey(b), b); });
         todo.forEach((r) => { const k = brandKey(r.data.brand); if (known.has(k)) r.data.brand = known.get(k); else known.set(k, r.data.brand); });
         const ins = todo.map((r) => {
-          const d = r.data; const c = cmap.get(norm(d.customer))!;
-          return { invoice_no: String(d.invoice_no || '').trim(), date: d.date, customer_id: c.id, customer_name: c.name, brand: d.brand, product: d.product || '', sku: String(d.sku || ''), qty: d.qty ?? 1, unit_price: d.unit_price ?? d.amount, amount: d.amount, cost: d.cost, sales_person: findPerson(d.sales_person) || c.assigned_to || null, rate: rateOn(rates, d.date), import_id: importId };
+          const d = r.data; const c = R.find(d.customer)!;
+          return { invoice_no: String(d.invoice_no || '').trim(), date: d.date, customer_id: c.id, customer_name: String(d.customer).trim(), brand: d.brand, product: d.product || '', sku: String(d.sku || ''), qty: d.qty ?? 1, unit_price: d.unit_price ?? d.amount, amount: d.amount, cost: d.cost, sales_person: findPerson(d.sales_person) || c.assigned_to || null, rate: rateOn(rates, d.date), import_id: importId };
         });
         const res = await db.insert('sales', ins); res.forEach((x) => created.push('sales:' + x.id));
       }

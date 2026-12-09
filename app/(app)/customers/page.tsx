@@ -57,6 +57,8 @@ export default function Customers() {
 
   const canMerge = me?.role === 'admin' || (can('customers', 'delete') && can('customers', 'edit') && can('import', 'edit'));
   const dupGroups = useMemo(() => findDuplicateGroups(customers), [customers]);
+  // leave the duplicates view by itself once nothing is left to merge
+  useEffect(() => { if (dupView && !dupGroups.length) setDupView(false); }, [dupView, dupGroups.length]);
   const dupIndex = useMemo(() => { const m = new Map<string, number>(); dupGroups.forEach((g, i) => g.forEach((c) => m.set(c.id, i))); return m; }, [dupGroups]);
 
   const rows = customers

@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { db, uid } from '@/lib/db';
 import { useApp } from '@/lib/store';
@@ -8,6 +8,7 @@ import { Badge, Btn, Modal } from './ui';
 import { toast } from './Toast';
 import { KIND, useSamples } from './Samples';
 import type { Collection, Customer, Profile, Sample, SampleKind, SampleStock } from '@/lib/types';
+import { customerKey, customerResolver, loadMerges, type CustomerMerge } from '@/lib/customers';
 
 /**
  * Import sample stock and samples given, from Excel or CSV.
@@ -99,6 +100,8 @@ export function SampleImport({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [p, setP] = useState<Parsed | null>(null);
   const [addCust, setAddCust] = useState(true);
+  const [merges, setMerges] = useState<CustomerMerge[]>([]);
+  useEffect(() => { loadMerges().then(setMerges).catch(() => {}); }, []);
   const [busy, setBusy] = useState('');
 
   async function open(f: File) {
@@ -121,13 +124,14 @@ export function SampleImport({ onClose }: { onClose: () => void }) {
       if (!newCols.has(k)) newCols.set(k, { brand: b || 'No brand', name });
       return 'new:' + k;
     };
-    const custBy = new Map(customers.map((c) => [norm(c.name), c]));
+    // same name rules as every import: case, spaces, "Co., Ltd." and merged-away names all find the existing customer
+    const R = customerResolver(customers, merges);
     const newCust = new Map<string, string>();
-    p.given.forEach((g) => { if (!custBy.has(norm(g.customer)) && !newCust.has(norm(g.customer))) newCust.set(norm(g.customer), g.customer); });
+    p.given.forEach((g) => { if (!R.find(g.customer) && !newCust.has(customerKey(g.customer))) newCust.set(customerKey(g.customer), g.customer.trim().replace(/\s+/g, ' ')); });
     const stockRows = p.stock.map((s) => ({ ...s, col: colKey(s.brand, s.collection) }));
-    const givenRows = p.given.map((g) => ({ ...g, col: colKey(g.brand, g.collection), cust: custBy.get(norm(g.customer))?.id || (addCust ? 'new:' + norm(g.customer) : '') }));
+    const givenRows = p.given.map((g) => ({ ...g, col: colKey(g.brand, g.collection), cust: R.find(g.customer)?.id || (addCust ? 'new:' + customerKey(g.customer) : '') }));
     return { stockRows, givenRows, newCols, newCust, skippedNoCust: givenRows.filter((g) => !g.cust).length };
-  }, [p, collections, customers, addCust]);
+  }, [p, collections, customers, addCust, merges]);
 
   async function run() {
     if (!plan || !me) return;
