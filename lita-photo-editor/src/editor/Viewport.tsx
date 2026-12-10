@@ -75,7 +75,7 @@ function TextNode({ layer, onSelect, fontsKey }: NodeProps & { fontsKey: number 
   return <KText ref={ref} key={fontsKey} {...textAttrs(layer)} {...transformAttrs(layer)} {...handlers} />
 }
 
-function StickerNode({ layer, onSelect }: NodeProps) {
+function StickerNode({ layer, onSelect, onReady }: NodeProps & { onReady: () => void }) {
   const l = layer as StickerLayer
   const ref = useRef<Konva.Shape | null>(null)
   const setRef = (n: Konva.Shape | null) => {
@@ -86,6 +86,10 @@ function StickerNode({ layer, onSelect }: NodeProps) {
   useLayoutEffect(() => {
     if (ref.current) centerNode(ref.current)
   })
+  // The selection box can only attach once the sticker image exists.
+  useEffect(() => {
+    if (img) onReady()
+  }, [img, onReady])
   if (l.source.type === 'emoji') {
     return <KText ref={setRef} {...emojiAttrs(l as StickerLayer & { source: { type: 'emoji' } })} {...transformAttrs(l)} {...handlers} />
   }
@@ -105,6 +109,7 @@ export function Viewport() {
   const stageRef = useRef<Konva.Stage>(null)
   const [fontsKey, bumpFonts] = useReducer((n: number) => n + 1, 0)
   const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const [nodesKey, bumpNodes] = useReducer((n: number) => n + 1, 0)
   const renderer = previewRenderer()
 
   useEffect(() => {
@@ -133,7 +138,7 @@ export function Viewport() {
     const node = selectedId && !comparing ? stageRef.current?.findOne(`#${selectedId}`) : null
     tr.nodes(node ? [node] : [])
     tr.getLayer()?.batchDraw()
-  }, [selectedId, doc.layers, comparing, fontsKey])
+  }, [selectedId, doc.layers, comparing, fontsKey, nodesKey])
 
   const select = (id: string | null) => {
     const s = useEditor.getState()
@@ -171,7 +176,7 @@ export function Viewport() {
                     l.kind === 'text' ? (
                       <TextNode key={l.id} layer={l} onSelect={select} fontsKey={fontsKey} />
                     ) : (
-                      <StickerNode key={l.id} layer={l} onSelect={select} />
+                      <StickerNode key={l.id} layer={l} onSelect={select} onReady={bumpNodes} />
                     ),
                   )}
                 </>
