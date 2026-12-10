@@ -5,7 +5,8 @@ import { GLRenderer, ZERO_ADJUST, type Adjust } from '../engine/gl'
 export type Look = { filterId: string; amount: number; adjust?: Partial<Adjust> }
 
 /** Before/after comparison. The "after" side is rendered live by the editor's WebGL engine. */
-export function BeforeAfter({ src, alt, look, intro = true }: { src: string; alt: string; look: Look; intro?: boolean }) {
+/** Pass `afterSrc` to compare against a finished image instead of a live-rendered look. */
+export function BeforeAfter({ src, alt, look, afterSrc, intro = true }: { src: string; alt: string; look?: Look; afterSrc?: string; intro?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<GLRenderer | null>(null)
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -20,7 +21,7 @@ export function BeforeAfter({ src, alt, look, intro = true }: { src: string; alt
   }, [src])
 
   useEffect(() => {
-    if (!img || !canvasRef.current) return
+    if (!img || !canvasRef.current || !look) return
     try {
       rendererRef.current ??= new GLRenderer(canvasRef.current)
       const r = rendererRef.current
@@ -74,12 +75,16 @@ export function BeforeAfter({ src, alt, look, intro = true }: { src: string; alt
       onPointerMove={(e) => e.buttons && move(e)}
     >
       <img src={src} alt={alt} className="absolute inset-0 size-full object-cover" draggable={false} />
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 size-full"
-        style={{ clipPath: `inset(0 0 0 ${pos}%)`, display: glFailed ? 'none' : undefined }}
-        aria-hidden="true"
-      />
+      {afterSrc ? (
+        <img src={afterSrc} alt="" className="absolute inset-0 size-full object-cover" style={{ clipPath: `inset(0 0 0 ${pos}%)` }} draggable={false} />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 size-full"
+          style={{ clipPath: `inset(0 0 0 ${pos}%)`, display: glFailed ? 'none' : undefined }}
+          aria-hidden="true"
+        />
+      )}
       <span className="pointer-events-none absolute left-3 top-3 rounded-pill bg-ink/70 px-3 py-1 text-xs font-semibold text-white">Before</span>
       <span className="pointer-events-none absolute right-3 top-3 rounded-pill bg-paper/90 px-3 py-1 text-xs font-semibold text-ink">After</span>
       <div className="pointer-events-none absolute inset-y-0" style={{ left: `${pos}%` }}>

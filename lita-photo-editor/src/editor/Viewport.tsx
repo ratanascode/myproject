@@ -101,6 +101,7 @@ export function Viewport() {
   const doc = useEditor((s) => s.doc)!
   const original = useEditor((s) => s.original)
   const comparing = useEditor((s) => s.comparing)
+  const override = useEditor((s) => s.override)
   const selectedId = useEditor((s) => s.selectedId)
   const desktop = useIsDesktop()
   const [wrapRef, size] = useElementSize<HTMLDivElement>()
@@ -124,12 +125,13 @@ export function Viewport() {
   // Re-render the photo whenever the pixels or look change.
   useEffect(() => {
     const id = requestAnimationFrame(() => {
-      renderer.setSource(doc.base.preview, doc.base.id)
+      if (override) renderer.setSource(override.canvas, override.key)
+      else renderer.setSource(doc.base.preview, doc.base.id)
       renderer.render(paramsOf(doc))
       imgRef.current?.getLayer()?.batchDraw()
     })
     return () => cancelAnimationFrame(id)
-  }, [renderer, doc.base, doc.adjust, doc.filterId, doc.filterAmt, comparing, size.w, size.h])
+  }, [renderer, doc.base, doc.adjust, doc.filterId, doc.filterAmt, override, comparing, size.w, size.h])
 
   // Attach the transformer to the selected layer.
   useEffect(() => {

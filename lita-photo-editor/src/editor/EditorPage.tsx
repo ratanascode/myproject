@@ -1,6 +1,7 @@
 import { useEffect, useState, type DragEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CollageCanvas, CollagePanel } from '../collage/CollageView'
+import { applyPortrait, PortraitPanel } from '../portrait/PortraitPanel'
 import { collageSize, photoCount, renderCollage, useCollage } from '../collage/model'
 import { Icon } from '../components/Icon'
 import { Logo } from '../components/Logo'
@@ -21,6 +22,7 @@ function switchTool(next: ToolId) {
   const s = useEditor.getState()
   if (s.tool === next) return
   if (s.tool === 'crop') void applyCrop()
+  if (s.tool === 'portrait') void applyPortrait()
   if (next === 'crop') useCrop.getState().reset()
   s.select(null)
   s.setTool(next)
@@ -34,6 +36,8 @@ function ToolPanel({ tool }: { tool: ToolId }) {
       return <AdjustPanel />
     case 'filters':
       return <FiltersPanel />
+    case 'portrait':
+      return <PortraitPanel />
     case 'text':
       return <TextPanel />
     case 'stickers':
@@ -303,6 +307,7 @@ export default function EditorPage() {
   const onNewPhoto = () => (useEditor.getState().past.length ? setConfirmNew(true) : startNew())
   const onSave = async () => {
     if (useEditor.getState().tool === 'crop') await applyCrop()
+    if (useEditor.getState().tool === 'portrait') await applyPortrait()
     setSaving(true)
   }
 

@@ -77,15 +77,14 @@ function Feature({ title, body, to, visual, flip = false, tint = false }: { titl
 }
 
 function PortraitVisual() {
-  const r = useRendered('/samples/portrait.jpg', ['peach'], 560)
   return (
     <div className="relative mx-auto w-full max-w-md">
-      <img src={r.peach ?? '/samples/portrait.jpg'} alt="Portrait being retouched in Lita" className="aspect-square w-full rounded-[28px] object-cover" />
-      <div className="relative -mt-10 mx-4 rounded-2xl bg-paper p-4 shadow-[0_8px_30px_rgb(22_26_46/0.14)] sm:absolute sm:-bottom-5 sm:right-4 sm:left-auto sm:m-0 sm:w-64">
+      <BeforeAfter src="/samples/portrait.jpg" afterSrc="/samples/portrait-retouched.jpg" alt="Portrait before retouching" intro={false} />
+      <div className="relative mx-4 -mt-10 rounded-2xl bg-paper p-4 shadow-[0_8px_30px_rgb(22_26_46/0.14)] sm:absolute sm:-bottom-5 sm:left-auto sm:right-4 sm:m-0 sm:w-64">
         {[
           ['Smooth skin', 60],
-          ['Brighten eyes', 35],
-          ['Slim face', 20],
+          ['Brighten eyes', 40],
+          ['Slim face', 30],
         ].map(([label, v]) => (
           <div key={label} className="py-1">
             <div className="flex justify-between text-xs font-medium">

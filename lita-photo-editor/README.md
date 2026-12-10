@@ -27,6 +27,7 @@ npm run build      # type-check + production build into dist/
 | Stickers (original SVG set) and emoji | `src/editor/stickers.ts` |
 | Collage maker (17 layouts, 2–6 photos) | `src/collage/` |
 | Full-resolution export (tiled GPU rendering) | `src/editor/render.ts` |
+| Portrait tools: face detection, skin/teeth/eye masks, retouch + slim shaders | `src/portrait/` |
 
 ## How editing works
 
@@ -34,6 +35,13 @@ npm run build      # type-check + production build into dist/
 - Adjust and Filters are non-destructive: they're parameters rendered live on the preview by one WebGL shader, and re-rendered on the full-size image in 4096 px tiles when you save.
 - Crop/rotate is baked into a new bitmap when applied; text and sticker positions are carried through the same transform.
 - Every change is an undo step; slider drags and layer drags count as one step each.
+
+## Portrait tools
+
+- Faces are found with MediaPipe Face Landmarker (478 points per face, up to 6 faces), running on the device. The model (`public/models/face_landmarker.task`, Apache-2.0) and the WebAssembly runtime are served from our own host; `npm run dev` / `npm run build` copy the runtime from `node_modules` into `public/mediapipe/`.
+- Landmarks give soft masks for skin (face outline minus eyes, brows and lips), teeth (inner lips) and eyes.
+- One WebGL pass chain does an edge-preserving (bilateral) blur blended into the skin mask, whitens bright, low-red pixels inside the mouth, brightens the eyes, then a local translation warp pulls the jawline toward the face's center line for Slim face.
+- Sliders preview live on the screen-sized image. **Apply retouch** (or switching tools / saving) re-runs the effects on the full-size photo, one padded face region at a time.
 
 ## Shortcuts
 

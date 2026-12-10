@@ -18,12 +18,15 @@ type EditorState = {
   comparing: boolean
   /** Non-null while a long task runs; shown as an overlay with progress. */
   busy: { label: string; progress?: number } | null
+  /** A temporary preview image shown instead of the base (e.g. a portrait retouch before Apply). */
+  override: { canvas: HTMLCanvasElement; key: string } | null
 
   open: (base: Raster) => void
   setTool: (t: ToolId) => void
   select: (id: string | null) => void
   setComparing: (v: boolean) => void
   setBusy: (b: EditorState['busy']) => void
+  setOverride: (o: EditorState['override']) => void
   /** Change the doc without creating an undo step (inside a gesture). */
   update: (fn: (d: Doc) => Doc) => void
   begin: () => void
@@ -68,6 +71,7 @@ export const useEditor = create<EditorState>((set, get) => {
     selectedId: null,
     comparing: false,
     busy: null,
+    override: null,
 
     open: (base) =>
       replaceHistory({
@@ -77,6 +81,7 @@ export const useEditor = create<EditorState>((set, get) => {
         future: [],
         pending: null,
         selectedId: null,
+        override: null,
       }),
 
     close: () => replaceHistory({ doc: null, original: null, past: [], future: [], pending: null, selectedId: null }),
@@ -85,6 +90,7 @@ export const useEditor = create<EditorState>((set, get) => {
     select: (selectedId) => set({ selectedId }),
     setComparing: (comparing) => set({ comparing }),
     setBusy: (busy) => set({ busy }),
+    setOverride: (override) => set({ override }),
 
     update: (fn) => {
       const d = get().doc
