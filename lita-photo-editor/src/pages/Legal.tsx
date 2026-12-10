@@ -30,15 +30,16 @@ export function Privacy() {
       <p>Lita is built so your photos stay with you. This page explains what happens to them.</p>
       <h2>Photos you edit</h2>
       <p>
-        Cropping, adjustments, filters, text, stickers, collages, portrait retouching and background removal all run inside your browser. Those photos
-        are never uploaded to us.
+        Cropping, adjustments, filters, text, stickers, collages, portrait retouching, background removal and color match all run inside your
+        browser. Those photos are never uploaded to us. The first time you remove a background, your browser downloads the AI model from IMG.LY’s
+        content network. Only the model is downloaded; your photo isn’t sent anywhere.
       </p>
       <h2>Online AI tools</h2>
       <p>
         Object removal, photo extension and AI art styles need more computing power than a phone has. When you use one of them, the photo (and the
-        area you brushed, if any) is sent over an encrypted connection to our server, which passes it to an AI processing provider and returns the
-        result. We don’t keep these photos after the result is sent back. The provider may keep them for a short time under its own policy to run
-        the service. Lita tells you before a photo leaves your device.
+        area you brushed, if any) is sent over an encrypted connection to our server, which passes it to our AI processing provider, fal.ai, and
+        returns the result. We don’t keep these photos after the result is sent back. The provider may keep them for a short time under its own
+        policy to run the service. Lita asks you before a photo first leaves your device, and marks these tools as Online.
       </p>
       <h2>Accounts and tracking</h2>
       <p>Lita has no accounts. We don’t sell personal data or use advertising trackers.</p>

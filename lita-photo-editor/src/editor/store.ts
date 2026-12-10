@@ -17,9 +17,12 @@ type EditorState = {
   selectedId: string | null
   comparing: boolean
   /** Non-null while a long task runs; shown as an overlay with progress. */
-  busy: { label: string; progress?: number } | null
-  /** A temporary preview image shown instead of the base (e.g. a portrait retouch before Apply). */
-  override: { canvas: HTMLCanvasElement; key: string } | null
+  busy: { label: string; progress?: number; onCancel?: () => void } | null
+  /**
+   * A temporary preview image shown instead of the base (e.g. a portrait retouch before Apply).
+   * `frame` places it in base-image pixels when it covers a different area (Extend photo).
+   */
+  override: { canvas: HTMLCanvasElement; key: string; frame?: { x: number; y: number; w: number; h: number } } | null
 
   open: (base: Raster) => void
   setTool: (t: ToolId) => void

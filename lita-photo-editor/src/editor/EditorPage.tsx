@@ -1,6 +1,8 @@
 import { useEffect, useState, type DragEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CollageCanvas, CollagePanel } from '../collage/CollageView'
+import { AiDialogs, AiPanel } from '../ai/AiPanel'
+import { applyAiPending } from '../ai/store'
 import { applyPortrait, PortraitPanel } from '../portrait/PortraitPanel'
 import { collageSize, photoCount, renderCollage, useCollage } from '../collage/model'
 import { Icon } from '../components/Icon'
@@ -23,6 +25,7 @@ function switchTool(next: ToolId) {
   if (s.tool === next) return
   if (s.tool === 'crop') void applyCrop()
   if (s.tool === 'portrait') void applyPortrait()
+  if (s.tool === 'ai') void applyAiPending()
   if (next === 'crop') useCrop.getState().reset()
   s.select(null)
   s.setTool(next)
@@ -38,6 +41,8 @@ function ToolPanel({ tool }: { tool: ToolId }) {
       return <FiltersPanel />
     case 'portrait':
       return <PortraitPanel />
+    case 'ai':
+      return <AiPanel />
     case 'text':
       return <TextPanel />
     case 'stickers':
@@ -308,6 +313,7 @@ export default function EditorPage() {
   const onSave = async () => {
     if (useEditor.getState().tool === 'crop') await applyCrop()
     if (useEditor.getState().tool === 'portrait') await applyPortrait()
+    if (useEditor.getState().tool === 'ai') await applyAiPending()
     setSaving(true)
   }
 
@@ -345,7 +351,7 @@ export default function EditorPage() {
         )}
         <main className="relative min-w-0 flex-1 bg-mist">
           {main}
-          {busy && <BusyOverlay label={busy.label} progress={busy.progress} />}
+          {busy && <BusyOverlay label={busy.label} progress={busy.progress} onCancel={busy.onCancel} />}
         </main>
         {desktop && (
           <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-line bg-paper p-5" aria-label={`${label} options`}>
@@ -376,6 +382,7 @@ export default function EditorPage() {
           onCancel={() => setConfirmNew(false)}
         />
       )}
+      <AiDialogs />
       <Toasts />
     </div>
   )

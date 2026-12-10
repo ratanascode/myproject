@@ -37,8 +37,9 @@ function refreshPreview() {
   const { status, faces, params, baseId } = usePortrait.getState()
   const ed = useEditor.getState()
   const doc = ed.doc
-  if (!doc || status !== 'ready' || baseId !== doc.base.id || isZeroPortrait(params)) {
-    if (ed.override) ed.setOverride(null)
+  if (!doc || ed.tool !== 'portrait' || status !== 'ready' || baseId !== doc.base.id || isZeroPortrait(params)) {
+    // Only clear our own preview; other tools (AI) may be showing theirs.
+    if (ed.override?.key.startsWith('portrait-')) ed.setOverride(null)
     return
   }
   try {
@@ -76,7 +77,7 @@ export async function applyPortrait() {
   const ed = useEditor.getState()
   const doc = ed.doc
   if (!doc || status !== 'ready' || baseId !== doc.base.id || isZeroPortrait(params)) {
-    ed.setOverride(null)
+    if (ed.override?.key.startsWith('portrait-')) ed.setOverride(null)
     return false
   }
   ed.setBusy({ label: 'Applying retouch…' })

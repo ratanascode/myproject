@@ -105,12 +105,12 @@ function PortraitVisual() {
 
 const STRIP = ['none', 'honey', 'lagoon', 'retro', 'silver', 'velvet']
 function FiltersVisual() {
-  const r = useRendered('/samples/coffee.jpg', STRIP, 320)
+  const r = useRendered('/samples/cat.jpg', STRIP, 320)
   return (
     <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
       {STRIP.map((id) => (
         <figure key={id}>
-          <img src={r[id] ?? '/samples/coffee.jpg'} alt="" className="aspect-[4/5] w-full rounded-2xl object-cover" />
+          <img src={r[id] ?? '/samples/cat.jpg'} alt="" className="aspect-[4/5] w-full rounded-2xl object-cover" />
           <figcaption className="mt-1.5 text-center text-sm font-medium text-ink-2">{FILTER_BY_ID[id].name}</figcaption>
         </figure>
       ))}
@@ -120,10 +120,10 @@ function FiltersVisual() {
 
 function AiVisual() {
   return (
-    <div className="relative mx-auto w-full max-w-md">
-      <img src="/samples/cat.jpg" alt="Cat photo ready for AI editing" className="aspect-[4/3] w-full rounded-[28px] object-cover" />
-      <div className="mt-3 flex flex-wrap gap-1.5 sm:absolute sm:-bottom-5 sm:left-4 sm:right-4 sm:mt-0">
-        {['Remove background', 'Erase object', 'Extend', 'Art styles', 'Color match'].map((t) => (
+    <div className="mx-auto w-full max-w-md">
+      <BeforeAfter src="/samples/coffee.jpg" afterSrc="/samples/coffee-cutout.jpg" alt="A coffee cup before and after its background was replaced" intro={false} />
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {['Remove background', 'Remove object', 'Extend photo', 'Art styles', 'Color match'].map((t) => (
           <span key={t} className="rounded-pill bg-paper px-3 py-1.5 text-xs font-semibold shadow-[0_4px_14px_rgb(22_26_46/0.12)]">
             {t}
           </span>

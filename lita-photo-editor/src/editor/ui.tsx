@@ -137,12 +137,14 @@ export function Confirm({
   title,
   body,
   confirmLabel,
+  cancelLabel = 'Keep editing',
   onConfirm,
   onCancel,
 }: {
   title: string
   body: string
   confirmLabel: string
+  cancelLabel?: string
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -151,7 +153,7 @@ export function Confirm({
       <p className="mb-5 text-ink-2">{body}</p>
       <div className="flex justify-end gap-2">
         <button className="btn-quiet" onClick={onCancel}>
-          Keep editing
+          {cancelLabel}
         </button>
         <button className="btn-primary" onClick={onConfirm}>
           {confirmLabel}
@@ -240,10 +242,10 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   )
 }
 
-export function BusyOverlay({ label, progress }: { label: string; progress?: number }) {
+export function BusyOverlay({ label, progress, onCancel }: { label: string; progress?: number; onCancel?: () => void }) {
   return (
     <div className="absolute inset-0 z-20 grid place-items-center bg-paper/70 backdrop-blur-[2px]" role="status" aria-live="polite">
-      <div className="flex w-60 flex-col items-center gap-3 rounded-3xl bg-paper px-6 py-5 text-center shadow-xl">
+      <div className="flex w-64 flex-col items-center gap-3 rounded-3xl bg-paper px-6 py-5 text-center shadow-xl">
         {progress === undefined ? (
           <span className="spin size-8 rounded-full border-[3px] border-line border-t-lita" />
         ) : (
@@ -255,6 +257,11 @@ export function BusyOverlay({ label, progress }: { label: string; progress?: num
           {label}
           {progress !== undefined && <span className="ml-1 tabular-nums text-ink-2">{Math.round(progress * 100)}%</span>}
         </p>
+        {onCancel && (
+          <button className="btn-quiet min-h-10 w-full" onClick={onCancel} data-testid="cancel-busy">
+            Cancel
+          </button>
+        )}
       </div>
     </div>
   )
