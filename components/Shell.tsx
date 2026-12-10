@@ -31,6 +31,7 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/calendar', key: 'calendar', mod: 'dashboard', icon: 'calendar_month', group: 'overview' },
   { href: '/sales', key: 'sales_records', mod: 'customers', icon: 'receipt_long', group: 'overview' },
   { href: '/reports', key: 'reports', mod: 'dashboard', icon: 'pie_chart', group: 'overview' },
+  { href: '/reports/management', key: 'monthly_reports', mod: 'dashboard', icon: 'description', group: 'overview' },
   { href: '/customers', key: 'customers', mod: 'customers', icon: 'group', group: 'customers' },
   { href: '/customers/map', key: 'customer_map', mod: 'customers', icon: 'map', group: 'customers' },
   { href: '/customers/compare', key: 'compare', mod: 'customers', icon: 'trending_up', group: 'customers' },

@@ -137,6 +137,15 @@ function Orders() {
   );
 }
 
+/** Also list the payment in the monthly Collection report (needs database update 17; skipped quietly without it). */
+async function addToCollection(o: Order, amount: number, method: string, note: string, by?: string) {
+  try {
+    await db.all('payments', 60_000); // fails when the table isn't there yet
+    const c = await db.get<{ name: string }>('customers', o.customer_id).catch(() => null);
+    await db.insert('payments', { date: today(), customer_id: o.customer_id, customer_name: c?.name || null, amount: +amount.toFixed(2), method, order_id: o.id, note: [`Order ${o.number}`, method, note].filter(Boolean).join(' · '), recorded_by: by || null });
+  } catch {}
+}
+
 function PaymentModal({ o, onClose, onSaved }: { o: Order; onClose: () => void; onSaved: () => void }) {
   const { me, audit, money } = useApp();
   const [amt, setAmt] = useState(String((o.total - o.paid_amount).toFixed(2)));
@@ -153,6 +162,7 @@ function PaymentModal({ o, onClose, onSaved }: { o: Order; onClose: () => void; 
     try {
       await db.update('orders', o.id, { paid_amount: +(o.paid_amount + a).toFixed(2) });
       await db.insert('activities', { customer_id: o.customer_id, type: 'payment', text: `Payment for ${o.number} (${method})${note ? ' — ' + note : ''}`, amount: a, date: today(), by: me!.id, by_name: me!.name });
+      await addToCollection(o, a, method, note, me?.id);
       await audit('edit', 'order', o.id, `Payment ${a} on ${o.number}`);
       if (o.paid_amount + a >= o.total - 0.009) celebrate({ title: '💵 Paid in full!', sub: `${o.number} · ${money(o.total, o.rate)}` });
       if (receipt) {

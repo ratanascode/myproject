@@ -83,7 +83,7 @@ export async function loadResolver(customers?: Customer[]) {
 /* ---------------------------------- the merge ---------------------------------- */
 
 /** Every table with records that belong to a customer. */
-export const CUSTOMER_TABLES = ['sales', 'quotations', 'orders', 'documents', 'activities', 'tasks', 'samples'] as const;
+export const CUSTOMER_TABLES = ['sales', 'quotations', 'orders', 'documents', 'activities', 'tasks', 'samples', 'payments'] as const;
 
 export type MergeInput = {
   keep: Customer; others: Customer[];
