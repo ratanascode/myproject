@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #161a2e;
+  --color-ink-2: #5b6178;
+  --color-ink-3: #8a90a6;
+  --color-paper: #ffffff;
+  --color-mist: #f1f3f9;
+  --color-line: #e0e4ee;
+  --color-lita: #2d4bff;
+  --color-lita-dark: #1e36d6;
+  --color-lita-soft: #e8ecff;
+  --color-sun: #ffc233;
+  --color-sun-soft: #fff4d6;
+  --color-danger: #d93a40;
+
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-pill: 999px;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-lita);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-pill font-semibold transition-colors select-none;
+  min-height: 44px;
+  padding: 0 20px;
+}
+@utility btn-primary {
+  @apply btn bg-lita text-white hover:bg-lita-dark active:bg-lita-dark disabled:bg-ink-3;
+}
+@utility btn-quiet {
+  @apply btn bg-mist text-ink hover:bg-line disabled:opacity-50 disabled:hover:bg-mist;
+}
+@utility btn-ghost {
+  @apply btn text-ink hover:bg-mist;
+}
+@utility icon-btn {
+  @apply inline-flex items-center justify-center rounded-full text-ink transition-colors hover:bg-mist disabled:opacity-35 disabled:hover:bg-transparent select-none;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+@utility chip {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-pill border border-line bg-paper px-3.5 text-sm font-medium text-ink transition-colors whitespace-nowrap select-none shrink-0 disabled:opacity-40;
+  min-height: 40px;
+}
+@utility checker {
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #e9ecf3 25%, transparent 25%),
+    linear-gradient(-45deg, #e9ecf3 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e9ecf3 75%),
+    linear-gradient(-45deg, transparent 75%, #e9ecf3 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.chip[aria-pressed="true"],
+.chip[aria-checked="true"],
+.chip[aria-selected="true"] {
+  border-color: var(--color-lita);
+  background-color: var(--color-lita-soft);
+  color: var(--color-lita-dark);
+}
+
+/* Range slider: large thumb for touch */
+.lita-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  background: transparent;
+  touch-action: pan-y;
+}
+.lita-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--color-line) var(--fill-from, 0%),
+    var(--color-lita) var(--fill-from, 0%),
+    var(--color-lita) var(--fill-to, 0%),
+    var(--color-line) var(--fill-to, 0%)
+  );
+}
+.lita-range::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--color-line) var(--fill-from, 0%),
+    var(--color-lita) var(--fill-from, 0%),
+    var(--color-lita) var(--fill-to, 0%),
+    var(--color-line) var(--fill-to, 0%)
+  );
+}
+.lita-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--color-lita);
+  box-shadow: 0 1px 4px rgb(22 26 46 / 0.18);
+}
+.lita-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--color-lita);
+  box-shadow: 0 1px 4px rgb(22 26 46 / 0.18);
+}
+.lita-range:focus-visible {
+  outline: none;
+}
+.lita-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-lita);
+  outline-offset: 2px;
+}
+
+@keyframes lita-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: lita-spin 0.9s linear infinite;
+}
+
+@keyframes lita-sheet-in {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+.sheet-in {
+  animation: lita-sheet-in 220ms var(--ease-out-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
