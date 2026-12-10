@@ -20,6 +20,9 @@ export type LiveLink = {
   skipped?: Skipped[];
   pending?: SyncResult & { lines: number };   // a big change waiting for your OK
   error?: string;
+  saveError?: string;             // the file was read, but the CRM could not save the changes (tried again a minute later)
+  saveErrorAt?: number;
+  saveErrorFile?: number;         // the file version that failed
   copies?: number;
   check?: Check;
   fillEmpty?: boolean;            // false: only the TOTAL column counts, like an Excel pivot; true: fill empty totals, subtract CN rows                  // the file's TOTAL column compared with what the CRM counts                // sales outside the link that look like copies of file rows (an earlier upload)
@@ -76,7 +79,9 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     // links made before credit notes were understood: look for that column once, and re-read the file
     const upgrade = link.map.credit === undefined || link.check === undefined || link.fillEmpty === undefined;
     if (link.fillEmpty === undefined) link.fillEmpty = false;   // links made before this choice: count TOTAL only, like the pivot
-    if (!o.always && !o.force && !upgrade && file.lastModified === link.lastModified) {
+    // after a failed save, try again once a minute (or at once when the file changes or you press Sync now)
+    if (!o.always && !o.force && link.saveError && file.lastModified === link.saveErrorFile && Date.now() - (link.saveErrorAt || 0) < 60_000) return { link, changed: false };
+    if (!o.always && !o.force && !upgrade && !link.saveError && file.lastModified === link.lastModified) {
       // links made before copies were checked: look once
       if (link.copies === undefined && link.lastSync) { const l = { ...link, copies: (await findCopies(link.id)).length }; await saveLink(l); return { link: l, changed: false }; }
       return { link, changed: false };
@@ -92,12 +97,19 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
     const order = (di >= 0 && guessDateOrder(t.rows.map((r) => r[di]))) || link.order;
     if (order !== link.order) link.order = order;
     const { lines, skipped } = toLines(t, link.map, order, { fillEmpty: link.fillEmpty });
-    const r = await syncSales(lines, link.id, { rates, force: o.force });
-    const copies = r.needsOk ? link.copies : (await findCopies(link.id)).length;
+    let r: Awaited<ReturnType<typeof syncSales>>;
+    try { r = await syncSales(lines, link.id, { rates, force: o.force }); }
+    catch (e: any) {
+      // not saved: say so (lastModified stays, so the next look tries again)
+      const l = { ...link, saveError: `The CRM couldn’t save the changes from ${link.name}: ${e?.message || e}. It tries again every minute.`, saveErrorAt: Date.now(), saveErrorFile: file.lastModified };
+      await saveLink(l);
+      return { link: l, changed: false };
+    }
+    const copies = r.needsOk ? link.copies : await findCopies(link.id).then((c) => c.length, () => link.copies);
     const now = new Date().toISOString();
     const l: LiveLink = r.needsOk
-      ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined, check: compareWithExcel(lines, skipped) }
-      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, copies, check: compareWithExcel(lines, skipped) };
+      ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined, saveError: undefined, saveErrorAt: undefined, check: compareWithExcel(lines, skipped) }
+      : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, saveError: undefined, saveErrorAt: undefined, copies, check: compareWithExcel(lines, skipped) };
     await saveLink(l);
     return { link: l, changed: !r.needsOk && (r.added > 0 || r.removed > 0 || r.matched > 0) };
   });

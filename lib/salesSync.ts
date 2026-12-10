@@ -239,16 +239,21 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   if (o.dryRun) return res;
 
   const person = (v: string) => { const s = norm(v); return s ? profiles.find((p: any) => norm(p.name) === s || norm(p.email) === s)?.id || null : null; };
-  if (newCust.length) await db.insert('customers', newCust);
-  if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
-  if (toRemove.length || toReplace.length) await db.remove('sales', [...toRemove, ...toReplace].map((s) => s.id));
   const rows = toAdd.map((l) => {
     const c = R.find(l.customer)!;
     if (!brandSpell.has(brandKey(l.brand))) brandSpell.set(brandKey(l.brand), l.brand);
-    return { invoice_no: l.invoice_no, date: l.date, customer_id: c.id, customer_name: l.customer,   // the name as written in the file brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku, qty: l.qty, unit_price: l.unit_price, amount: l.amount, cost: null,
-      sales_person: person(l.sales_person) || c.assigned_to || null, rate: rateOn(o.rates, l.date), import_id: linkId };
+    return {
+      invoice_no: l.invoice_no, date: l.date, customer_id: c.id,
+      customer_name: l.customer, // the name as written in the file
+      brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku, qty: l.qty, unit_price: l.unit_price, amount: l.amount, cost: null,
+      sales_person: person(l.sales_person) || c.assigned_to || null, rate: rateOn(o.rates, l.date), import_id: linkId,
+    };
   });
+  // add first, remove last: if saving stops halfway, no sale is lost (the next sync finishes the job)
+  if (newCust.length) await db.insert('customers', newCust);
   for (let i = 0; i < rows.length; i += 500) await db.insert('sales', rows.slice(i, i + 500));
+  if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
+  if (toRemove.length || toReplace.length) await db.remove('sales', [...toRemove, ...toReplace].map((s) => s.id));
   return res;
 }
 

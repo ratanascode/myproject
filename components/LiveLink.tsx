@@ -63,6 +63,7 @@ export function LiveLinkWatcher() {
     <Link href="/import?tab=live"><Btn>Review</Btn></Link>
     <Btn variant="primary" onClick={async () => { const r = await runSync(rates, { force: true, always: true }); if (r?.link.last) toast(`Sales updated from ${r.link.name}: ${say(r.link.last)}`); }}>Sync anyway</Btn></>, 'warn');
   if (link.error) return bar(<><span className="flex-1 text-warn">Sales Excel link: {link.error}</span><Link href="/import?tab=live"><Btn>Fix it</Btn></Link></>, 'warn');
+  if (link.saveError) return bar(<><span className="flex-1 text-warn">Sales Excel link: {link.saveError}</span><Link href="/import?tab=live"><Btn>See details</Btn></Link></>, 'warn');
   if (link.copies) return bar(<><span className="flex-1"><b>{link.copies.toLocaleString()}</b> sales look like copies of rows in <b>{link.name}</b>, from an upload made before the link. They are counted twice in your totals.</span>
     <Link href="/import?tab=live#copies"><Btn variant="primary">Review and remove</Btn></Link></>, 'warn');
   return null;
@@ -76,7 +77,7 @@ export function LiveLinkChip() {
   if (link === undefined) return null;
   return (
     <Link href="/import?tab=live" title={link ? `Linked to ${link.name}` : 'Keep sales in step with your Excel file'}>
-      <Btn>{link ? <><span className={cls('inline-block h-2 w-2 rounded-full mr-2', link.paused || link.error || link.pending || link.copies ? 'bg-warn' : 'bg-ok')} />{link.paused ? 'Excel link paused' : `Excel synced ${ago(link.lastSync)}`}</> : 'Link my Excel file'}</Btn>
+      <Btn>{link ? <><span className={cls('inline-block h-2 w-2 rounded-full mr-2', link.paused || link.error || link.saveError || link.pending || link.copies ? 'bg-warn' : 'bg-ok')} />{link.paused ? 'Excel link paused' : `Excel synced ${ago(link.lastSync)}`}</> : 'Link my Excel file'}</Btn>
     </Link>
   );
 }
@@ -201,11 +202,25 @@ export function LiveLinkSetup() {
 
   // ------------------------------------------------ linked
   const l = link;
+  async function syncNow() {
+    setBusy('Syncing…');
+    try {
+      // never leave the button spinning: after a minute, let the sync finish in the background
+      const r = await Promise.race([runSync(rates, { always: true }), new Promise<'slow'>((res) => setTimeout(() => res('slow'), 60_000))]);
+      if (r === 'slow') toast('Still syncing a big file; it carries on in the background.', 'info');
+      else if (r === null) toast('A sync is already running. It finishes in a moment.', 'info');
+      else if (r.link.saveError) toast(r.link.saveError, 'bad', { life: 9000 });
+      else if (r.link.error) toast(r.link.error, 'bad');
+      else if (r.link.pending) toast('Big change: review it below', 'info');
+      else if (r.link.last) toast(`Synced: ${say(r.link.last)}`);
+    } catch (e: any) { toast('Sync failed: ' + (e?.message || e), 'bad', { life: 9000 }); }
+    finally { setBusy(''); }
+  }
   return (
     <div className="space-y-4">
-      <Card title={<span className="flex items-center gap-2">Live Excel link {l.paused ? <Badge tone="warn">paused</Badge> : l.error || l.pending ? <Badge tone="warn">needs you</Badge> : <Badge tone="ok">on</Badge>}</span>}
+      <Card title={<span className="flex items-center gap-2">Live Excel link {l.paused ? <Badge tone="warn">paused</Badge> : l.error || l.pending || l.saveError ? <Badge tone="warn">needs you</Badge> : <Badge tone="ok">on</Badge>}</span>}
         actions={<>
-          <Btn disabled={!!busy} onClick={async () => { setBusy('Syncing…'); const r = await runSync(rates, { always: true }); setBusy(''); if (r?.link.pending) toast('Big change: review it below', 'info'); else if (r?.link.last) toast(`Synced: ${say(r.link.last)}`); }}>{busy || 'Sync now'}</Btn>
+          <Btn disabled={!!busy} onClick={syncNow}>{busy || 'Sync now'}</Btn>
           <Btn onClick={async () => { await saveLink({ ...l, paused: !l.paused }); toast(l.paused ? 'Excel link resumed' : 'Excel link paused'); }}>{l.paused ? 'Resume' : 'Pause'}</Btn>
         </>}>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
@@ -215,6 +230,7 @@ export function LiveLinkSetup() {
           <div><div className="text-xs text-muted">Last change</div><div className="font-medium">{l.last ? say(l.last) : '—'}</div></div>
         </div>
         {l.error && <p className="text-sm text-warn mt-4">{l.error} <button className="underline" onClick={() => choose()}>Choose the file again</button></p>}
+        {l.saveError && !l.error && <p className="text-sm text-bad mt-4">{l.saveError} <button className="underline" onClick={syncNow}>Try again now</button></p>}
         {l.pending && (
           <div className="mt-4 rounded-xl border border-warn/50 bg-warn/5 p-3 text-sm">
             <p>The file changed a lot since the last sync: <b>{l.pending.removed}</b> sales would be removed and <b>{l.pending.added}</b> added. This often means rows were deleted by mistake, a filter is on, or a different sheet is first. Nothing has changed yet.</p>
