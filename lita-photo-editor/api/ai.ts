@@ -58,11 +58,15 @@ function fail(status: number, error: string, message: string) {
   return json({ error, message }, status)
 }
 
+// Read through globalThis so this file type-checks without Node's type package,
+// which Vercel's function compiler can't load. Everything else here is web-standard.
+const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env
+
 /** Blocks other websites from spending our credits through visitors' browsers. */
 function originAllowed(req: Request) {
   const origin = req.headers.get('origin')
   if (!origin) return true
-  const allowed = (process.env.ALLOWED_ORIGINS ?? '')
+  const allowed = (env.ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
@@ -79,7 +83,7 @@ function originAllowed(req: Request) {
 // firewall rate limiting) for a real public launch.
 const hits = new Map<string, number[]>()
 function rateLimited(req: Request) {
-  const limit = Number(process.env.AI_RATE_LIMIT) || 20
+  const limit = Number(env.AI_RATE_LIMIT) || 20
   const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'local').split(',')[0].trim()
   const now = Date.now()
   const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS)
@@ -92,13 +96,13 @@ function rateLimited(req: Request) {
   return false
 }
 
-const mockMode = () => !process.env.FAL_KEY && process.env.AI_MOCK === '1'
+const mockMode = () => !env.FAL_KEY && env.AI_MOCK === '1'
 
 async function fal(path: string, init: RequestInit = {}) {
   return fetch(`https://queue.fal.run/${path}`, {
     ...init,
     headers: {
-      authorization: `Key ${process.env.FAL_KEY}`,
+      authorization: `Key ${env.FAL_KEY}`,
       'content-type': 'application/json',
       ...init.headers,
     },
@@ -200,7 +204,7 @@ function mockStatus(id: string) {
 
 export async function POST(req: Request) {
   if (!originAllowed(req)) return fail(403, 'forbidden', 'This site isn’t allowed to use these AI tools.')
-  if (!process.env.FAL_KEY && !mockMode()) {
+  if (!env.FAL_KEY && !mockMode()) {
     return fail(503, 'not_configured', 'Online AI tools aren’t set up on this server yet. Background removal and color match still work.')
   }
   const declared = Number(req.headers.get('content-length') ?? 0)
@@ -249,7 +253,7 @@ export async function GET(req: Request) {
   const id = url.searchParams.get('id') ?? ''
   if (!isTool(tool) || !(REQUEST_ID.test(id))) return fail(400, 'bad_request', 'Unknown edit.')
   if (mockMode()) return mockStatus(id)
-  if (!process.env.FAL_KEY) return fail(503, 'not_configured', 'Online AI tools aren’t set up on this server yet.')
+  if (!env.FAL_KEY) return fail(503, 'not_configured', 'Online AI tools aren’t set up on this server yet.')
 
   const app = appOf(ENDPOINTS[tool])
   let res: Response
@@ -298,7 +302,7 @@ export async function DELETE(req: Request) {
     if (job) job.cancelled = true
     return json({ ok: true })
   }
-  if (!process.env.FAL_KEY) return json({ ok: true })
+  if (!env.FAL_KEY) return json({ ok: true })
   try {
     await fal(`${appOf(ENDPOINTS[tool])}/requests/${id}/cancel`, { method: 'PUT' })
   } catch {
