@@ -21,7 +21,7 @@ export default function Login() {
     e.preventDefault(); setBusy(true); setMsg('');
     const r = mode === 'in'
       ? await supabase!.auth.signInWithPassword({ email: f.email, password: f.password })
-      : await supabase!.auth.signUp({ email: f.email, password: f.password, options: { data: { name: f.name } } });
+      : await supabase!.auth.signUp({ email: f.email, password: f.password, options: { data: { name: f.name }, emailRedirectTo: window.location.origin } });
     setBusy(false);
     if (r.error) return setMsg(r.error.message);
     if (mode === 'up' && !r.data.session) setMsg('Check your email to confirm your account, then sign in.');

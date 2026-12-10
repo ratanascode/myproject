@@ -50,7 +50,7 @@ create policy shops_write on shops for update using (is_manager(id));
 drop policy if exists members_read on members;
 create policy members_read on members for select using (is_member(shop_id));
 drop policy if exists members_write on members;
-create policy members_write on members for update using (is_manager(shop_id));
+create policy members_write on members for update using (is_manager(shop_id) and role <> 'owner') with check (role in ('manager','cashier'));
 drop policy if exists members_delete on members;
 create policy members_delete on members for delete using (is_manager(shop_id) and user_id <> auth.uid());
 
@@ -63,6 +63,8 @@ language plpgsql security definer set search_path = public as $$
 declare s uuid;
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  -- one café per installation: only the first account creates it, everyone else joins with the shop code
+  if exists (select 1 from shops) then raise exception 'This café is already set up. Ask the owner for the shop code (Settings → Team).'; end if;
   insert into shops (name) values (shop_name) returning id into s;
   insert into members (shop_id, user_id, role, name) values (s, auth.uid(), 'owner', owner_name);
   return s;
@@ -104,6 +106,11 @@ begin
   if not exists (select 1 from shops where id = s and coalesce((settings->>'mini_open')::boolean, true)) then
     raise exception 'This shop is not taking online orders now';
   end if;
+  -- protect the POS from a flood of fake orders
+  if (select count(*) from records where shop_id = s and kind = 'orders' and data->>'source' = 'mini'
+      and updated_at > now() - interval '10 minutes') >= 40 then
+    raise exception 'Too many orders right now. Please order at the counter.';
+  end if;
   for line in select * from jsonb_array_elements(coalesce(payload->'lines', '[]')) loop
     select data into it from records where shop_id = s and kind = 'items' and id = line->>'item_id'
       and coalesce((data->>'available')::boolean, true);
@@ -133,14 +140,26 @@ language sql stable security definer set search_path = public as $$
   select data->>'status' from records where shop_id = s and kind = 'orders' and id = oid;
 $$;
 
+-- Wrong PINs are counted so nobody can try every PIN.
+create table if not exists checkin_fails (shop_id uuid not null references shops on delete cascade, at timestamptz not null default now());
+create index if not exists checkin_fails_shop_at on checkin_fails (shop_id, at);
+alter table checkin_fails enable row level security; -- no policies: only the functions below use it
+
 -- Staff check-in by QR: the staff member types their PIN; arriving or leaving is worked out.
 create or replace function staff_checkin(s uuid, pin text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare st jsonb; att record; d text; t timestamptz := now(); nid text;
 begin
+  if (select count(*) from checkin_fails where shop_id = s and at > now() - interval '15 minutes') >= 10 then
+    raise exception 'Too many wrong PINs. Wait 15 minutes, or ask the manager to check you in.';
+  end if;
   select data into st from records where shop_id = s and kind = 'staff' and data->>'pin' = pin
     and coalesce((data->>'active')::boolean, true) limit 1;
-  if st is null then raise exception 'Wrong PIN'; end if;
+  if st is null then
+    insert into checkin_fails (shop_id) values (s);
+    delete from checkin_fails where at < now() - interval '1 day';
+    return jsonb_build_object('error', 'Wrong PIN');
+  end if;
   d := to_char(t at time zone 'Asia/Phnom_Penh', 'YYYY-MM-DD');
   select * into att from records where shop_id = s and kind = 'attendance'
     and data->>'staff_id' = st->>'id' and data->>'date' = d and data->>'out' is null limit 1;
@@ -156,6 +175,36 @@ begin
   end if;
 end $$;
 
+-- The evening Telegram job (app/api/cron/daily) gets its data here with a password, so it needs no admin key.
+-- Only a SHA-256 of CRON_SECRET (the value on Vercel) is stored. Set it once:
+--   insert into private_config values ('cron_secret_sha256', encode(digest('<CRON_SECRET>', 'sha256'), 'hex'))
+--   on conflict (key) do update set value = excluded.value;
+create table if not exists private_config (key text primary key, value text not null);
+alter table private_config enable row level security; -- no policies: nobody can read it through the API
+
+create or replace function cron_report_data(secret text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare want text;
+begin
+  select value into want from private_config where key = 'cron_secret_sha256';
+  if want is null or length(coalesce(secret, '')) < 24 or encode(extensions.digest(secret, 'sha256'), 'hex') is distinct from want then raise exception 'unauthorized'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id', sh.id, 'name', sh.name, 'settings', jsonb_build_object('telegram', sh.settings->'telegram'),
+      'orders', coalesce((select jsonb_agg(data) from records where shop_id = sh.id and kind = 'orders' and updated_at > now() - interval '3 days'), '[]'),
+      'expenses', coalesce((select jsonb_agg(data) from records where shop_id = sh.id and kind = 'expenses' and data->>'date' >= to_char(now() - interval '3 days', 'YYYY-MM-DD')), '[]'),
+      'ingredients', coalesce((select jsonb_agg(data) from records where shop_id = sh.id and kind = 'ingredients'), '[]')))
+    from shops sh
+    where coalesce((sh.settings->'telegram'->>'enabled')::boolean, false)
+      and coalesce(sh.settings->'telegram'->>'token', '') <> '' and coalesce(sh.settings->'telegram'->>'chat_id', '') <> ''), '[]');
+end $$;
+revoke execute on function cron_report_data(text) from public;
+grant execute on function cron_report_data(text) to anon;
+
+-- functions are callable by everyone by default; allow only what each caller needs
+revoke execute on function is_member(uuid), is_manager(uuid), create_shop(text, text), join_shop(text, text),
+  public_menu(uuid), place_order(uuid, jsonb), order_status(uuid, text), staff_checkin(uuid, text) from public;
+revoke execute on function is_member(uuid), is_manager(uuid), create_shop(text, text), join_shop(text, text) from anon;
+grant execute on function is_member(uuid), is_manager(uuid) to authenticated;
 grant execute on function public_menu(uuid), place_order(uuid, jsonb), order_status(uuid, text), staff_checkin(uuid, text) to anon, authenticated;
 grant execute on function create_shop(text, text), join_shop(text, text) to authenticated;
 

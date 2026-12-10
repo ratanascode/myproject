@@ -56,6 +56,7 @@ export async function checkin(shopId: string, pin: string): Promise<{ name: stri
     return { name: st.name, action: 'in', at: now };
   }
   const { data, error } = await supabase!.rpc('staff_checkin', { s: shopId, pin });
-  if (error) throw new Error(error.message.includes('PIN') ? 'Wrong PIN' : error.message);
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(data.error);
   return data;
 }

@@ -24,8 +24,10 @@ Staff check-in PINs in the demo: Sokha 1111, Dara 2222, Srey Neang 3333, Vibol 4
 
 1. Create a Supabase project → **SQL Editor** → paste and run `supabase/schema.sql`.
 2. Copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Project Settings → API).
-3. Deploy to Vercel with **Root directory = `cafe-pos`** and the same env vars, plus `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET`
-   (any long random text) for the evening Telegram report (`vercel.json` runs it at 13:00 UTC = 20:00 Cambodia).
+3. Deploy to Vercel with **Root directory = `cafe-pos`** and the same two env vars. For the evening Telegram report, also set
+   `CRON_SECRET` (any random text, 24+ characters) and store its SHA-256 in Supabase (see `private_config` in `supabase/schema.sql`).
+   `vercel.json` runs the job at 13:00 UTC = 20:00 Cambodia. Turn **off** Vercel's Deployment Protection, or customers scanning a QR get a Vercel login page.
+   In Supabase → Authentication → URL Configuration, set the **Site URL** to your Vercel address so confirmation emails link back to the café.
 4. Sign up → **Create my café**. You are the owner. Staff sign up and join with the shop code (Settings → Team); they start as Cashier.
 5. Settings → Money & payments: exchange rate and your Bakong ID for KHQR (scan the preview with your bank app first).
 6. Mini App → print the table QR codes and the staff check-in QR.
