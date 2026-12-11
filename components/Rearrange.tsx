@@ -110,6 +110,9 @@ export function EditBar() {
 }
 
 /** A page made of blocks. While rearranging, blocks can be dragged, moved, resized and hidden. */
+/** Pages whose blocks fade up as you scroll to them (dashboards). */
+const REVEAL = new Set(['home', 'reports']);
+
 export function Blocks({ page, label, blocks, className }: { page: string; label: string; blocks: BlockDef[]; className?: string }) {
   const L = useLayout();
   useEffect(() => L.register(page, label), [page, label]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -137,7 +140,7 @@ export function Blocks({ page, label, blocks, className }: { page: string; label
     <div className={className}>
       <div ref={box} className={cls('grid grid-cols-1 lg:grid-cols-2 gap-4', editing ? 'gap-y-8 pt-3' : '')}>
         {visible.map((b) => (
-          <div key={b.id} data-flip={b.id} className={cls('min-w-0', b.size === 'full' && 'lg:col-span-2')}>
+          <div key={b.id} data-flip={b.id} className={cls('min-w-0', b.size === 'full' && 'lg:col-span-2', !editing && REVEAL.has(page) && 'reveal')}>
             {editing ? (
               <div draggable onDragStart={(e) => { setDrag(b.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', b.id); } catch {} }}
                 onDragEnd={() => { setDrag(null); setOver(null); }}

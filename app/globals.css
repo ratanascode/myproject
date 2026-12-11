@@ -166,7 +166,8 @@ input[type='checkbox'] { accent-color: rgb(var(--fg)); }
 /* ---------- Soft depth surfaces ---------- */
 .surface { background: rgb(var(--bg)); border: 1px solid rgb(var(--line) / .7); border-radius: var(--radius); box-shadow: var(--shadow); }
 /* cards you can click: lift a little, sharpen the edge, press in */
-a.surface, button.surface, .surface[role='button'], .surface.card-link { position: relative; transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+a.surface, button.surface, .surface[role='button'], .surface.card-link { position: relative; transition: transform .22s var(--ease), border-color var(--dur-fast) var(--ease); }
+@media (hover: hover) { :is(a.surface, button.surface, .surface[role='button'], .surface.card-link):hover { transform: translateY(-2px); } }
 :is(a.surface, button.surface, .surface[role='button'], .surface.card-link)::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: var(--shadow-up); opacity: 0; transition: opacity var(--dur) var(--ease); }
 a.surface:hover, button.surface:hover, .surface[role='button']:hover, .surface.card-link:hover { border-color: rgb(var(--brand) / .28); }
 :is(a.surface, button.surface, .surface[role='button'], .surface.card-link):hover::after { opacity: 1; }
@@ -205,9 +206,10 @@ a.surface:active, button.surface:active, .surface[role='button']:active, .surfac
 .dark .pill-brand { background: rgb(var(--brand) / .2); }
 html[data-skin='lavender'].dark .pill-brand { background: rgb(167 139 250 / .14); color: #ddd6fe; box-shadow: inset 0 0 0 1px rgb(167 139 250 / .30); }
 .dark .pill { box-shadow: inset 0 0 0 1px rgb(var(--pill-edge) / .28); }
-.lift { position: relative; transition: transform var(--dur) var(--ease); }
+.lift { position: relative; transition: transform .22s var(--ease); }
 .lift::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: var(--shadow-up); opacity: 0; transition: opacity var(--dur) var(--ease); }
-.lift:hover { transform: translateY(-1px); }
+@media (hover: hover) { .lift:hover { transform: translateY(-3px); } }
+.lift:active { transform: scale(.99); transition-duration: 60ms; }
 .lift:hover::after { opacity: 1; }
 .btn-fx { transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); -webkit-tap-highlight-color: transparent; }
 .btn-fx:not(:disabled):active { transform: scale(.98); transition-duration: 60ms; }
@@ -269,10 +271,25 @@ table.tbl tbody tr:nth-child(n+13), table.no-rise tbody tr, .no-rise > * { anima
 .pulse-dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid currentColor; animation: ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
 .toast-in { animation: pop var(--dur) var(--ease) both; }
 .toast-out { animation: fadeout var(--dur-fast) var(--ease) both; }
-.modal-in { animation: pop var(--dur) var(--ease) both; }
-.backdrop-in { animation: backdrop var(--dur-fast) var(--ease) both; }
+/* windows grow in with a soft spring over a dimming page */
+.modal-in { animation: modal-pop .26s cubic-bezier(.34, 1.28, .64, 1) both; }
+@keyframes modal-pop { from { opacity: 0; transform: translateY(12px) scale(.94); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+.backdrop-in { animation: backdrop .2s var(--ease) both; }
+/* chart hover bubble (ChartTip) and the hovered bar staying bright while the others fade */
+.chart-tip { background: rgb(var(--fg)); color: rgb(var(--bg)); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.35; min-width: 140px; box-shadow: 0 12px 28px -8px rgb(0 0 0 / .45); animation: tip-pop .16s var(--ease) both; pointer-events: none; }
+.chart-tip-dot { width: 8px; height: 8px; border-radius: 9999px; flex: none; box-shadow: 0 0 0 1.5px rgb(var(--bg)); }
+@keyframes tip-pop { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+.recharts-rectangle { transition: fill-opacity .2s var(--ease); }
+/* dashboard blocks fade up as they scroll into view (browsers that can tie animation to scrolling) */
+@supports (animation-timeline: view()) {
+  .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  .reveal:hover { z-index: 1; } .reveal:focus-within { z-index: 2; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(20px) scale(.985); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  .reveal { animation: none !important; }
+  .lift:hover, :is(a.surface, button.surface, .surface[role='button'], .surface.card-link):hover { transform: none !important; }
 }
 
 /* A4 paper always renders black-on-white, even in dark mode (WYSIWYG) */
@@ -281,7 +298,7 @@ table.tbl tbody tr:nth-child(n+13), table.no-rise tbody tr, .no-rise > * { anima
 @media print {
   @page { size: A4; margin: 0; }
   .no-print { display: none !important; }
-  .page-enter, table.tbl tbody tr { animation: none !important; }
+  .page-enter, table.tbl tbody tr, .reveal { animation: none !important; }
   html, body { background: #fff !important; }
   .print-root { position: absolute; inset: 0; }
   .print-root .paper { box-shadow: none !important; margin: 0 !important; }

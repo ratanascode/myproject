@@ -17,7 +17,8 @@ import { monthlySeries } from '@/lib/insights';
 import { useChartColors } from '@/lib/useChartColors';
 import { toast } from '@/components/Toast';
 import { cache } from '@/lib/db';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ChartTip } from '@/components/ChartTip';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, MultiSelect, PageSkeleton, Skeleton } from '@/components/ui';
@@ -355,18 +356,23 @@ const TrendChart = memo(function TrendChart({ data, cy, cc, reduce, money, onPic
   );
 });
 
-/** Sales by brand (horizontal bars). Memoized like the trend chart. */
+/** Sales by brand (horizontal bars). The bar under the mouse stays bright, the others fade, and a bubble shows its share. Memoized like the trend chart. */
 const BrandChart = memo(function BrandChart({ data, cc, reduce, money, label, onPick }: { data: { name: string; v: number }[]; cc: ChartColors; reduce: boolean; money: (n: number) => string; label: string; onPick: (name: string) => void }) {
+  const [hi, setHi] = useState<number | null>(null);
+  const total = data.reduce((a, d) => a + d.v, 0);
   return (
     <div style={{ height: Math.max(180, data.length * 34) }}>
       <ResponsiveContainer>
         <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16 }} style={{ cursor: 'pointer' }}
+          onMouseMove={(st: any) => setHi(st?.isTooltipActive && st.activeTooltipIndex != null ? +st.activeTooltipIndex : null)} onMouseLeave={() => setHi(null)}
           onClick={(e: any) => { const n = e?.activePayload?.[0]?.payload?.name; if (n) onPick(n); }}>
           <CartesianGrid horizontal={false} stroke={cc.grid} strokeDasharray="3 4" strokeOpacity={0.7} />
           <XAxis type="number" tickFormatter={shortMoney} stroke={cc.muted} fontSize={11} tickLine={false} axisLine={false} />
           <YAxis type="category" dataKey="name" width={120} stroke={cc.muted} fontSize={11} tickLine={false} axisLine={false} />
-          <Tooltip contentStyle={{ background: cc.bg, border: `1px solid ${cc.grid}`, borderRadius: 10, fontSize: 12 }} formatter={(v: any) => money(+v)} cursor={{ fill: cc.grid, opacity: 0.4 }} isAnimationActive={false} />
-          <Bar dataKey="v" name={label} fill={cc.ink} radius={[0, 4, 4, 0]} barSize={14} isAnimationActive={!reduce} animationDuration={500} animationEasing="ease-out" />
+          <Tooltip content={<ChartTip fmt={money} total={total} />} cursor={false} isAnimationActive={false} />
+          <Bar dataKey="v" name={label} fill={cc.ink} radius={[0, 4, 4, 0]} barSize={14} isAnimationActive={!reduce} animationDuration={500} animationEasing="ease-out">
+            {data.map((d, i) => <Cell key={d.name} fill={cc.ink} fillOpacity={hi === null || hi === i ? 1 : 0.28} />)}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -405,15 +411,15 @@ function TrendTip({ active, payload, label, money, cy }: any) {
   const cur = payload.find((p: any) => p.dataKey === 'cur')?.value, prev = payload.find((p: any) => p.dataKey === 'prev')?.value;
   const ch = cur != null && prev ? ((cur - prev) / Math.abs(prev)) * 100 : null;
   return (
-    <div className="rounded-lg border border-line bg-bg px-3 py-2.5 shadow-xl text-xs min-w-[180px]">
-      <div className="font-medium text-fg mb-1.5">{label}</div>
+    <div className="chart-tip min-w-[180px]">
+      <div className="font-medium mb-1.5">{label}</div>
       {[...payload].sort((a: any) => (a.dataKey === 'cur' ? -1 : 1)).map((p: any) => (
         <div key={p.dataKey} className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5 text-muted"><span className="h-2 w-2 rounded-full" style={{ background: p.color }} />{p.dataKey === 'cur' ? cy : cy - 1}</span>
-          <span className="tabular-nums text-fg font-medium">{p.value == null ? '—' : money(+p.value, undefined, 'USD')}</span>
+          <span className="flex items-center gap-1.5 opacity-75"><span className="chart-tip-dot" style={{ background: p.color }} />{p.dataKey === 'cur' ? cy : cy - 1}</span>
+          <span className="tabular-nums font-medium">{p.value == null ? '—' : money(+p.value, undefined, 'USD')}</span>
         </div>
       ))}
-      {ch !== null && <div className={cls('mt-1.5 pt-1.5 border-t border-line tabular-nums', ch >= 0 ? 'text-ok' : 'text-bad')}>{ch >= 0 ? '▲' : '▼'} {Math.abs(ch).toFixed(1)}% vs {cy - 1}</div>}
+      {ch !== null && <div className="mt-1.5 pt-1.5 border-t border-bg/20 tabular-nums font-medium">{ch >= 0 ? '▲' : '▼'} {Math.abs(ch).toFixed(1)}% vs {cy - 1}</div>}
     </div>
   );
 }

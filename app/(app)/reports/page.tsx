@@ -6,6 +6,7 @@ import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Check, Denied, Empty, Field, Input, PageHeader, PageSkeleton, Select } from '@/components/ui';
 import { useReducedMotion } from '@/components/motion';
+import { ChartTip } from '@/components/ChartTip';
 import { useChartColors } from '@/lib/useChartColors';
 import { Blocks } from '@/components/Rearrange';
 import { designFinder, useOf } from '@/lib/catalog';
@@ -186,21 +187,21 @@ export default function Reports() {
               {r.chart === 'line' || (TIME.includes(r.group) && r.chart !== 'bar') ? (
                 <LineChart data={data.rows} margin={{ left: 4, right: 16, top: 8 }}>
                   <CartesianGrid vertical={false} stroke={grid} /><XAxis dataKey="name" stroke={muted} fontSize={11} /><YAxis stroke={muted} fontSize={11} width={60} tickFormatter={(v) => (isMoney ? '$' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v) : v)} />
-                  <Tooltip formatter={(v: any) => fmt(+v)} contentStyle={{ fontSize: 12, borderRadius: 8 }} /><Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Tooltip content={<ChartTip fmt={fmt} />} cursor={{ stroke: muted, strokeOpacity: 0.35, strokeDasharray: '3 3' }} isAnimationActive={false} /><Legend wrapperStyle={{ fontSize: 12 }} />
                   {data.cmp && <Line dataKey="prev" name="Before" stroke={muted} strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={!reduce} />}
                   <Line dataKey="cur" name="This period" stroke={ink} strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={!reduce} animationDuration={1100} />
                 </LineChart>
               ) : TIME.includes(r.group) ? (
                 <BarChart data={data.rows} margin={{ left: 4, right: 16, top: 8 }}>
                   <CartesianGrid vertical={false} stroke={grid} /><XAxis dataKey="name" stroke={muted} fontSize={11} /><YAxis stroke={muted} fontSize={11} width={60} />
-                  <Tooltip formatter={(v: any) => fmt(+v)} contentStyle={{ fontSize: 12, borderRadius: 8 }} cursor={{ fill: grid, opacity: 0.4 }} /><Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Tooltip content={<ChartTip fmt={fmt} total={data.cmp ? undefined : data.total} />} cursor={{ fill: grid, opacity: 0.4 }} isAnimationActive={false} /><Legend wrapperStyle={{ fontSize: 12 }} />
                   {data.cmp && <Bar dataKey="prev" name="Before" fill={muted} radius={[3, 3, 0, 0]} isAnimationActive={!reduce} />}
                   <Bar dataKey="cur" name="This period" fill={ink} radius={[3, 3, 0, 0]} isAnimationActive={!reduce} animationDuration={800} />
                 </BarChart>
               ) : (
                 <BarChart data={data.rows} layout="vertical" margin={{ left: 8, right: 16 }}>
                   <CartesianGrid horizontal={false} stroke={grid} /><XAxis type="number" stroke={muted} fontSize={11} tickFormatter={(v) => (isMoney ? '$' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v) : v)} /><YAxis type="category" dataKey="name" width={140} stroke={muted} fontSize={11} />
-                  <Tooltip formatter={(v: any) => fmt(+v)} contentStyle={{ fontSize: 12, borderRadius: 8 }} cursor={{ fill: grid, opacity: 0.4 }} /><Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Tooltip content={<ChartTip fmt={fmt} total={data.cmp ? undefined : data.total} />} cursor={{ fill: grid, opacity: 0.4 }} isAnimationActive={false} /><Legend wrapperStyle={{ fontSize: 12 }} />
                   {data.cmp && <Bar dataKey="prev" name="Before" fill={muted} radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={!reduce} />}
                   <Bar dataKey="cur" name="This period" fill={ink} radius={[0, 3, 3, 0]} barSize={data.cmp ? 10 : 14} isAnimationActive={!reduce} animationDuration={800} />
                 </BarChart>
