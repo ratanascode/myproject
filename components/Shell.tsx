@@ -23,7 +23,8 @@ import { pageShown } from '@/lib/viewTransition';
 import { setPage, startLive } from '@/lib/live';
 import { runRules } from '@/lib/rules';
 import { EditBar, LayoutProvider, useLayout } from './Rearrange';
-import { resolveMenu } from '@/lib/layout';
+import { resolveMenu, sectionize } from '@/lib/layout';
+import { MenuEditor, sectionLabel } from './MenuEditor';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: IconName; group: string }[] = [
@@ -45,7 +46,6 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/audit', key: 'audit', mod: 'audit', icon: 'history', group: 'admin' },
   { href: '/settings', key: 'settings', mod: 'settings', icon: 'settings', group: 'admin' },
 ];
-const GROUP_LABEL: Record<string, string> = { overview: 'nav_overview', customers: 'customers', selling: 'nav_selling', admin: 'nav_admin' };
 
 /** Language switch (EN / ខ្មែរ). Currency and dark mode live in Settings → Appearance (or Ctrl+K). */
 export function Toggles({ compact }: { compact?: boolean }) {
@@ -73,7 +73,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 function ShellInner({ children }: { children: React.ReactNode }) {
   const { ready, me, t, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
   const L = useLayout();
-  const [mdrag, setMdrag] = useState<string | null>(null);
   const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
   const router = useRouter();
@@ -116,15 +115,17 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
   const items = NAV.filter((n) => n.key === 'settings' || can(n.mod, 'view'));
   const active = (h: string) => (h === '/' ? path === '/' : path === h || (path.startsWith(h + '/') && !items.some((i) => i.href !== h && i.href.startsWith(h) && path.startsWith(i.href))));
-  const menuAll = resolveMenu(items, L.menu, true);
+  const resolved = resolveMenu(items, L.menu, true);
+  // with sections of your own, pages are listed section by section
+  const secs = sectionize(resolved, L.menu);
+  const menuAll = secs ? secs.flatMap((s) => s.items) : resolved;
   const menu = menuAll.filter((n) => !n.hidden);
   const name = (n: { key: string; custom?: string }) => n.custom || t(n.key);
   // keep section headings only while each section's pages stay together
   const grouped = menu.every((n, i) => i === 0 || n.group === menu[i - 1].group || !menu.slice(0, i).some((x) => x.group === n.group));
   const tabs = L.menu ? menu.filter((n) => n.href !== '/settings').slice(0, 4) : menu.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
-  const base = (): import('@/lib/layout').MenuLayout => ({ order: menuAll.map((x) => x.href), hidden: menuAll.filter((x) => x.hidden).map((x) => x.href), names: { ...(L.menu?.names || {}) }, start: L.menu?.start });
+  const base = (): import('@/lib/layout').MenuLayout => ({ order: menuAll.map((x) => x.href), hidden: menuAll.filter((x) => x.hidden).map((x) => x.href), names: { ...(L.menu?.names || {}) }, start: L.menu?.start, ...(L.menu?.sections ? { sections: L.menu.sections, sectionOf: L.menu.sectionOf } : {}) });
   const setM = (fn: (m: import('@/lib/layout').MenuLayout) => import('@/lib/layout').MenuLayout) => L.setMenu(fn(base()));
-  const swap = (a: number, b: number) => setM((m) => { const o = [...m.order]; if (b < 0 || b >= o.length) return m; [o[a], o[b]] = [o[b], o[a]]; return { ...m, order: o }; });
   const pages = [
     ...menuAll.map((n) => ({ kind: 'Page', label: name(n), href: n.href })),
     // quick switches (they also live in Settings → Appearance)
@@ -140,31 +141,22 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         <select className="h-8 rounded-lg border border-line bg-bg px-2 text-sm text-fg" value={L.menu?.start || '/'} onChange={(e) => setM((m) => ({ ...m, start: e.target.value }))}>
           {menu.map((n) => <option key={n.href} value={n.href}>{name(n)}</option>)}
         </select></label>
-      <ul className="flex flex-col gap-1" aria-label="Menu pages">
-        {menuAll.map((n, i) => (
-          <li key={n.href} draggable onDragStart={() => setMdrag(n.href)} onDragEnd={() => setMdrag(null)}
-            onDragOver={(e) => { if (mdrag && mdrag !== n.href) e.preventDefault(); }}
-            onDrop={(e) => { e.preventDefault(); if (!mdrag) return; setM((m) => { const o = m.order.filter((h) => h !== mdrag); o.splice(o.indexOf(n.href) + (menuAll.findIndex((x) => x.href === mdrag) < i ? 1 : 0), 0, mdrag); return { ...m, order: o }; }); setMdrag(null); }}
-            className={cls('flex items-center gap-1 rounded-lg border border-dashed px-1.5 py-1 bg-bg cursor-grab', mdrag === n.href ? 'opacity-40' : '', n.hidden ? 'border-line opacity-55' : 'border-brand/50')}>
-            <Icon name="drag_indicator" size={16} className="text-muted" />
-            <Icon name={n.icon} size={18} className="text-muted" />
-            <input key={n.custom || n.key} defaultValue={name(n)} aria-label={`Name for ${t(n.key)}`} className={cls('min-w-0 flex-1 bg-transparent text-sm px-1 h-7 rounded outline-none focus:bg-panel', n.hidden && 'line-through')}
-              onBlur={(e) => { const v = e.target.value.trim(); if (v !== name(n)) setM((m) => ({ ...m, names: { ...m.names, [n.href]: v && v !== t(n.key) ? v : '' } })); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-            <button className="h-6 w-6 rounded text-xs text-muted hover:text-fg hover:bg-panel" onClick={() => swap(i, i - 1)} aria-label={`Move ${name(n)} up`} title="Move up">↑</button>
-            {n.href !== '/settings' && <button className="h-6 px-1.5 rounded text-[11px] font-medium text-brand hover:bg-panel" onClick={() => setM((m) => ({ ...m, hidden: n.hidden ? m.hidden.filter((h) => h !== n.href) : [...m.hidden, n.href] }))}>{n.hidden ? 'Show' : 'Hide'}</button>}
-          </li>
-        ))}
-      </ul>
-      <p className="px-1 text-[11px] text-muted">Hidden pages leave the menu, but people can still open them from links and search.</p>
+      <MenuEditor items={menuAll} layout={L.menu} base={base} setMenu={(m) => L.setMenu(m)} name={name} t={t} />
     </div>
   );
 
+  // the section heading that starts at menu item i, if any
+  const secOf = new Map(secs ? secs.flatMap((sc) => sc.items.map((it) => [it.href, sc] as const)) : []);
+  const heading = (i: number): string | null => {
+    const n = menu[i];
+    if (secs) { const sc = secOf.get(n.href)!; return i === 0 || secOf.get(menu[i - 1].href) !== sc ? sectionLabel(sc, t) : null; }
+    return grouped && (i === 0 || menu[i - 1].group !== n.group) ? sectionLabel({ id: n.group }, t) : null;
+  };
   const nav = (mini: boolean) => (L.editing && !mini ? editMenu :
     <nav className="flex flex-col gap-0.5">
       {menu.map((n, i) => (<React.Fragment key={n.href}>
-        {grouped && (i === 0 || menu[i - 1].group !== n.group) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
-          : <div className={cls('px-2.5 pb-1 text-[10px] uppercase tracking-[0.12em] text-muted/80', i > 0 && 'pt-3')}>{t(GROUP_LABEL[n.group])}</div>)}
+        {heading(i) && (mini ? (i > 0 && <hr className="my-1.5 border-line/70" />)
+          : <div className={cls('px-2.5 pb-1 text-[10px] uppercase tracking-[0.12em] text-muted/80', i > 0 && 'pt-3')}>{heading(i)}</div>)}
         <Link href={n.href} title={mini ? name(n) : undefined}
           className={cls('flex items-center gap-3 rounded-xl py-2 text-sm transition-colors', mini ? 'justify-center px-0' : 'px-3', active(n.href) ? 'bg-brand text-brandfg font-medium shadow-sm' : 'text-muted hover:text-fg hover:bg-panel')}>
           <Icon name={n.icon} filled={active(n.href)} size={20} className={cls(active(n.href) ? 'icon-pop' : 'opacity-90')} />{!mini && <span className="truncate">{name(n)}</span>}
@@ -186,7 +178,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-72' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-80' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
