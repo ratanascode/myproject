@@ -17,8 +17,10 @@ const ago = (iso?: string) => {
   const s = Math.round((Date.now() - +new Date(iso)) / 1000);
   return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(iso).toLocaleDateString();
 };
-const say = (r: { added: number; removed: number; matched: number; newCustomers?: number }) =>
-  [r.added && `${r.added} added`, r.removed && `${r.removed} removed`, r.matched && `${r.matched} already in the CRM linked`, r.newCustomers && `${r.newCustomers} new customer${r.newCustomers === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'no changes';
+const say = (r: { added: number; removed: number; matched: number; newCustomers?: number; fromQuotes?: number }) => {
+  const q = r.fromQuotes || 0, other = r.matched;
+  return [r.added && `${r.added} added`, r.removed && `${r.removed} removed`, q && `${q} from converted quotation${q === 1 ? '' : 's'} matched (counted once)`, other > 0 && `${other} already in the CRM linked`, r.newCustomers && `${r.newCustomers} new customer${r.newCustomers === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'no changes';
+};
 
 export function useLiveLink() {
   const [link, setLink] = useState<LiveLink | null | undefined>(undefined);

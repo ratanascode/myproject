@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { toast } from '@/components/Toast';
 import { celebrate } from '@/components/Celebrate';
 import { DOC_INFO, createDoc } from '@/lib/documents';
+import { recordOrderSales } from '@/lib/orderSales';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
@@ -16,7 +17,7 @@ import { OrdersSummary } from '@/components/ListSummaries';
 
 const FILTER_LABEL: Record<string, string> = { open: 'Open deliveries', late: 'Overdue deliveries', unpaid: 'Unpaid', all: 'All' };
 import { addDays, cls, daysBetween, download, toCSV, today } from '@/lib/utils';
-import type { Doc, Order } from '@/lib/types';
+import type { Doc, Order, Sale } from '@/lib/types';
 import { useDebounced } from '@/lib/useDebounced';
 
 export default function Page() { return <Suspense><Orders /></Suspense>; }
@@ -127,6 +128,7 @@ function Orders() {
             <tbody>{view.items.map((it, i) => <tr key={i}><td className="font-mono text-xs">{it.sku}</td><td>{it.name}</td><td>{it.brand}</td><td className="num">{it.qty} {it.unit}</td><td className="num">{money(it.price, view.rate)}</td><td className="num">{money(it.amount, view.rate)}</td></tr>)}</tbody>
           </table>
           <p className="text-right mt-3 font-medium">{t('total')} (incl. tax/discount): {money(view.total, view.rate, 'BOTH')}</p>
+          <OrderSalesNote o={view} />
           {can('orders', 'edit') && <div className="grid grid-cols-2 gap-3 mt-4">
             <Field label="Delivery due"><Input type="date" defaultValue={view.delivery_due || ''} onBlur={async (e) => { await db.update('orders', view.id, { delivery_due: e.target.value }); reload(); }} /></Field>
             <Field label="Payment due"><Input type="date" defaultValue={view.payment_due || ''} onBlur={async (e) => { await db.update('orders', view.id, { payment_due: e.target.value }); reload(); }} /></Field>
@@ -144,6 +146,35 @@ async function addToCollection(o: Order, amount: number, method: string, note: s
     const c = await db.get<{ name: string }>('customers', o.customer_id).catch(() => null);
     await db.insert('payments', { date: today(), customer_id: o.customer_id, customer_name: c?.name || null, amount: +amount.toFixed(2), method, order_id: o.id, note: [`Order ${o.number}`, method, note].filter(Boolean).join(' · '), recorded_by: by || null });
   } catch {}
+}
+
+/** In the order window: whether the order counts in sales, and a button to count it when it doesn't. */
+function OrderSalesNote({ o }: { o: Order }) {
+  const { can, me, audit, money } = useApp();
+  const [lines, setLines] = useState<Sale[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => db.all<Sale>('sales', 15_000).then((ss) => setLines(ss.filter((s) => s.order_id === o.id))).catch(() => setLines([]));
+  useEffect(() => { load(); }, [o.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (lines === null) return null;
+  if (lines.length) {
+    const fromExcel = lines.filter((s) => s.import_id?.startsWith('live:')).length;
+    return <p className="mt-3 text-sm text-muted">Counted in sales: {lines.length} line{lines.length === 1 ? '' : 's'}, {money(lines.reduce((a, s) => a + s.amount, 0), o.rate)}{fromExcel ? ` · ${fromExcel === lines.length ? 'matched with' : `${fromExcel} matched with`} your Excel invoice` : ' · waiting for the invoice in your Excel file'}.</p>;
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-panel/70 px-3 py-2 text-sm">
+      <span className="flex-1 min-w-[200px]">Not counted in sales yet.</span>
+      {can('orders', 'edit') && <Btn variant="primary" disabled={busy} onClick={async () => {
+        setBusy(true);
+        try {
+          const r = await recordOrderSales(o, { date: o.date, by: me?.id });
+          await audit('create', 'sales', o.id, `${o.number}: ${r.recorded} sales line(s) recorded`);
+          toast(r.skipped ? `${r.recorded} line${r.recorded === 1 ? '' : 's'} recorded, ${r.skipped} already in your Excel sales` : r.recorded ? `${o.number} now counts in sales` : 'Already in your Excel sales: nothing to add');
+          load();
+        } catch (e: any) { toast('Could not record the sales: ' + (e?.message || e), 'bad'); } finally { setBusy(false); }
+      }}>{busy ? 'Recording…' : 'Record as sales'}</Btn>}
+      <span className="w-full text-xs text-muted">Lines already in your Excel sales are not added twice, and when the invoice arrives in Excel the CRM keeps one copy.</span>
+    </div>
+  );
 }
 
 function PaymentModal({ o, onClose, onSaved }: { o: Order; onClose: () => void; onSaved: () => void }) {

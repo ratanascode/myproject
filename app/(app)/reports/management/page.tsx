@@ -136,8 +136,8 @@ export default function ManagementReports() {
         </>} />
       <Tabs tabs={tabs} value={cur} onChange={(id) => setTab(id as Tab)} />
       {cur === 'brand' && <BrandTab pivot={pivot} ym={ym} basis={basis} setBasis={setBasis} loading={loading} mine={mine} busy={busy === 'brand'} onExport={() => exportXlsx('brand')} />}
-      {cur === 'collection' && <CollectionTab ym={ym} rows={monthPay} all={pay.rows} missing={pay.missing} loading={pay.loading} canEdit={canPayEdit} customers={customers} busy={busy === 'collection'} onExport={() => exportXlsx('collection')} />}
-      {cur === 'claim' && emp && <ClaimTab ym={ym} emp={emp} me={me} admin={admin} profiles={profiles} setEmpId={setEmpId} rows={monthClaims} all={claims.rows} missing={claims.missing} loading={claims.loading}
+      {cur === 'collection' && <CollectionTab ym={ym} onMonth={setYm} rows={monthPay} all={pay.rows} missing={pay.missing} loading={pay.loading} canEdit={canPayEdit} customers={customers} busy={busy === 'collection'} onExport={() => exportXlsx('collection')} />}
+      {cur === 'claim' && emp && <ClaimTab ym={ym} onMonth={setYm} emp={emp} me={me} admin={admin} profiles={profiles} setEmpId={setEmpId} rows={monthClaims} all={claims.rows} missing={claims.missing} loading={claims.loading}
         prefs={empPrefs} myPrefs={myPrefs} savePrefs={(p) => savePrefs({ claim_form: { ...myPrefs, ...p } })} visible={columns(empPrefs.columns, monthClaims)}
         signedOn={signedOn} setSignedOn={setSignedOn} busy={busy === 'claim'} onExport={() => exportXlsx('claim')} />}
     </div>
@@ -222,7 +222,7 @@ function BrandTab({ pivot, ym, basis, setBasis, loading, mine, busy, onExport }:
 }
 
 /* ------------------------------------------------------------------ 2. collection */
-function CollectionTab({ ym, rows, all, missing, loading, canEdit, customers, busy, onExport }: { ym: string; rows: Payment[]; all: Payment[]; missing: boolean; loading: boolean; canEdit: boolean; customers: { id: string; name: string }[]; busy: boolean; onExport: () => void }) {
+function CollectionTab({ ym, onMonth, rows, all, missing, loading, canEdit, customers, busy, onExport }: { ym: string; onMonth: (ym: string) => void; rows: Payment[]; all: Payment[]; missing: boolean; loading: boolean; canEdit: boolean; customers: { id: string; name: string }[]; busy: boolean; onExport: () => void }) {
   const { me, audit } = useApp();
   const total = rows.reduce((a, p) => a + (+p.amount || 0), 0);
   const [draft, setDraft] = useState({ date: monthEnd(ym), customer: '', amount: '', note: '' });
@@ -236,14 +236,26 @@ function CollectionTab({ ym, rows, all, missing, loading, canEdit, customers, bu
     if (!draft.customer.trim()) { toast('Type the customer’s name.', 'bad'); custRef.current?.focus(); return; }
     if (!isFinite(a) || !a) { toast('Type the amount received, e.g. 1297.86', 'bad'); amountRef.current?.focus(); return; }
     if (!draft.date) { toast('Pick the date.', 'bad'); return; }
+    // the same payment typed twice?
+    const twin = all.find((p) => p.date === draft.date && customerKey(p.customer_name) === customerKey(draft.customer) && Math.abs(+p.amount - a) < 0.005);
+    if (twin && !(await confirmDialog({ title: 'This payment is already recorded', message: `${shortDate(twin.date)} · ${twin.customer_name} · ${usd2(+twin.amount)} is in ${monthName(twin.date)} ${twin.date.slice(0, 4)}. Add it a second time?`, confirmLabel: 'Add again', cancelLabel: 'Don’t add' } as any))) {
+      if (!twin.date.startsWith(ym)) onMonth(twin.date.slice(0, 7));
+      return;
+    }
     const R = await loadResolver(customers as any);
     const c = R.find(draft.customer);
     const ok = await save(() => db.insert('payments', { date: draft.date, customer_name: draft.customer.trim(), customer_id: c?.id || null, amount: +a.toFixed(2), note: draft.note.trim() || null, recorded_by: me?.id }));
-    if (ok) { setDraft((d) => ({ ...d, customer: '', amount: '', note: '' })); custRef.current?.focus(); }
+    if (ok) {
+      setDraft((d) => ({ ...d, customer: '', amount: '', note: '' })); custRef.current?.focus();
+      // dated in another month: show that month, so the new line is in view
+      if (!draft.date.startsWith(ym)) { onMonth(draft.date.slice(0, 7)); toast(`Saved under ${monthName(draft.date)} ${draft.date.slice(0, 4)} (its date). Showing ${monthName(draft.date)} now.`, 'info', { life: 6000 }); }
+      else toast('Payment saved');
+    }
   }
   async function patch(p: Payment, ch: Partial<Payment>) {
     if (ch.customer_name !== undefined) { const R = await loadResolver(customers as any); ch.customer_id = R.find(ch.customer_name || '')?.id || null; }
-    await save(() => db.update('payments', p.id, ch));
+    const ok = await save(() => db.update('payments', p.id, ch));
+    if (ok && ch.date && !ch.date.startsWith(ym)) { const m = ch.date.slice(0, 7); toast(`Moved to ${monthName(ch.date)} ${m.slice(0, 4)}.`, 'info', { action: { label: `Show ${monthName(ch.date)}`, onClick: () => onMonth(m) } }); }
   }
   async function remove(p: Payment) {
     if (!(await confirmDialog({ title: 'Delete this payment?', message: `${shortDate(p.date)} · ${p.customer_name || ''} · ${usd2(+p.amount)}`, confirmLabel: 'Delete', danger: true }))) return;
@@ -312,6 +324,7 @@ function CollectionTab({ ym, rows, all, missing, loading, canEdit, customers, bu
             </div>
           </form>
         )}
+        {canEdit && draft.date && !draft.date.startsWith(ym) && <p className="mt-1 px-1 text-xs text-warn">Dated {shortDate(draft.date)}: it will be saved under {monthName(draft.date)} {draft.date.slice(0, 4)}, not {monthName(ym)}.</p>}
         <div className="mt-3 flex justify-end gap-6 px-1 text-sm"><span className="text-muted">Total:</span><span className="font-semibold tabular-nums">{usd2(total)}</span></div>
         <p className="mt-2 text-xs text-muted">“Record payment” on an order adds a line here too (marked Order). The Excel file has your layout: title, date, customer, amount and the Total row.</p>
       </>}
@@ -331,7 +344,7 @@ function CollectionTab({ ym, rows, all, missing, loading, canEdit, customers, bu
 
 /* ------------------------------------------------------------------ 3. claim form */
 function ClaimTab(p: {
-  ym: string; emp: Profile; me: Profile; admin: boolean; profiles: Profile[]; setEmpId: (id: string) => void;
+  ym: string; onMonth: (ym: string) => void; emp: Profile; me: Profile; admin: boolean; profiles: Profile[]; setEmpId: (id: string) => void;
   rows: ExpenseClaim[]; all: ExpenseClaim[]; missing: boolean; loading: boolean;
   prefs: ClaimPrefs; myPrefs: ClaimPrefs; savePrefs: (p: ClaimPrefs) => void; visible: string[];
   signedOn: string; setSignedOn: (d: string) => void; busy: boolean; onExport: () => void;
@@ -354,10 +367,22 @@ function ClaimTab(p: {
     if (!isFinite(a) || !a) { toast(draft.cur === 'khr' ? 'Type the amount in riel, e.g. 12174' : 'Type the amount in dollars, e.g. 3.50', 'bad'); amountRef.current?.focus(); return; }
     if (!draft.date) { toast('Pick the date.', 'bad'); return; }
     const row = draft.cur === 'khr' ? { amount: a / rate, amount_khr: Math.round(a), rate } : { amount: +a.toFixed(2), amount_khr: null, rate: null };
+    const twin = p.all.find((c) => c.user_id === emp.id && c.date === draft.date && c.category === draft.category && Math.abs(+c.amount - row.amount) < 0.005 && (c.remarks || '').trim().toLowerCase() === draft.remarks.trim().toLowerCase());
+    if (twin && !(await confirmDialog({ title: 'This expense is already on the form', message: `${shortDate(twin.date)} · ${twin.category} · ${usd2(+twin.amount)}${twin.remarks ? ` · ${twin.remarks}` : ''}. Add it a second time?`, confirmLabel: 'Add again', cancelLabel: 'Don’t add' } as any))) {
+      if (!twin.date.startsWith(ym)) p.onMonth(twin.date.slice(0, 7));
+      return;
+    }
     const ok = await save(() => db.insert('expense_claims', { user_id: emp.id, date: draft.date, category: draft.category, remarks: draft.remarks.trim() || null, ...row }));
-    if (ok) { setDraft((d) => ({ ...d, amount: '', remarks: '' })); amountRef.current?.focus(); }
+    if (ok) {
+      setDraft((d) => ({ ...d, amount: '', remarks: '' })); amountRef.current?.focus();
+      if (!draft.date.startsWith(ym)) { p.onMonth(draft.date.slice(0, 7)); toast(`Saved under ${monthName(draft.date)} ${draft.date.slice(0, 4)} (its date). Showing ${monthName(draft.date)} now.`, 'info', { life: 6000 }); }
+    }
   }
-  const patch = (r: ExpenseClaim, ch: Partial<ExpenseClaim>) => save(() => db.update('expense_claims', r.id, ch));
+  const patch = async (r: ExpenseClaim, ch: Partial<ExpenseClaim>) => {
+    const ok = await save(() => db.update('expense_claims', r.id, ch));
+    if (ok && ch.date && !ch.date.startsWith(ym)) { const m = ch.date.slice(0, 7); toast(`Moved to ${monthName(ch.date)} ${m.slice(0, 4)}.`, 'info', { action: { label: `Show ${monthName(ch.date)}`, onClick: () => p.onMonth(m) } }); }
+    return ok;
+  };
   async function remove(r: ExpenseClaim) {
     if (!(await confirmDialog({ title: 'Delete this line?', message: `${shortDate(r.date)} · ${r.category} · ${usd2(+r.amount)}`, confirmLabel: 'Delete', danger: true }))) return;
     await save(() => db.remove('expense_claims', r.id), 'Deleted');
@@ -460,6 +485,7 @@ function ClaimTab(p: {
               </div>
             </form>
           )}
+          {mineToEdit && draft.date && !draft.date.startsWith(ym) && <p className="mt-1 px-1 text-xs text-warn">Dated {shortDate(draft.date)}: it will be saved under {monthName(draft.date)} {draft.date.slice(0, 4)}, not {monthName(ym)}.</p>}
         </>}
       </Panel>
 

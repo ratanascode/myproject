@@ -25,10 +25,11 @@ import { layoutValues, quoteNumber } from '@/lib/documents';
 import { fillBillTo, missingDetails } from '@/lib/billTo';
 import { SaveLayoutModal } from '@/components/LayoutModal';
 import { CustomerForm } from '@/components/CustomerForm';
-import { addDays, cls, rateOn, today } from '@/lib/utils';
+import { addDays, cls, fmtUSD, rateOn, today } from '@/lib/utils';
 import { isExcelSale } from '@/components/SalesSources';
+import { recordOrderSales } from '@/lib/orderSales';
 import { nodesToPdf } from '@/lib/exporter';
-import type { Collection, Colour, GroupPrice, Layout, Product, Quotation, Sale } from '@/lib/types';
+import type { Collection, Colour, GroupPrice, Layout, Order, Product, Quotation, Sale } from '@/lib/types';
 import { useDebounced } from '@/lib/useDebounced';
 
 
@@ -280,9 +281,9 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
   const [paymentDue, setPaymentDue] = useState(addDays(today(), 30));
   const [paid, setPaid] = useState('0');
   const [recordSale, setRecordSale] = useState(true);
-  // when sales come from the Excel link, the invoice will arrive from Excel: recording it here too would count it twice
+  // with the Excel link, the invoice arrives from Excel later: the sync then recognises this sale and keeps one copy
   const [fromExcel, setFromExcel] = useState(false);
-  useEffect(() => { db.all<Sale>('sales', 60_000).then((ss) => { if (ss.some(isExcelSale)) { setFromExcel(true); setRecordSale(false); } }).catch(() => {}); }, []);
+  useEffect(() => { db.all<Sale>('sales', 60_000).then((ss) => { if (ss.some(isExcelSale)) setFromExcel(true); }).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   async function go() {
     if (!q.customer_id) { toast('Select a customer first.', 'bad'); return; }
@@ -295,14 +296,10 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
       number, quotation_id: q.id, customer_id: q.customer_id, date: today(), items: its, total, rate: q.rate,
       delivery_status: 'pending', delivery_due: deliveryDue, delivered_at: null, payment_due: paymentDue, paid_amount: +paid || 0, sales_person: q.sales_person || me?.id,
     });
-    if (recordSale) {
-      const sub = its.reduce((a, b) => a + b.amount, 0) || 1;
-      await db.insert('sales', its.map((it) => ({
-        invoice_no: number, date: today(), customer_id: q.customer_id, brand: it.brand || 'Other', product: it.name, sku: it.sku, qty: it.qty, unit_price: it.price,
-        amount: +((it.amount / sub) * total).toFixed(2), cost: null, sales_person: q.sales_person || me?.id, rate: q.rate, order_id: o.id, import_id: null,
-      })));
-    }
-    await audit('create', 'order', o.id, `${number} from ${q.number}`);
+    let skipped = 0, recorded = 0;
+    if (recordSale) ({ skipped, recorded } = await recordOrderSales(o as Order, { by: me?.id }));
+    await audit('create', 'order', o.id, `${number} from ${q.number}${recordSale ? `, ${recorded} sales line(s) recorded` : ''}`);
+    if (recordSale) toast(skipped ? `Order ${number} created · ${recorded} sales line${recorded === 1 ? '' : 's'} recorded, ${skipped} already in your Excel sales` : `Order ${number} created · ${fmtUSD(total)} counted in sales`);
     onDone(o.id);
   }
   return (
@@ -312,8 +309,8 @@ function ConvertModal({ q, items, total, products, onClose, onDone }: { q: Quota
         <Field label="Delivery due"><Input type="date" value={deliveryDue} onChange={(e) => setDeliveryDue(e.target.value)} /></Field>
         <Field label="Payment due"><Input type="date" value={paymentDue} onChange={(e) => setPaymentDue(e.target.value)} /></Field>
         <Field label="Deposit / paid now (USD)"><Input type="number" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={recordSale} onChange={(e) => setRecordSale(e.target.checked)} />Record as sales (counts in dashboard & reports)</label>
-        {fromExcel && <p className={cls('text-xs', recordSale ? 'text-warn' : 'text-muted')}>{recordSale ? 'Careful: your sales come from your Excel file. If this invoice goes into Excel too, it will count twice.' : 'Off, because your sales come from your Excel file: the sale counts once it is in Excel.'}</p>}
+        <label className="flex items-center gap-2"><input type="checkbox" checked={recordSale} onChange={(e) => setRecordSale(e.target.checked)} />Record as sales (counts in dashboard & reports now)</label>
+        {fromExcel && recordSale && <p className="text-xs text-muted">When this invoice reaches your Excel file, the CRM recognises it (same customer, design, quantity and total) and keeps one copy, so it never counts twice.</p>}
       </div>
     </Modal>
   );

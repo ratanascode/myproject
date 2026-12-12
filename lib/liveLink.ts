@@ -111,6 +111,6 @@ export async function runSync(rates: ExchangeRate[], o: { force?: boolean; alway
       ? { ...link, pending: { ...r, lines: lines.length }, lastModified: file.lastModified, skipped, error: undefined, saveError: undefined, saveErrorAt: undefined, check: compareWithExcel(lines, skipped) }
       : { ...link, pending: undefined, last: { ...r, lines: lines.length }, lastSync: now, lastModified: file.lastModified, skipped, error: undefined, saveError: undefined, saveErrorAt: undefined, copies, check: compareWithExcel(lines, skipped) };
     await saveLink(l);
-    return { link: l, changed: !r.needsOk && (r.added > 0 || r.removed > 0 || r.matched > 0) };
+    return { link: l, changed: !r.needsOk && (r.added > 0 || r.removed > 0 || r.matched > 0 || (r.fromQuotes || 0) > 0) };
   });
 }

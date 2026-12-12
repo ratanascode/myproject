@@ -1,7 +1,7 @@
 import { customerKey, customerResolver, loadMerges } from './customers';
 import * as XLSX from 'xlsx';
 import { db, uid } from './db';
-import { rateOn } from './utils';
+import { daysBetween, rateOn } from './utils';
 import type { Customer, ExchangeRate, Sale } from './types';
 
 /**
@@ -183,7 +183,28 @@ const looseKeys = (x: KeyIn) => {
   return out;
 };
 
-export type SyncResult = { added: number; removed: number; matched: number; kept: number; newCustomers: number; needsOk?: boolean };
+export type SyncResult = { added: number; removed: number; matched: number; kept: number; newCustomers: number; needsOk?: boolean; fromQuotes?: number };
+
+/** A line's design and colour as letters and digits only: "Cozy – 07-Pomegranate" (Excel) and "Cozy 07-Pomegranate" (quotation) both give "cozy07pomegranate". */
+export const itemKey = (p?: string | null) => String(p ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9ក-៿]+/g, '');
+const designPart = (p?: string | null) => itemKey(String(p ?? '').split(/\s[–—-]\s/)[0]);
+/**
+ * The same sale recorded from a converted quotation and found in the Excel file: same customer, same design
+ * (and colour, when both give it), same quantity and the same total (within 5 cents), dated close together
+ * (the invoice usually comes a little after the quotation was converted).
+ */
+export function sameOrderLine(crm: { customer_id: string; product?: string | null; qty?: number | null; amount: number; date: string }, file: { customerId: string; product?: string | null; qty?: number | null; amount: number; date: string }, daysBefore = 14, daysAfter = 120) {
+  if (crm.customer_id !== file.customerId) return false;
+  if (Math.abs(+(crm.qty ?? 1) - +(file.qty ?? 1)) > 0.0005 || Math.abs(+crm.amount - +file.amount) > 0.05) return false;
+  const d = daysBetween(crm.date, file.date);
+  if (d < -daysBefore || d > daysAfter) return false;
+  const a = itemKey(crm.product), b = itemKey(file.product);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  // one side without the colour, or the colour written differently: the design must still match
+  const da = designPart(crm.product), dbp = designPart(file.product);
+  return Math.min(da.length, dbp.length) >= 3 && (a.startsWith(dbp) || b.startsWith(da));
+}
 
 /**
  * Bring the CRM in step with the file. `linkId` marks the sales that belong to the file.
@@ -209,6 +230,10 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   const loosePool = new Map<string, Sale[]>(); others.forEach((s) => looseKeys(view(s)).forEach((k) => loosePool.set(k, [...(loosePool.get(k) || []), s])));
   const used = new Set<string>();
   const take = (list?: Sale[]) => { const s = list?.find((x) => !used.has(x.id)); if (s) used.add(s.id); return s; };
+  // sales recorded when a quotation was converted, waiting for the invoice to appear in the file
+  const fromOrders = sales.filter((s) => s.order_id && s.import_id !== linkId);
+  const usedOrder = new Set<string>();
+  const toAdopt: { s: Sale; l: Line }[] = [];
 
   const toAdd: Line[] = [], toClaim: Sale[] = [], toReplace: Sale[] = [];
   let kept = 0;
@@ -219,6 +244,11 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
     if (takeMine(pool.get(k)) || (known && takeMine(idPool.get(idKeyOf(known.id, l))))) { kept++; continue; }
     const same = take(otherPool.get(k));
     if (same) { toClaim.push(same); continue; }
+    // the same line from a converted quotation: the file's row takes it over (no second copy)
+    if (known && fromOrders.length) {
+      const os = fromOrders.find((x) => !usedOrder.has(x.id) && sameOrderLine(x, { customerId: known.id, product: l.product, qty: l.qty, amount: l.amount, date: l.date }));
+      if (os) { usedOrder.add(os.id); toAdopt.push({ s: os, l }); continue; }
+    }
     // saved a little differently before (e.g. without the colour): replace that copy with the file's row
     let old: Sale | undefined;
     for (const lk of looseKeys(l)) { old = take(loosePool.get(lk)); if (old) break; }
@@ -226,7 +256,7 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
     toAdd.push(l);
   }
   const toRemove = mine.filter((s) => !usedMine.has(s.id));
-  const res: SyncResult = { added: toAdd.length - toReplace.length, removed: toRemove.length, matched: toClaim.length + toReplace.length, kept, newCustomers: 0 };
+  const res: SyncResult = { added: toAdd.length - toReplace.length, removed: toRemove.length, matched: toClaim.length + toReplace.length, kept, newCustomers: 0, fromQuotes: toAdopt.length };
   // a big drop usually means the wrong sheet, a filter, or rows deleted by mistake: ask first
   if (!o.force && toRemove.length > 5 && toRemove.length > mine.length * 0.2) return { ...res, needsOk: true };
 
@@ -253,6 +283,11 @@ export async function syncSales(lines: Line[], linkId: string, o: { rates: Excha
   if (newCust.length) await db.insert('customers', newCust);
   for (let i = 0; i < rows.length; i += 500) await db.insert('sales', rows.slice(i, i + 500));
   if (toClaim.length) await db.updateIds('sales', toClaim.map((s) => s.id), { import_id: linkId });
+  // sales from converted quotations now belong to the file: they take the invoice's number, date and exact total, and keep their order
+  for (const { s, l } of toAdopt) {
+    if (!brandSpell.has(brandKey(l.brand))) brandSpell.set(brandKey(l.brand), l.brand);
+    await db.update('sales', s.id, { import_id: linkId, invoice_no: l.invoice_no, date: l.date, customer_name: l.customer, brand: brandSpell.get(brandKey(l.brand))!, product: l.product, sku: l.sku || s.sku || '', qty: l.qty, unit_price: l.unit_price, amount: l.amount, rate: rateOn(o.rates, l.date) });
+  }
   if (toRemove.length || toReplace.length) await db.remove('sales', [...toRemove, ...toReplace].map((s) => s.id));
   return res;
 }
