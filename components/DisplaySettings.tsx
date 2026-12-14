@@ -43,7 +43,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
 /** Personal display choices: light/dark, money in $ or ៛, language. Saved on this device. Quick switch: Ctrl+K. */
 export function DisplaySettings() {
   const { theme, setTheme, currency, setCurrency, lang, setLang, money, skin, mySkin, setSkin, me, settings, saveSettings, audit } = useApp();
-  const companySkin: Skin = settings.skin === 'lavender' ? 'lavender' : 'mono';
+  const companySkin: Skin = settings.skin === 'mono' ? 'mono' : 'lavender'; // same rule as the app itself (store.tsx)
   const nameOf = (k: Skin) => SKINS.find((x) => x.id === k)!.name;
   return (
     <Card title="Display">

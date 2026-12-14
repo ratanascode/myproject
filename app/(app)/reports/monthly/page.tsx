@@ -115,7 +115,8 @@ function ScaledSlide({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.5);
   useEffect(() => { const el = box.current!; const ro = new ResizeObserver(() => setK(el.clientWidth / W)); ro.observe(el); return () => ro.disconnect(); }, []);
-  return <div ref={box} className="w-full rounded-xl overflow-hidden shadow-lg border border-line" style={{ aspectRatio: `${W} / ${H}` }}><div style={{ width: W, height: H, transform: `scale(${k})`, transformOrigin: 'top left' }}>{children}</div></div>;
+  // the full-size slide is placed absolutely, so its 1280px never widens the page on a phone
+  return <div ref={box} className="relative w-full min-w-0 rounded-xl overflow-hidden shadow-lg border border-line" style={{ aspectRatio: `${W} / ${H}` }}><div className="absolute left-0 top-0" style={{ width: W, height: H, transform: `scale(${k})`, transformOrigin: 'top left' }}>{children}</div></div>;
 }
 
 function Presenter({ slides, start, onClose }: { slides: React.ReactNode[]; start: number; onClose: () => void }) {

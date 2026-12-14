@@ -34,7 +34,9 @@ const match = (r: any, f?: Filter) => !f || Object.entries(f).every(([k, v]) => 
 
 function stamp(row: any) {
   const now = new Date().toISOString();
-  return { id: uid(), created_at: now, ...row };
+  // a key set to undefined (e.g. { ...copy, id: undefined }) must not wipe out the new id
+  const clean = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined));
+  return { id: uid(), created_at: now, ...clean };
 }
 
 async function sbAll(t: string, f?: Filter) {

@@ -1,6 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
+import type * as XLSXNS from 'xlsx';
+// the Excel reader loads only when a file is read or made
+let XLSX: typeof XLSXNS;
+const loadXLSX = async () => { if (!XLSX) { const m: any = await import('xlsx'); XLSX = m.default?.utils ? m.default : m; } return XLSX; };
 import { db, uid } from '@/lib/db';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
@@ -60,7 +63,7 @@ type StockRow = { brand: string; collection: string; kind: SampleKind; stock: nu
 type GivenRow = { date: string; customer: string; brand: string; collection: string; kind: SampleKind; qty: number; return_by: string | null; status: Sample['status']; note: string; by: string };
 type Parsed = { stock: StockRow[]; given: GivenRow[]; skipped: string[]; sheets: string[] };
 
-function parse(wb: XLSX.WorkBook): Parsed {
+function parse(wb: XLSXNS.WorkBook): Parsed {
   const out: Parsed = { stock: [], given: [], skipped: [], sheets: [] };
   for (const name of wb.SheetNames) {
     const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[name], { header: 1, raw: true, defval: '' });
@@ -106,7 +109,7 @@ export function SampleImport({ onClose }: { onClose: () => void }) {
 
   async function open(f: File) {
     setFile(f);
-    try { setP(parse(XLSX.read(await f.arrayBuffer(), { cellDates: true }))); } catch (e: any) { toast('Could not read the file: ' + (e?.message || e), 'bad'); }
+    try { await loadXLSX(); setP(parse(XLSX.read(await f.arrayBuffer(), { cellDates: true }))); } catch (e: any) { toast('Could not read the file: ' + (e?.message || e), 'bad'); }
   }
 
   // match collections by brand + name, then by name alone when only one collection has that name
@@ -192,7 +195,8 @@ export function SampleImport({ onClose }: { onClose: () => void }) {
     } finally { setBusy(''); }
   }
 
-  function template() {
+  async function template() {
+    await loadXLSX();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Brand', 'Collection', 'Type', 'In stock', 'Warn at'], ['Acacia', 'Capsule', 'Sample book', 12, 2], ['Acacia', 'Festival', 'Hanger', 4, 1]]), 'Stock');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Date', 'Customer', 'Brand', 'Collection', 'Type', 'Quantity', 'Return by', 'Note', 'Given by'], ['2026-11-03', 'TCH Curtain', 'Acacia', 'Capsule', 'Sample book', 1, '', 'Visit', 'Ratana']]), 'Samples given');

@@ -6,7 +6,7 @@ import { useApp } from '@/lib/store';
 import { DEMO, cache, db, supabase } from '@/lib/db';
 import { verifyTotp } from '@/lib/totp';
 import { Btn, Input, Field } from '@/components/ui';
-import { Toggles } from '@/components/Shell';
+import { Toggles } from '@/components/Toggles';
 import { loginSlides, smallOf } from '@/lib/slides';
 import { Slider } from '@/components/Slider';
 import { Copyright } from '@/components/Copyright';

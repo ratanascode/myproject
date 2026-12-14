@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { db } from '@/lib/db';
-import { LiveLinkChip } from '@/components/LiveLink';
+import { LiveLinkChip } from '@/components/LiveLinkWatch';
 import { SalesSources, SOURCE_LABEL, sourceOf, useUploads, type SaleSource } from '@/components/SalesSources';
 import { Btn, Denied, Empty, Field, Input, Modal, MultiSelect, PageHeader, Select } from '@/components/ui';
 import { DataList, FilterChips, SavedViews } from '@/components/DataList';

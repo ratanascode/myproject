@@ -93,10 +93,10 @@ function Orders() {
       <DataList rows={rows} rowKey={(o) => o.id} loading={loading} onRowClick={(o) => setView(o)} initialSort={{ key: 'date', dir: -1 }}
         rowClass={(o) => hl === o.id && 'bg-panel'}
         columns={[
-          { key: 'number', label: 'No.', sort: (o) => o.number, render: (o) => <span className="font-medium">{o.number}</span> },
+          { key: 'number', label: 'No.', sort: (o) => o.number, render: (o) => <span className="font-medium whitespace-nowrap">{o.number}</span> },
           { key: 'date', label: t('date'), sort: (o) => o.date, render: (o) => <span className="whitespace-nowrap">{o.date}</span> },
           { key: 'customer', label: t('customer'), sort: (o) => cname.get(o.customer_id) || '', render: (o) => <Link className="hover:underline" href={`/customers/${o.customer_id}`}>{cname.get(o.customer_id)}</Link> },
-          { key: 'quote', label: 'Quote', card: false, render: (o) => o.quotation_id ? <Link className="underline text-xs" href={`/quotations/${o.quotation_id}`}>{quotations.find((x) => x.id === o.quotation_id)?.number || 'view'}</Link> : '' },
+          { key: 'quote', label: 'Quote', card: false, render: (o) => o.quotation_id ? <Link className="underline text-xs whitespace-nowrap" href={`/quotations/${o.quotation_id}`}>{quotations.find((x) => x.id === o.quotation_id)?.number || 'view'}</Link> : '' },
           { key: 'total', label: t('total'), num: true, sort: (o) => o.total, render: (o) => money(o.total, o.rate) },
           { key: 'balance', label: t('balance'), num: true, sort: (o) => bal(o), render: (o) => (bal(o) > 0.009 ? money(bal(o), o.rate) : '—') },
           { key: 'delivery', label: 'Delivery', sort: (o) => o.delivery_due || '', render: (o) => <span className="flex flex-wrap items-center gap-1.5"><Badge tone={delivTone(o) as any} pulse={delivTone(o) === 'bad'}>{delivText(o)}</Badge>

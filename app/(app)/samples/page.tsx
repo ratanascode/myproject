@@ -5,7 +5,10 @@ import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { Badge, Btn, Card, Denied, Empty, Input, MultiSelect, PageHeader, Segmented, Select, Tabs } from '@/components/ui';
 import { AddStock, GiveSample, KIND, priceListNames, SampleList, stockLabel, StockRow, stockStatus, useSamples, withoutBook } from '@/components/Samples';
-import * as XLSX from 'xlsx';
+import type * as XLSXNS from 'xlsx';
+// the Excel reader loads only when a file is read or made
+let XLSX: typeof XLSXNS;
+const loadXLSX = async () => { if (!XLSX) { const m: any = await import('xlsx'); XLSX = m.default?.utils ? m.default : m; } return XLSX; };
 import { today } from '@/lib/utils';
 import { byNewest, launchLabel } from '@/lib/catalog';
 import type { SampleKind } from '@/lib/types';
@@ -54,7 +57,8 @@ export default function SamplesPage() {
   const discN = stock.filter((s) => isDisc(s.id)).length;
   const outOf = (st: typeof stock[number]) => samples.filter((s) => s.status === 'out' && s.kind === st.kind && s.collection_id === st.collection_id && (s.product_id || null) === (st.product_id || null)).reduce((a, s) => a + (s.qty || 1), 0);
 
-  function exportStock() {
+  async function exportStock() {
+    await loadXLSX();
     const rows = stock.slice().sort((a, b) => stockLabel(a, cols, prods).localeCompare(stockLabel(b, cols, prods))).map((st) => {
       const c = cols.get(st.collection_id || ''), x = stStatus.get(st.id)!;
       return { Brand: c?.brand || '', Collection: c?.name || '', Design: st.product_id ? prods.get(st.product_id)?.name || '' : '', Type: KIND[st.kind], 'In stock': st.in_stock, 'With customers': outOf(st),

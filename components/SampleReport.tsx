@@ -1,6 +1,9 @@
 'use client';
 import { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
+import type * as XLSXNS from 'xlsx';
+// the Excel reader loads only when a file is read or made
+let XLSX: typeof XLSXNS;
+const loadXLSX = async () => { if (!XLSX) { const m: any = await import('xlsx'); XLSX = m.default?.utils ? m.default : m; } return XLSX; };
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { cls, today } from '@/lib/utils';
@@ -103,7 +106,8 @@ export function SampleReport() {
   const r = useMemo(() => monthReport(ym, samples, stock, collections, products, customers, profiles), [ym, samples, stock, collections, products, customers, profiles]);
   const s = r.stockNow;
 
-  function excel() {
+  async function excel() {
+    await loadXLSX();
     const cname = new Map(customers.map((c) => [c.id, c.name])), cols = new Map(collections.map((c) => [c.id, c])), staff = new Map(profiles.map((p) => [p.id, p.name]));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[`Samples report – ${r.label}`], [], ['Samples given', r.pieces], ['Sample books', r.books], ['Hangers', r.hangers], ['Customers', r.customers], [`Given in ${r.prevLabel}`, r.prevPieces], ['Returned', r.returnedPieces], [`Stock now (${s.date}), current collections`, s.books + s.hangers], ['Discontinued in stock', s.discontinued], ['With customers in total', s.out]]), 'Summary');

@@ -1,6 +1,6 @@
 'use client';
 import { db } from './db';
-import { sameOrderLine } from './salesSync';
+import { sameOrderLine } from './saleMatch';
 import { today } from './utils';
 import type { Order, Sale } from './types';
 

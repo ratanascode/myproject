@@ -162,7 +162,10 @@ export default function QuotationEditor() {
     const number = quoteNumber(settings, quotations, today());
     const cells = { ...grid!.cells };
     Object.entries(cells).forEach(([k, c]) => { if (c.v === q!.number) cells[k] = { ...c, v: number }; });
-    const [saved] = await db.insert<Quotation>('quotations', { ...q, id: undefined, number, date: today(), status: 'draft', rate: rateOn(rates, today()), grid: { ...grid, cells }, created_by: me?.id } as any);
+    // a fresh draft: same customer, lines and layout; not the original's id, dates or customer acceptance
+    const { id: _id, created_at: _c, updated_at: _u, accepted_at: _a, accepted_by: _b, ...rest } = q as any;
+    const d = today();
+    const [saved] = await db.insert<Quotation>('quotations', { ...rest, number, date: d, valid_until: addDays(d, settings.quote.validity_days), status: 'draft', rate: rateOn(rates, d), grid: { ...grid, cells }, created_by: me?.id });
     await audit('create', 'quotation', saved.id, `${number} (copy of ${q!.number})`);
     router.push(`/quotations/${saved.id}`);
   }
