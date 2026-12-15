@@ -153,7 +153,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const searchBtn = (mini: boolean) => (
     <button onClick={() => setSearch(true)} title="Quick search (Ctrl+K)"
       className={cls('btn-fx w-full flex items-center gap-2 rounded-lg border border-line bg-canvas text-sm text-muted h-8', mini ? 'justify-center' : 'px-2.5')}>
-      <Icon name="search" size={18} />{!mini && <><span className="flex-1 text-left">{t('search')}</span><kbd className="text-[10px] border border-line rounded px-1">Ctrl K</kbd></>}
+      <Icon name="search" size={18} />{!mini && <><span className="flex-1 text-left">{t('search')}</span><kbd className="text-[10px] border border-line rounded px-1 whitespace-nowrap shrink-0 [@media(pointer:coarse)]:hidden">Ctrl K</kbd></>}
       {mini && <span className="sr-only">Search</span>}
     </button>
   );
@@ -162,7 +162,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <Backdrop />
-      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-80' : collapsed ? 'w-[60px]' : 'w-[220px]')}>
+      <aside className={cls('sidebar no-print hidden md:flex shrink-0 flex-col border-r border-line/70 bg-bg px-3 pt-3 pb-4 gap-4 sticky top-0 h-[100dvh] overflow-hidden', L.editing ? 'w-80' : collapsed ? 'w-[60px]' : 'w-[clamp(200px,13.75rem,30vw)]')}>
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}

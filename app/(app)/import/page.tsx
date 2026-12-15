@@ -298,8 +298,8 @@ export default function ImportPage() {
         <div className="space-y-4">
           <Card title="1 · Choose file">
             <div className="flex flex-wrap gap-3 items-end">
-              <Field label="Data type"><Select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setRows(null); if (headers.length) autoMap(headers, e.target.value as Kind); }}><option value="sales">Sales records</option><option value="customers">Customers</option><option value="products">Price list (collections, designs, colours)</option></Select></Field>
-              <Field label="File"><input type="file" accept=".xlsx,.xls,.csv" className="text-sm" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></Field>
+              <Field label="Data type" className="min-w-0 max-w-full"><Select className="w-full max-w-full" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setRows(null); if (headers.length) autoMap(headers, e.target.value as Kind); }}><option value="sales">Sales records</option><option value="customers">Customers</option><option value="products">Price list (collections, designs, colours)</option></Select></Field>
+              <Field label="File" className="min-w-0 max-w-full"><input type="file" accept=".xlsx,.xls,.csv" className="text-sm w-full max-w-full" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} /></Field>
               {file && file.wb.SheetNames.length > 1 && <Field label="Sheet"><Select value={sheet} onChange={(e) => setSheet(e.target.value)}>{file.wb.SheetNames.map((s) => <option key={s}>{s}</option>)}</Select></Field>}
               {kind === 'sales' && <Field label="Date format in file"><Select value={dateOrder} onChange={(e) => setDateOrder(e.target.value as any)}><option value="DMY">DD/MM/YYYY</option><option value="MDY">MM/DD/YYYY</option></Select></Field>}
             </div>

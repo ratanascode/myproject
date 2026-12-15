@@ -1,5 +1,6 @@
 'use client';
 import { useApp, Skin } from '@/lib/store';
+import { TEXT_SIZES, useTextScale } from './TextZoom';
 import { cls } from '@/lib/utils';
 import { Btn, Card } from './ui';
 import { toast } from './Toast';
@@ -43,6 +44,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
 /** Personal display choices: light/dark, money in $ or ៛, language. Saved on this device. Quick switch: Ctrl+K. */
 export function DisplaySettings() {
   const { theme, setTheme, currency, setCurrency, lang, setLang, money, skin, mySkin, setSkin, me, settings, saveSettings, audit } = useApp();
+  const [textScale, setTextScale] = useTextScale();
   const companySkin: Skin = settings.skin === 'mono' ? 'mono' : 'lavender'; // same rule as the app itself (store.tsx)
   const nameOf = (k: Skin) => SKINS.find((x) => x.id === k)!.name;
   return (
@@ -67,6 +69,11 @@ export function DisplaySettings() {
         </div>
         <span className="text-muted">Language</span>
         <Seg label="Language" value={lang} onChange={setLang} options={[{ v: 'en', label: 'English' }, { v: 'km', label: 'ខ្មែរ' }]} />
+        <span className="text-muted">Text size</span>
+        <div className="space-y-1.5">
+          <Seg label="Text size" value={String(textScale)} onChange={(v) => setTextScale(+v)} options={TEXT_SIZES.map((z) => ({ v: String(z), label: z === 1 ? 'Normal' : `${Math.round(z * 100)}%` }))} />
+          <p className="text-xs text-muted">On a phone or iPad you can also pinch with two fingers to make the text bigger or smaller. Saved on this device.</p>
+        </div>
       </div>
       <p className="text-[11px] text-muted mt-4">These are your own choices on this device. Tip: press Ctrl + K and type “dark” or “riel” to switch quickly from any page.</p>
     </Card>

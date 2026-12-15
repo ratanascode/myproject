@@ -74,7 +74,7 @@ export default function MonthlyReview() {
           <Btn disabled={!!busy} onClick={pdf}>{busy === 'pdf' ? 'Making…' : '⤓ PDF'}</Btn>
         </>} />
 
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
         <div className="space-y-4">
           {slides.map((s, i) => (
             <div key={i} className="group relative">

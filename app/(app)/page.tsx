@@ -383,7 +383,7 @@ const BrandChart = memo(function BrandChart({ data, cc, reduce, money, label, on
 function ChartSkeleton({ kind }: { kind: 'line' | 'bars' }) {
   return kind === 'bars'
     ? <div className="h-full flex flex-col justify-center gap-3 pl-[128px] pr-4">{[82, 64, 52, 40, 30, 22].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>
-    : <div className="h-full flex flex-col justify-between py-3 pl-12 pr-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-px bg-line" />)}<Skeleton className="absolute left-12 right-3 top-1/2 h-10 -translate-y-1/2 !rounded-full opacity-70" /></div>;
+    : <div className="relative h-full overflow-hidden flex flex-col justify-between py-3 pl-12 pr-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-px bg-line" />)}<Skeleton className="absolute left-12 right-3 top-1/2 h-10 -translate-y-1/2 !rounded-full opacity-70" /></div>;
 }
 
 /** Ranked list with bars (top customers, top brands). Memoized. */

@@ -136,6 +136,11 @@ select.bare-field:not([multiple]) { padding-right: 18px; background-position: ri
 @keyframes tip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Filter bar: one 34px control strip with hairline dividers (separate controls on phones) ---------- */
+/* the page itself never slides sideways or bounces; double-tap does not zoom */
+html { overflow-x: hidden; overscroll-behavior: none; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overscroll-behavior: none; }
+/* file pickers never push past the screen (large text, small phones) */
+input[type='file'] { max-width: 100%; }
 .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .filter-bar > .fb-item { height: 34px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgb(var(--line)); border-radius: 8px; background-color: rgb(var(--bg)); font-size: 13px; color: rgb(var(--fg)); position: relative; }
 .filter-bar > .fb-item:hover { background-color: rgb(var(--panel)); }
@@ -144,7 +149,8 @@ select.bare-field:not([multiple]) { padding-right: 18px; background-position: ri
 .filter-bar .fb-date { background: transparent; border: 0; outline: none; font-size: 13px; width: 118px; font-variant-numeric: tabular-nums; color: inherit; }
 .filter-bar .fb-date::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }
 .filter-bar .fb-date::-webkit-calendar-picker-indicator:hover { opacity: 1; }
-@media (min-width: 768px) {
+/* one joined bar only where it fits in a row (computers); tablets and phones get separate chips that wrap */
+@media (min-width: 1200px) {
   .filter-bar { flex-wrap: nowrap; gap: 0; width: fit-content; max-width: 100%; border: 1px solid rgb(var(--line)); border-radius: 8px; background-color: rgb(var(--bg)); box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
   .filter-bar > .fb-item { height: 32px; border: 0; border-left: 1px solid rgb(var(--line)); border-radius: 0; background-color: transparent; }
   .filter-bar > .fb-item:first-child { border-left: 0; border-radius: 7px 0 0 7px; }
