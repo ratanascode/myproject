@@ -1,13 +1,17 @@
 'use client';
 import { toast } from '@/components/Toast';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadResolver, type Resolver } from '@/lib/customers';
 import { useApp } from '@/lib/store';
 import { db } from '@/lib/db';
 import type { Customer, Profile } from '@/lib/types';
 import { Btn, Field, Input, Modal, Select, Textarea } from './ui';
 import { LogoUpload } from './LogoUpload';
+import { GooglePlace } from './GooglePlace';
+import dynamic from 'next/dynamic';
+const PinPicker = dynamic(() => import('./PinPicker').then((m) => m.PinPicker), { ssr: false, loading: () => <div className="h-[260px] rounded-lg bg-panel animate-pulse" /> });
+import { isGoogleMapLink, pinFromText } from '@/lib/mapLink';
 
 export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved }: {
   open: boolean; onClose: () => void; initial?: Partial<Customer>; profiles: Profile[]; groups: string[]; onSaved: (c: Customer) => void;
@@ -15,6 +19,9 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
   const { t, me, audit } = useApp();
   const [c, setC] = useState<Partial<Customer>>(initial || { assigned_to: me?.id, tags: [] });
   const [mapLink, setMapLink] = useState('');
+  const [mapNote, setMapNote] = useState<{ text: string; tone: 'ok' | 'warn' | 'bad' | 'muted' } | null>(null);
+  const mapTry = useRef(0);
+  const [adjust, setAdjust] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof Customer, v: any) => setC((x) => ({ ...x, [k]: v }));
   // a new customer whose name already exists (or was merged into another customer) is flagged, not added twice
@@ -24,13 +31,47 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
   const match = !c.id && R && c.name?.trim() ? R.find(c.name) : null;
   useEffect(() => { setAnyway(false); }, [match?.id]);
 
-  function parseMap(s: string) {
+  /** A pasted Google Maps link (short share links too) or typed coordinates → the shop's pin. */
+  async function parseMap(s: string) {
     setMapLink(s);
-    const m = s.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)/) || s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-    if (m) setC((x) => ({ ...x, lat: +m[1], lng: +m[2] }));
+    const n = ++mapTry.current;
+    const put = (lat: number, lng: number, how: string) => {
+      setC((x) => ({ ...x, lat, lng }));
+      setAdjust(how === 'address' || how === 'map centre');
+      setMapNote(how === 'map centre' ? { text: 'Read from where the map was centred, which can be a little off. Check the pin below; for the exact spot, open the shop itself in Google Maps and share that.', tone: 'warn' }
+        : how === 'address' ? { text: 'Found from the address only, so it may be the street or area. Check the pin below.', tone: 'warn' }
+        : { text: 'Location read from the link. Check the pin below.', tone: 'ok' });
+    };
+    if (!s.trim()) { setMapNote(null); return; }
+    const p = pinFromText(s);
+    if (p) { put(p.lat, p.lng, p.how); return; }
+    if (!isGoogleMapLink(s)) { setMapNote({ text: 'Paste a Google Maps link (in Google Maps: Share → Copy link) or coordinates such as 11.5563, 104.9301.', tone: 'warn' }); return; }
+    setMapNote({ text: 'Reading the Google Maps link…', tone: 'muted' });
+    try {
+      const r = await fetch('/api/maplink?u=' + encodeURIComponent(s.trim()));
+      const j = await r.json();
+      if (n !== mapTry.current) return;
+      if (j.lat && j.lng) { put(j.lat, j.lng, j.how); return; }
+      // the link only names a place: look its address up instead (less exact)
+      if (j.query) {
+        // the shop's name and address first, then the address alone (after the first comma)
+        const tries = [j.query, String(j.query).split(',').slice(1).join(',').trim()].filter((x, i, all) => x && all.indexOf(x) === i);
+        for (const q of tries) {
+          const g = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } }).then((x) => x.json()).catch(() => []);
+          if (n !== mapTry.current) return;
+          if (g[0]) { put(+(+g[0].lat).toFixed(6), +(+g[0].lon).toFixed(6), 'address'); return; }
+        }
+      }
+      setMapNote({ text: (j.error || 'No location found in that link.') + ' You can also tap 📍 GPS at the shop.', tone: 'bad' });
+    } catch { if (n === mapTry.current) setMapNote({ text: 'Could not read the link. Check the internet connection and try again.', tone: 'bad' }); }
   }
   function useGps() {
-    navigator.geolocation?.getCurrentPosition((p) => setC((x) => ({ ...x, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) })));
+    if (!navigator.geolocation) { setMapNote({ text: 'This device cannot share its location.', tone: 'bad' }); return; }
+    setMapNote({ text: 'Finding where you are…', tone: 'muted' });
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setC((x) => ({ ...x, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) })); setMapNote({ text: `Your current location (accurate to about ${Math.round(p.coords.accuracy)} m). Check the pin below.`, tone: 'ok' }); },
+      () => setMapNote({ text: 'Location is blocked. Allow location for this site in the browser settings, or paste a Google Maps link.', tone: 'bad' }),
+      { enableHighAccuracy: true, timeout: 15000 });
   }
 
   async function save() {
@@ -67,10 +108,17 @@ export function CustomerForm({ open, onClose, initial, profiles, groups, onSaved
         <Field label={t('address')} className="sm:col-span-2"><Textarea rows={2} value={c.address || ''} onChange={(e) => set('address', e.target.value)} /></Field>
         <Field label="Location (paste Google Maps link or “lat, lng”)" className="sm:col-span-2">
           <div className="flex gap-2">
-            <Input value={mapLink} onChange={(e) => parseMap(e.target.value)} placeholder="https://maps.google.com/...@11.55,104.92" />
+            <Input value={mapLink} onChange={(e) => parseMap(e.target.value)} placeholder="https://maps.app.goo.gl/… or 11.5563, 104.9301" inputMode="url" />
             <Btn type="button" onClick={useGps}>📍 GPS</Btn>
           </div>
-          <span className="text-xs text-muted">Pin: {c.lat && c.lng ? `${c.lat}, ${c.lng}` : 'not set'}</span>
+          {mapNote && <span className={mapNote.tone === 'ok' ? 'text-xs text-ok' : mapNote.tone === 'warn' ? 'text-xs text-warn' : mapNote.tone === 'bad' ? 'text-xs text-bad' : 'text-xs text-muted'}>{mapNote.text}</span>}
+          <span className="text-xs text-muted">Pin: {c.lat && c.lng ? `${c.lat}, ${c.lng}` : 'not set'}{c.lat && c.lng ? <> · <button type="button" className="underline" onClick={() => { setC((x) => ({ ...x, lat: null, lng: null })); setMapLink(''); setMapNote(null); }}>Remove pin</button></> : null}</span>
+          {c.lat && c.lng ? (adjust
+            ? <div className="mt-1 space-y-1"><PinPicker lat={c.lat} lng={c.lng} onChange={(lat, lng) => { setC((x) => ({ ...x, lat, lng })); setMapNote({ text: 'Pin moved. Save to keep it.', tone: 'ok' }); }} />
+                <span className="text-xs text-muted">Drag the red pin onto the shop, or tap the map where it is. <button type="button" className="underline" onClick={() => setAdjust(false)}>Done</button></span></div>
+            : <div className="mt-1 space-y-1"><GooglePlace lat={c.lat} lng={c.lng} name={c.name} height={180} buttons={false} />
+                <button type="button" className="text-xs underline text-muted" onClick={() => setAdjust(true)}>Pin not on the shop? Adjust the pin</button></div>) : null}
+          {!(c.lat && c.lng) && <span className="text-xs text-muted">Tip: in Google Maps, open the shop (or touch and hold on it to drop a pin), tap <b>Share → Copy link</b>, and paste it here.</span>}
         </Field>
         <Field label={t('sales_person')}>
           <Select value={c.assigned_to || ''} onChange={(e) => set('assigned_to', e.target.value || null)} disabled={me?.role !== 'admin'}>

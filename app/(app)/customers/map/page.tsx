@@ -9,6 +9,7 @@ import { db } from '@/lib/db';
 import { toast } from '@/components/Toast';
 import type { Customer } from '@/lib/types';
 import { daysBetween, today } from '@/lib/utils';
+import { googleDirectionsUrl, googleMapsUrl } from '@/lib/mapLink';
 
 const PEOPLE_COLORS = ['#111111', '#2563eb', '#9333ea', '#0e7490', '#b45309', '#be185d', '#4d7c0f', '#475569'];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -42,9 +43,9 @@ export default function CustomerMap() {
       if (!alive || !box.current) return;
       if (!map.current) {
         map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([12.5, 104.9], 7);
-        // OpenStreetMap's free street map, shown in soft grey to match the app (see .map-grey in globals.css)
+        // OpenStreetMap's free street map in full colour (roads, shops, place names); a little dimmer in dark mode
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', className: 'map-grey',
+          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', className: 'map-tiles',
         }).addTo(map.current);
       }
       layer.current?.remove();
@@ -55,7 +56,7 @@ export default function CustomerMap() {
         const color = mode === 'person' ? pcolor.get(c.assigned_to || '') || '#888' : inactive ? '#d97706' : '#111111';
         const size = 6 + Math.min(10, Math.sqrt((st?.ytd || 0) / 150));
         L.circleMarker([c.lat as number, c.lng as number], { radius: size, color: '#fff', weight: 2, fillColor: color, fillOpacity: 0.9 })
-          .bindPopup(`<div style="font:13px Inter,sans-serif;min-width:170px"><b>${esc(c.name)}</b><br><span style="color:#666">${esc([c.group_name, profiles.find((p) => p.id === c.assigned_to)?.name].filter(Boolean).join(' · '))}</span><br>${y} sales: <b>${money(st?.ytd || 0)}</b><br>Last order: ${st?.last || '—'}${inactive ? ' <span style="color:#d97706">(inactive)</span>' : ''}<br><a href="/customers/${c.id}" style="text-decoration:underline">Open customer ›</a></div>`)
+          .bindPopup(`<div style="font:13px Inter,sans-serif;min-width:170px"><b>${esc(c.name)}</b><br><span style="color:#666">${esc([c.group_name, profiles.find((p) => p.id === c.assigned_to)?.name].filter(Boolean).join(' · '))}</span><br>${y} sales: <b>${money(st?.ytd || 0)}</b><br>Last order: ${st?.last || '—'}${inactive ? ' <span style="color:#d97706">(inactive)</span>' : ''}<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><a href="/customers/${c.id}" style="text-decoration:underline">Open customer ›</a><a href="${googleMapsUrl(c.lat as number, c.lng as number)}" target="_blank" rel="noopener" style="text-decoration:underline">Google Maps</a><a href="${googleDirectionsUrl(c.lat as number, c.lng as number)}" target="_blank" rel="noopener" style="text-decoration:underline">Directions</a></div></div>`)
           .addTo(layer.current);
       });
       if (pinned.length) map.current.fitBounds(L.latLngBounds(pinned.map((c) => [c.lat as number, c.lng as number])), { padding: [40, 40], maxZoom: 13 });
@@ -64,6 +65,16 @@ export default function CustomerMap() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned.map((c) => c.id + c.lat + c.lng).join(), mode, stats]);
   useEffect(() => () => { map.current?.remove(); map.current = null; }, []);
+  /** Centre the map on where you are now (on the phone, while visiting shops). */
+  function nearMe() {
+    if (!navigator.geolocation) { toast('This device cannot share its location.', 'bad'); return; }
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      const L = (await import('leaflet')).default; if (!map.current) return;
+      const at: [number, number] = [p.coords.latitude, p.coords.longitude];
+      map.current.setView(at, 15);
+      L.circleMarker(at, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('You are here').addTo(layer.current || map.current);
+    }, () => toast('Location is blocked. Allow location for this site in the browser settings.', 'bad'), { enableHighAccuracy: true, timeout: 15000 });
+  }
 
   if (!can('customers')) return <Denied />;
   const missing = shown.length - pinned.length;
@@ -79,7 +90,8 @@ export default function CustomerMap() {
         {mode === 'status'
           ? <><span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-[#111]" />Ordered in the last {inactiveDays} days</span><span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-[#d97706]" />{t('inactive')}</span></>
           : profiles.filter((p) => me?.role === 'admin' || p.id === me?.id).map((p) => <span key={p.id} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{ background: pcolor.get(p.id) }} />{p.name}</span>)}
-        <span className="text-muted">Bigger circle = more sales this year. Tap a pin for details.</span>
+        <span className="text-muted">Bigger circle = more sales this year. Tap a pin for details, Google Maps and directions.</span>
+        <button type="button" className="ml-auto btn-fx h-8 px-3 rounded-lg border border-line bg-bg text-xs font-medium hover:bg-panel" onClick={nearMe}>📍 Near me</button>
       </div>
       <div ref={box} className="surface overflow-hidden h-[calc(100vh-260px)] min-h-[380px] z-0" role="application" aria-label="Map of customers" />
       {missing > 0 && (

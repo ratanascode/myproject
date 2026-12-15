@@ -238,6 +238,8 @@ main h1 { text-shadow: 0 1px 12px rgb(var(--canvas) / .9); }
 /* street map in soft grey to match the black & white design */
 .map-grey { filter: grayscale(1) contrast(.92) brightness(1.04); }
 .dark .map-grey { filter: grayscale(1) invert(.92) contrast(.85) brightness(.9); }
+/* customer map: full colour, like Google Maps; slightly dimmed at night so it does not glare */
+.dark .map-tiles { filter: brightness(.82) contrast(1.05) saturate(.9); }
 
 /* ---------- Motion (balanced) ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

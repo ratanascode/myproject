@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { GooglePlace } from '@/components/GooglePlace';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
@@ -167,9 +168,8 @@ export default function CustomerPage() {
               <Info k="credit_limit" v={c.credit_limit ? money(c.credit_limit) : undefined} />
               <Info k="notes" v={c.notes} />
               {!c.phone && !c.address && can('customers', 'edit') && <button className="text-xs underline text-muted mt-1" onClick={() => setEdit(true)}>Add phone, address and contact person</button>}
-              {c.lat && c.lng ? (
-                <a className="mt-3 block text-xs underline text-muted" target="_blank" href={`https://www.google.com/maps?q=${c.lat},${c.lng}`}>📍 Open location in Google Maps</a>
-              ) : null}
+              {c.lat && c.lng ? <GooglePlace lat={c.lat} lng={c.lng} name={c.name} className="mt-3" />
+                : can('customers', 'edit') ? <button className="mt-2 block text-xs underline text-muted" onClick={() => setEdit(true)}>📍 Add the shop’s location (paste its Google Maps link)</button> : null}
             </Card>
         ) },
         { id: 'tasks', label: t('tasks'), node: (
