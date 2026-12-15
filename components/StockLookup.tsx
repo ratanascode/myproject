@@ -177,7 +177,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
                           {w.production.map((l) => <div key={l.date} className="whitespace-nowrap"><span className="font-medium">{metres(l.qty)}</span> <span className="text-xs text-muted">on {fmtDate(l.date)}</span></div>)}
                           {!w.production.length && <span className="text-muted">None planned</span>}
                           {w.madeToOrder && <div className="text-xs text-muted mt-0.5">More: made to order, from {fmtDate(w.madeToOrder)} (ask customer service)</div>}
-                          <div className="text-[11px] text-muted mt-1">Website updated {w.updated ? fmtDate(w.updated) : '—'} · <a className="underline" href={w.url} target="_blank" rel="noreferrer">open on website</a></div>
+                          <div className="text-[11px] text-muted mt-1">Order takes 7–10 working days · <a className="underline" href={w.url} target="_blank" rel="noreferrer">open on website</a></div>
                         </td>
                       </>}
                   </tr>
