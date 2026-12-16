@@ -62,6 +62,8 @@ function drawPic(ctx: CanvasRenderingContext2D, p: Pic, x: number, y: number, w:
   const bg = cs.backgroundColor;
   if (bg && bg !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(bg)) { ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); }
   ctx.globalAlpha = parseFloat(cs.opacity) || 1;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high'; // sharper when a picture is made smaller to fit
   ctx.drawImage(p.im, sx, sy, sW, sH, dx, dy, dW, dH);
   ctx.restore();
 }

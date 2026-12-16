@@ -10,6 +10,7 @@ import { Icon } from '@/components/Icon';
 import { colourImage } from '@/lib/catalog';
 import { cls } from '@/lib/utils';
 import { nodeToPng, downloadDataUrl } from '@/lib/exporter';
+import { useTrimmedPicture } from '@/lib/trimPicture';
 import { toast } from '@/components/Toast';
 import { CARD_BGS } from '@/lib/postcardStyles';
 import type { Collection, Colour, Product } from '@/lib/types';
@@ -163,6 +164,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
   const waiting = card.some((h) => !stockOf(h) && (res[dKey(h)]?.loading || 0) > 0);
   // the logo heads every country's pictures; the footer names the branch when its price list gives one
   const company = coName || appName, logo = (settings.company as any).logo as string | undefined;
+  const trimmed = useTrimmedPicture(logo); // the logo without its empty border, so it can be shown larger
   const fileName = () => `stock_${card.map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 60)}.png`;
 
   async function picture() {
@@ -280,7 +282,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
       {notice && <div className="mt-3 text-sm text-muted">{notice}</div>}
 
       {card.length > 0 && <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0 }}>
-        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={logo} date={today} bg={bg} forName={forName.trim()} />
+        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={trimmed?.src || logo} logoRatio={trimmed?.ratio} date={today} bg={bg} forName={forName.trim()} />
       </div>}
 
       <div className="mt-3 md:mt-4">
