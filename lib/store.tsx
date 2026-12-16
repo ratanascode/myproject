@@ -34,6 +34,8 @@ interface Ctx {
   setLang: (l: Lang) => void;
   setCurrency: (c: CurrencyMode) => void;
   t: (k: string) => string;
+  /** The app's own name (menu, browser tab, login, installed app, stock pictures). Quotations and documents keep the company name. */
+  appName: string;
   can: (m: Module, l?: Level) => boolean;
   money: (usd: number, rate?: number, mode?: CurrencyMode) => string;
   audit: (action: string, entity: string, entityId?: string, details?: string) => Promise<void>;
@@ -175,10 +177,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { applyBrand(skin === 'mono' ? settings.brand_color : null, theme === 'dark'); }, [settings.brand_color, theme, skin]);
   useEffect(() => { applyFavicon((settings.company as any)?.logo); }, [(settings.company as any)?.logo]); // eslint-disable-line
 
+  // the app's own name: set in Settings → Branding, else the company name
+  const labelName = (settings.labels as any)?.app_name;
+  const appName = String(labelName?.[lang] || labelName?.en || '').trim() || settings.company?.name || translate('app_name', lang);
   useEffect(() => {
-    const n = settings.company?.name;
+    const n = appName;
     if (n) document.title = n;
-  }, [settings.company?.name]);
+  }, [appName]);
 
   const primeSession = useCallback((p: Profile, data?: { settings?: any; rates?: ExchangeRate[] }) => {
     if (data?.settings && Object.keys(data.settings).length) applySettings(data.settings);
@@ -228,7 +233,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return {
       ready, me, settings, rates, currentRate, theme, lang, currency, appearance, setAppearance, skin, mySkin, setSkin,
       setTheme, setLang, setCurrency, setMe,
-      t, can, money,
+      t, appName, can, money,
       audit: async (action, entity, entityId, details) => {
         if (!me) return;
         await db.insert('audit_log', { user_id: me.id, user_name: me.name, action, entity, entity_id: entityId, details, at: new Date().toISOString() }).catch(() => {});
@@ -248,6 +253,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMe(null);
       },
     };
-  }, [ready, me, settings, rates, currentRate, theme, lang, currency, myLook, skin, mySkin, t, can, money, savePrefs, primeSession]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me, settings, rates, currentRate, theme, lang, currency, myLook, skin, mySkin, t, appName, can, money, savePrefs, primeSession]); // eslint-disable-line react-hooks/exhaustive-deps
   return <C.Provider value={value}>{children}</C.Provider>;
 }

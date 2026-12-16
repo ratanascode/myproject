@@ -17,7 +17,7 @@ export async function getBranding(): Promise<Branding> {
     const b = await res.json();
     const company = b?.company?.name?.trim();
     const app = b?.labels?.app_name?.en?.trim();
-    const name = company || app || fallback.name;
+    const name = app || company || fallback.name; // the app's own name first; the company name stays for documents
     const logo: string | undefined = typeof b?.company?.logo === 'string' && b.company.logo.startsWith('data:image/') ? b.company.logo : undefined;
     // a short fingerprint of the logo, so phones and computers fetch new icons when the logo changes
     const logoV = logo ? createHash('sha1').update(logo).digest('hex').slice(0, 10) : 'default';

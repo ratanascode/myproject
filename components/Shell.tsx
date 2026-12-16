@@ -56,7 +56,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function ShellInner({ children }: { children: React.ReactNode }) {
-  const { ready, me, t, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
+  const { ready, me, t, appName, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
   const L = useLayout();
   const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
@@ -170,8 +170,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
         <div className={cls('flex items-center pt-1', collapsed ? 'justify-center' : 'justify-between px-2')}>
           {!collapsed && <Link href="/" className="min-w-0 flex items-center gap-2">
             {logo && <img src={logo} alt="" className="h-8 max-w-[44px] object-contain shrink-0" />}
-            <span className="min-w-0"><span className="block font-semibold tracking-tight truncate leading-tight">{settings.company?.name || t('app_name')}</span>
-            <span className="block text-[11px] text-muted truncate">{DEMO ? 'Demo mode · browser storage' : t('app_name')}</span></span></Link>}
+            <span className="min-w-0"><span className="block font-semibold tracking-tight truncate leading-tight">{appName}</span>
+            <span className="block text-[11px] text-muted truncate">{DEMO ? 'Demo mode · browser storage' : settings.company?.name && settings.company.name !== appName ? settings.company.name : ''}</span></span></Link>}
           <button onClick={toggleCollapsed} className="btn-fx h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel" aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
             <Icon name={collapsed ? 'left_panel_open' : 'left_panel_close'} size={20} />
           </button>
@@ -198,7 +198,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       </aside>
 
       <header className="no-print md:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line/70 bg-bg px-4 h-12">
-        <Link href="/" className="flex items-center gap-2 min-w-0">{logo && <img src={logo} alt="" className="h-7 max-w-[40px] object-contain" />}<span className="font-semibold truncate">{settings.company?.name || t('app_name')}</span></Link>
+        <Link href="/" className="flex items-center gap-2 min-w-0">{logo && <img src={logo} alt="" className="h-7 max-w-[40px] object-contain" />}<span className="font-semibold truncate">{appName}</span></Link>
         <span className="flex items-center gap-1 shrink-0"><SaveStatus />
           <button onClick={() => setSearch(true)} className="btn-fx h-8 w-8 grid place-items-center rounded-lg hover:bg-panel" aria-label="Search" title="Search"><Icon name="search" size={21} /></button>
           <NotificationBell align="right" /></span>

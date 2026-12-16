@@ -39,7 +39,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
   /** name and phone on the customer picture (a branch's own) */
   company?: string | null; contact?: string | null;
 }) {
-  const { money, settings, audit } = useApp();
+  const { money, settings, audit, appName } = useApp();
   const [card, setCard] = useState<Hit[]>([]); // colours picked for the picture to send
   const [cardPrice, setCardPrice] = useState(true);
   const [forName, setForName] = useState('');
@@ -154,7 +154,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
     info: [h.p.width_cm ? `Width ${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · '),
     price: !cardPrice ? undefined : priceOf ? priceOf(h) || undefined : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : undefined }));
   const waiting = card.some((h) => !stockOf(h) && (res[dKey(h)]?.loading || 0) > 0);
-  const company = coName || settings.company.name, logo = coName ? undefined : (settings.company as any).logo as string | undefined;
+  const company = coName || appName, logo = coName ? undefined : (settings.company as any).logo as string | undefined;
   const fileName = () => `stock_${card.map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 60)}.png`;
 
   async function picture() {

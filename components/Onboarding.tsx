@@ -61,12 +61,12 @@ const SLIDES = (company: string) => [
 
 /** One-time welcome tour, shown on the dashboard until finished or skipped. */
 export function WelcomeTour() {
-  const { me, settings, savePrefs } = useApp();
+  const { me, settings, savePrefs, appName } = useApp();
   const [i, setI] = useState(0);
   const [open, setOpen] = useState(false);
   useEffect(() => { if (me && !me.prefs?.tour_done) { const tm = setTimeout(() => setOpen(true), 600); return () => clearTimeout(tm); } setOpen(false); }, [me?.id, me?.prefs?.tour_done]); // eslint-disable-line
   if (!open || !me) return null;
-  const slides = SLIDES(settings.company?.name || 'Sales CRM');
+  const slides = SLIDES(appName);
   const s = slides[i];
   const close = () => { setOpen(false); savePrefs({ tour_done: true }); };
   return (

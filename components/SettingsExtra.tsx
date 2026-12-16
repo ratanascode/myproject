@@ -63,7 +63,9 @@ export function AppearanceSettings() {
 }
 
 export function BrandCard() {
-  const { settings, saveSettings, audit } = useApp();
+  const { settings, saveSettings, audit, appName } = useApp();
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const labelName = (settings.labels as any)?.app_name?.en || '';
   const cur = settings.brand_color || '';
   const logo = (settings.company as any).logo as string | undefined;
   const timer = useRef<any>(null);
@@ -75,7 +77,19 @@ export function BrandCard() {
           <div className="text-xs text-muted mb-2">Logo (menu, login screen, browser tab, postcards and the app icon)</div>
           <LogoUpload size="sm" value={logo} onChange={(v) => save({ company: { ...settings.company, logo: v } }, v ? 'Company logo' : 'Company logo removed')} />
         </div>
-        <AppIconPreview logo={logo} name={settings.company?.name || 'Sales CRM'} />
+        <div>
+          <div className="text-xs text-muted mb-2">App name (menu, browser tab, login page, installed app and stock pictures). Quotations and documents keep the company name.</div>
+          <div className="flex flex-wrap gap-2">
+            <Input className="max-w-xs" value={nameDraft ?? labelName} placeholder={settings.company?.name || 'App name'} aria-label="App name" onChange={(e) => setNameDraft(e.target.value)} />
+            <Btn disabled={nameDraft === null || nameDraft.trim() === labelName} onClick={async () => {
+              const v = (nameDraft || '').trim();
+              const app_name = { ...((settings.labels as any)?.app_name || {}), en: v || undefined };
+              await save({ labels: { ...(settings.labels || {}), app_name } }, v ? `App name: ${v}` : 'App name: the company name');
+              setNameDraft(null);
+            }}>Save name</Btn>
+          </div>
+        </div>
+        <AppIconPreview logo={logo} name={appName} />
         <div>
           <div className="text-xs text-muted mb-2">Brand colour (buttons, selected menu item) · used with the Monochrome theme</div>
           <div className="flex flex-wrap gap-2">

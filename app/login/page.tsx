@@ -23,7 +23,7 @@ const looksLikeFormError = (m: string) => /invalid|credential|password|not activ
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function Login() {
-  const { ready, me, t, settings, primeSession } = useApp();
+  const { ready, me, t, appName, settings, primeSession } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState(DEMO ? 'admin@demo.com' : '');
   const [password, setPassword] = useState(DEMO ? 'demo1234' : '');
@@ -156,14 +156,14 @@ export default function Login() {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[1.2fr_1fr] bg-canvas">
-      {phase !== 'form' && <LoginLoading steps={steps} error={phase === 'error' ? loadErr : null} slow={slow} company={settings.company.name} logo={logo}
+      {phase !== 'form' && <LoginLoading steps={steps} error={phase === 'error' ? loadErr : null} slow={slow} company={appName} logo={logo}
         onRetry={() => begin(lastMode.current)} onBack={back} />}
       {/* slides: a band on top on phones, the left half on computers */}
       <div className="relative h-[44vh] min-h-[260px] lg:h-screen lg:sticky lg:top-0 overflow-hidden">
         <Slider slides={slideNodes} label="Our collections" dark className="h-full" interval={5500} />
         <div className="absolute left-5 top-5 lg:left-10 lg:top-8 z-[3] flex items-center gap-3 text-white pointer-events-none">
           {logo && <img src={logo} alt="" className="h-10 max-w-[90px] object-contain rounded-lg bg-white/90 p-1.5" />}
-          <div className="min-w-0"><div className="font-semibold tracking-tight display drop-shadow">{settings.company.name}</div>
+          <div className="min-w-0"><div className="font-semibold tracking-tight display drop-shadow">{appName}</div>
             {settings.company.tagline && <div className="text-xs opacity-80 hidden sm:block">{settings.company.tagline}</div>}</div>
         </div>
       </div>
@@ -172,7 +172,7 @@ export default function Login() {
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center">
           <div className="text-2xl font-semibold tracking-tight text-balance display">Welcome back</div>
-          <div className="text-sm text-muted mt-1">Log in to {settings.company.name || t('app_name')}</div>
+          <div className="text-sm text-muted mt-1">Log in to {appName}</div>
         </div>
         <form onSubmit={submit} className="surface p-6 space-y-4">
           {step === 'pw' ? (
