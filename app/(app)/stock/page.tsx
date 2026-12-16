@@ -12,12 +12,14 @@ import type { PriceList, PriceListItem } from '@/lib/types';
 
 /**
  * Stock & Price: live stock from the Acacia website with one country's prices.
- * A branch login sees only this page, with its own country's prices.
+ * Everyone but an Admin sees only their own country's prices; a branch login sees only this page.
  */
 export default function StockPage() {
   const { me, can, t } = useApp();
-  const branch = !!me?.visibility?.branch_only && me?.role !== 'admin';
-  const mine = branch ? me?.visibility?.price_list || '' : '';
+  const admin = me?.role === 'admin';
+  const branch = !!me?.visibility?.branch_only && !admin;
+  // one country each (Settings → Team), else Cambodia; a branch login with none set sees no prices
+  const mine = admin ? '' : me?.visibility?.price_list || (branch ? '' : 'kh');
   const { products, collections } = useData(branch ? [] : ['products', 'collections']);
   const [lists, setLists] = useState<PriceList[] | null>(null);
   const [missing, setMissing] = useState(false);
@@ -29,7 +31,7 @@ export default function StockPage() {
   async function load() {
     try {
       const all = await db.list<PriceList>('price_lists');
-      const vis = all.filter((l) => (branch ? l.id === mine : true)).sort((a, b) => (a.id === 'kh' ? -1 : b.id === 'kh' ? 1 : a.name.localeCompare(b.name)));
+      const vis = all.filter((l) => admin || l.id === mine).sort((a, b) => (a.id === 'kh' ? -1 : b.id === 'kh' ? 1 : a.name.localeCompare(b.name)));
       setLists(vis);
       const rows = await db.list<PriceListItem>('price_list_items');
       const c: Record<string, { n: number; at?: string }> = {};
@@ -40,7 +42,8 @@ export default function StockPage() {
         if (cur && vis.some((l) => l.id === cur)) return cur;
         let saved = ''; try { saved = localStorage.getItem('pref:price-list') || ''; } catch {}
         const active = vis.filter((l) => l.active !== false);
-        return (branch ? mine : '') || (active.some((l) => l.id === saved) ? saved : '') || active[0]?.id || vis[0]?.id || '';
+        if (!admin) return vis.some((l) => l.id === mine) ? mine : '';
+        return (active.some((l) => l.id === saved) ? saved : '') || active[0]?.id || vis[0]?.id || '';
       });
       setItemsFrom(rows);
     } catch (e: any) {
@@ -62,8 +65,8 @@ export default function StockPage() {
     const it = find({ collection: h.col?.name, design: h.p.name, code: h.p.sku });
     return it ? fmtPrice(list, it.price, it.unit || h.p.unit) : null;
   };
-  const manage = !branch && (can('products', 'edit') || me?.role === 'admin');
-  const canUpload = (l: PriceList) => manage || (can('stock', 'create') && (!branch || l.id === mine));
+  const manage = admin;
+  const canUpload = (l: PriceList) => admin || (l.id === mine && (can('stock', 'create') || can('products', 'edit')));
 
   if (!me) return null;
   if (!can('stock')) return <Denied />;
@@ -71,7 +74,7 @@ export default function StockPage() {
     <div><PageHeader title={t('stock_price')} />
       <Empty icon="box" title="One database update is needed">In Supabase → SQL Editor, run supabase/migrations/019_stock_price.sql from your GitHub repository, then reload this page.</Empty></div>
   );
-  if (branch && lists && !list) return (
+  if (!admin && lists && !list) return (
     <div><PageHeader title={t('stock_price')} />
       <Empty icon="lock" title="No price list yet">Your login is not linked to a country&apos;s price list. Ask the Admin to choose your country in Settings → Team.</Empty></div>
   );
@@ -81,13 +84,13 @@ export default function StockPage() {
     <div>
       <PageHeader title={t('stock_price')}
         subtitle={list ? `Live stock from the Acacia website, with ${list.name} prices (${list.currency})` : 'Live stock from the Acacia website'}
-        actions={branch ? (list && <Badge>{list.name} · {list.symbol || list.currency}</Badge>) : lists && lists.length > 0 && (
+        actions={!admin ? (list && <Badge>{list.name} · {list.symbol || list.currency}</Badge>) : lists && lists.length > 0 && (
           <label className="flex items-center gap-2 text-sm"><span className="text-muted">Prices for</span>
             <Select value={listId} onChange={(e) => pick(e.target.value)} aria-label="Country prices">
               {lists.filter((l) => l.active !== false || l.id === listId).map((l) => <option key={l.id} value={l.id}>{l.name} ({l.currency})</option>)}
             </Select></label>
         )} />
-      {showLists && <Tabs value={tab} onChange={setTab} tabs={[{ id: 'check', label: 'Check stock' }, { id: 'lists', label: branch ? 'Our price list' : 'Price lists' }]} />}
+      {showLists && <Tabs value={tab} onChange={setTab} tabs={[{ id: 'check', label: 'Check stock' }, { id: 'lists', label: admin ? 'Price lists' : 'Our price list' }]} />}
       <div className={showLists ? 'mt-3' : ''}>
         {tab === 'check' || !showLists
           ? <>

@@ -349,17 +349,27 @@ function Users() {
             </div>
           </Card>
           {draft.role !== 'admin' && priceLists.length > 0 && (
-            <Card title="Branch login">
-              <div className="flex flex-wrap items-center gap-3">
-                <Select value={draft.visibility?.branch_only ? draft.visibility.price_list || '' : ''} aria-label="Branch login"
-                  onChange={(e) => { const id = e.target.value;
-                    setDraft({ ...draft, visibility: { ...DEFAULT_VIS, ...draft.visibility, branch_only: !!id, price_list: id || null },
-                      permissions: id ? { stock: ['view', 'create'] } : { dashboard: ['view'], customers: ['view'], quotations: ['view', 'create'] } }); }}>
-                  <option value="">No: works in this CRM (permissions below)</option>
-                  {priceLists.map((l) => <option key={l.id} value={l.id}>Yes: {l.name} branch ({l.currency})</option>)}
-                </Select>
-                <p className="text-xs text-muted flex-1 min-w-[16rem]">A branch login sees only Stock &amp; Price, with its own country&apos;s prices, and can upload that country&apos;s price list. It never sees your customers, sales, quotations or products.</p>
+            <Card title="Country and access">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <Field label="Country (the only prices this person sees)">
+                  <Select className="w-full" value={draft.visibility?.price_list || (draft.visibility?.branch_only ? '' : 'kh')} aria-label="Country"
+                    onChange={(e) => setDraft({ ...draft, visibility: { ...DEFAULT_VIS, ...draft.visibility, price_list: e.target.value || null } })}>
+                    {draft.visibility?.branch_only && !draft.visibility?.price_list && <option value="">Choose a country…</option>}
+                    {priceLists.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.currency})</option>)}
+                  </Select>
+                </Field>
+                <Field label="What this login opens">
+                  <Select className="w-full" value={draft.visibility?.branch_only ? 'branch' : 'crm'} aria-label="Access"
+                    onChange={(e) => { const b = e.target.value === 'branch';
+                      if (b === !!draft.visibility?.branch_only) return; // the same choice again: keep the permissions
+                      setDraft({ ...draft, visibility: { ...DEFAULT_VIS, ...draft.visibility, branch_only: b, price_list: draft.visibility?.price_list || (b ? null : 'kh') },
+                        permissions: b ? { stock: ['view', 'create'] } : { dashboard: ['view'], customers: ['view'], quotations: ['view', 'create'], stock: ['view'] } }); }}>
+                    <option value="crm">The CRM (by the permissions below)</option>
+                    <option value="branch">Stock &amp; Price only (a branch)</option>
+                  </Select>
+                </Field>
               </div>
+              <p className="text-xs text-muted mt-2">Each person sees only their own country&apos;s prices; only Admins see every country. A branch login sees only Stock &amp; Price and can upload its country&apos;s price list, never your customers, sales, quotations or products.</p>
             </Card>
           )}
           {draft.role === 'admin' ? <p className="text-sm text-muted">Admins have full access to every module and all data.</p> : draft.visibility?.branch_only ? null : (
