@@ -8,6 +8,7 @@ import { fmtKHR, fmtUSD, rateOn, today } from './utils';
 import { Appearance, DEFAULT_APPEARANCE } from './backgrounds';
 import { applyBrand, applyFavicon } from './brand';
 import { cache } from './db';
+import { toast } from '@/components/Toast';
 
 export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
 export type Skin = 'mono' | 'lavender';
@@ -52,6 +53,8 @@ function ls(k: string, d: string) { try { return localStorage.getItem(k) || d; }
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<Profile | null>(null);
+  const meRef = React.useRef<Profile | null>(null);
+  meRef.current = me;
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [rates, setRates] = useState<ExchangeRate[]>([]);
   const [theme, setThemeS] = useState<'light' | 'dark'>('light');
@@ -72,10 +75,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await loadSession();
       setReady(true);
     })();
+    // One browser holds one login. When another tab or window of this browser logs in as someone else,
+    // this one follows at once, so it never shows one person while working as another.
+    const follow = (id: string | null | undefined) => {
+      if (!id || !meRef.current || id === meRef.current.id) return;
+      try { sessionStorage.setItem('crm:switched', '1'); } catch {}
+      location.reload();
+    };
     if (supabase) {
-      const { data } = supabase.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') setMe(null); });
+      const { data } = supabase.auth.onAuthStateChange((ev, session) => {
+        if (ev === 'SIGNED_OUT') { setMe(null); return; }
+        follow(session?.user?.id);
+      });
       return () => data.subscription.unsubscribe();
     }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'crm:session') return;
+      if (!e.newValue) setMe(null); else follow(e.newValue);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   useEffect(() => {
@@ -118,6 +137,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await loadSettings(true);
         setRates(await db.list('exchange_rates').catch(() => []));
         setMe(p);
+        try {
+          if (sessionStorage.getItem('crm:switched')) {
+            sessionStorage.removeItem('crm:switched');
+            setTimeout(() => toast(`You are now logged in as ${p.name}: someone logged in with this account in another window or tab of this browser. To use two accounts at once, open the second one in a private window.`, 'info', { life: 12000 }), 800);
+          }
+        } catch {}
         if (p.prefs?.theme) setThemeS(p.prefs.theme);
         if (p.prefs?.lang) setLangS(p.prefs.lang);
         if (p.prefs?.appearance) setMyLook(p.prefs.appearance);
@@ -210,7 +235,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       savePrefs, primeSession,
       signOut: async () => {
         if (me) await db.insert('audit_log', { user_id: me.id, user_name: me.name, action: 'logout', entity: 'session', at: new Date().toISOString() }).catch(() => {});
-        if (supabase) await supabase.auth.signOut(); else localStorage.removeItem('crm:session');
+        // this device only: logging out on the computer leaves the phone logged in
+        if (supabase) await supabase.auth.signOut({ scope: 'local' }); else localStorage.removeItem('crm:session');
         cache.clear();
         setMe(null);
       },

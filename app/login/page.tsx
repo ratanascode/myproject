@@ -129,7 +129,7 @@ export default function Login() {
   /** Leave the loading/error view: stop the try, sign out a half-finished login. */
   function back() {
     attempt.current++; setBusy(false); setPhase('form');
-    if (supabase && signedIn.current) { signedIn.current = false; supabase.auth.signOut().catch(() => {}); setStep('pw'); }
+    if (supabase && signedIn.current) { signedIn.current = false; supabase.auth.signOut({ scope: 'local' }).catch(() => {}); setStep('pw'); }
   }
 
   function submit(e: React.FormEvent) {
