@@ -52,9 +52,9 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
         background: bg.css.startsWith('#') ? bg.css : `${bg.css} center / ${bg.size || 'auto'} ${bg.size === 'cover' ? 'no-repeat' : 'repeat'}, #f4f1eb`,
         border: bg.panel ? 'none' : '2px solid #111' }}>
         <div style={{ padding: '34px 40px 28px', boxSizing: 'border-box', ...(bg.panel ? { background: 'rgba(255,255,255,0.98)', borderRadius: 16, boxShadow: '0 4px 18px rgba(0,0,0,0.22)' } : {}) }}>
-          {/* top line: your logo · price & stock · date */}
+          {/* top line: the logo (large) · price & stock · date */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, minHeight: 44 }}>
-            {logo ? <img src={logo} alt={company} style={{ maxHeight: 52, maxWidth: 280, objectFit: 'contain', display: 'block' }} />
+            {logo ? <img src={logo} alt={company} style={{ maxHeight: cols === 1 ? 96 : 104, maxWidth: 380, objectFit: 'contain', display: 'block' }} />
               : <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: '0.03em' }}>{company}</div>}
             <div style={{ fontSize: 14, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#555', whiteSpace: 'nowrap' }}>{withPrice ? 'Price & stock' : 'Stock'} · {fmt(date)}</div>
           </div>
