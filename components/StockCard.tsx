@@ -28,11 +28,10 @@ function Line({ k, v, strong, low }: { k: string; v: string; strong?: boolean; l
   );
 }
 
-/** Sizes for one colour, two columns, three columns: a wide picture, photo on the left of each colour, large type. */
+/** Sizes: 1 = one full-size row per colour (up to four colours), 2 = two columns (five or more). Photo on the left of each colour, large type. */
 const SIZES = {
-  1: { width: 1080, photo: 440, text: 19, name: 26, price: 30, info: 16, title: 36, gap: 36, tileGap: 36 },
-  2: { width: 1280, photo: 240, text: 16.5, name: 21, price: 21, info: 14, title: 32, gap: 30, tileGap: 24 },
-  3: { width: 1840, photo: 230, text: 16.5, name: 21, price: 21, info: 14, title: 32, gap: 30, tileGap: 22 },
+  1: { width: 1160, photo: 420, text: 19, name: 26, price: 28, info: 16, title: 36, gap: 34, tileGap: 36 },
+  2: { width: 1800, photo: 320, text: 18, name: 23, price: 23, info: 15, title: 34, gap: 34, tileGap: 28 },
 } as const;
 
 /**
@@ -42,8 +41,8 @@ const SIZES = {
 export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]; company: string; contact?: string; logo?: string | null; date: string; bg?: string; forName?: string }>(
   function StockCard({ rows, company, contact, logo, date, bg: bgId, forName }, ref) {
     const bg = cardBg(bgId);
-    // two columns keep the picture wide but readable on a phone; three only for many colours
-    const cols = rows.length <= 1 ? 1 : rows.length <= 6 ? 2 : 3;
+    // up to four colours: one full-size row each (as big as a one-colour picture); five or more: two columns
+    const cols = rows.length <= 4 ? 1 : 2;
     const S = SIZES[cols];
     const pad = bg.panel ? 36 : 0;
     const withPrice = rows.some((r) => r.price);
@@ -72,7 +71,7 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
                   : <div style={{ width: S.photo, height: S.photo, flexShrink: 0, borderRadius: 14, background: '#eee', display: 'grid', placeItems: 'center', color: '#888', fontSize: 14 }}>no photo</div>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   {!named && <div style={{ fontSize: S.name, fontWeight: 700, lineHeight: 1.2 }}>{r.label}</div>}
-                  {r.price && <div style={{ fontSize: S.price, fontWeight: 700, lineHeight: 1.2, marginTop: named ? 0 : 4 }}>{r.price}</div>}
+                  {r.price && <div style={{ fontSize: named ? S.price + 2 : S.price, fontWeight: 700, lineHeight: 1.2, marginTop: named ? 0 : 4 }}>{r.price}</div>}
                   {r.info && <div style={{ color: '#666', fontSize: S.info, marginTop: 4 }}>{r.info}</div>}
                   <div style={{ marginTop: 12 }}>
                     {!r.w ? <Line k="Stock" v="please ask us" />
