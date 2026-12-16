@@ -30,8 +30,8 @@ function Line({ k, v, strong, low }: { k: string; v: string; strong?: boolean; l
 
 /** Sizes: 1 = one full-size row per colour (up to four colours), 2 = two columns (five or more). Photo on the left of each colour, large type. */
 const SIZES = {
-  1: { width: 1160, photo: 420, text: 19, name: 26, price: 28, info: 16, title: 36, gap: 34, tileGap: 36 },
-  2: { width: 1800, photo: 320, text: 18, name: 23, price: 23, info: 15, title: 34, gap: 34, tileGap: 28 },
+  1: { width: 1080, photo: 500, text: 22, name: 28, price: 34, info: 18, title: 42, gap: 36, tileGap: 32 },
+  2: { width: 1800, photo: 340, text: 20, name: 25, price: 25, info: 16, title: 38, gap: 36, tileGap: 28 },
 } as const;
 
 /**
@@ -44,18 +44,18 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
     // up to four colours: one full-size row each (as big as a one-colour picture); five or more: two columns
     const cols = rows.length <= 4 ? 1 : 2;
     const S = SIZES[cols];
-    const pad = bg.panel ? 36 : 0;
+    const pad = bg.panel ? 28 : 0;
     const withPrice = rows.some((r) => r.price);
     return (
       <div ref={ref} style={{ width: S.width, boxSizing: 'border-box', padding: pad, color: '#111', fontFamily: 'Inter, system-ui, sans-serif', fontSize: S.text, lineHeight: 1.35,
         background: bg.css.startsWith('#') ? bg.css : `${bg.css} center / ${bg.size || 'auto'} ${bg.size === 'cover' ? 'no-repeat' : 'repeat'}, #f4f1eb`,
         border: bg.panel ? 'none' : '2px solid #111' }}>
-        <div style={{ padding: '34px 40px 28px', boxSizing: 'border-box', ...(bg.panel ? { background: 'rgba(255,255,255,0.98)', borderRadius: 16, boxShadow: '0 4px 18px rgba(0,0,0,0.22)' } : {}) }}>
+        <div style={{ padding: '30px 36px 28px', boxSizing: 'border-box', ...(bg.panel ? { background: 'rgba(255,255,255,0.98)', borderRadius: 16, boxShadow: '0 4px 18px rgba(0,0,0,0.22)' } : {}) }}>
           {/* top line: the logo (large) · price & stock · date */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, minHeight: 44 }}>
-            {logo ? <img src={logo} alt={company} style={{ maxHeight: cols === 1 ? 96 : 104, maxWidth: 380, objectFit: 'contain', display: 'block' }} />
+            {logo ? <img src={logo} alt={company} style={{ maxHeight: 112, maxWidth: 420, objectFit: 'contain', display: 'block' }} />
               : <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: '0.03em' }}>{company}</div>}
-            <div style={{ fontSize: 14, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#555', whiteSpace: 'nowrap' }}>{withPrice ? 'Price & stock' : 'Stock'} · {fmt(date)}</div>
+            <div style={{ fontSize: 16, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#555', whiteSpace: 'nowrap' }}>{withPrice ? 'Price & stock' : 'Stock'} · {fmt(date)}</div>
           </div>
           <div style={{ marginTop: 12, paddingBottom: 10, borderBottom: '4px solid #111', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
             <div style={{ fontSize: S.title, fontWeight: 600, lineHeight: 1.1 }}>{forName ? forName : rows.length === 1 ? rows[0].label : `${rows.length} colours`}</div>
@@ -65,7 +65,7 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
           {/* one row per colour: photo on the left; name, price, details and stock beside it */}
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: S.gap, marginTop: 26 }}>
             {rows.map((r, i) => { const named = rows.length === 1 && !forName; return (
-              <div key={i} style={{ display: 'flex', gap: S.tileGap, alignItems: 'flex-start', minWidth: 0 }}>
+              <div key={i} style={{ display: 'flex', gap: S.tileGap, alignItems: 'center', minWidth: 0 }}>
                 {r.c.image
                   ? <img src={pic(r.c.image)} alt="" style={{ width: S.photo, height: S.photo, flexShrink: 0, objectFit: 'cover', borderRadius: 14, display: 'block', background: '#eee' }} />
                   : <div style={{ width: S.photo, height: S.photo, flexShrink: 0, borderRadius: 14, background: '#eee', display: 'grid', placeItems: 'center', color: '#888', fontSize: 14 }}>no photo</div>}
@@ -90,8 +90,8 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
 
           {/* message */}
           <div style={{ marginTop: 28, borderTop: '1px solid #111', paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 20, alignItems: 'flex-end' }}>
-            <div style={{ fontStyle: 'italic', fontSize: 16, flex: 1 }}>Stock changes every day. Please confirm when you order.</div>
-            <div style={{ fontSize: 15, textAlign: 'right', flexShrink: 0 }}>{[company, contact].filter(Boolean).join(' · ')}</div>
+            <div style={{ fontStyle: 'italic', fontSize: 19, flex: 1 }}>Stock changes every day. Please confirm when you order.</div>
+            <div style={{ fontSize: 18, textAlign: 'right', flexShrink: 0 }}>{[company, contact].filter(Boolean).join(' · ')}</div>
           </div>
         </div>
       </div>
