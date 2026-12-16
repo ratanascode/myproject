@@ -92,7 +92,7 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
           {/* message */}
           <div style={{ marginTop: 28, borderTop: '1px solid #111', paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 20, alignItems: 'flex-end' }}>
             <div style={{ fontStyle: 'italic', fontSize: 16, flex: 1 }}>Stock changes every day. Please confirm when you order.</div>
-            <div style={{ fontSize: 15, textAlign: 'right', flexShrink: 0 }}>— {[company, contact].filter(Boolean).join(' · ')}</div>
+            <div style={{ fontSize: 15, textAlign: 'right', flexShrink: 0 }}>{[company, contact].filter(Boolean).join(' · ')}</div>
           </div>
         </div>
       </div>
