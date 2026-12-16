@@ -12,11 +12,18 @@ const m = (n: number) => `${n.toLocaleString('en-US', { maximumFractionDigits: 1
 /** Acacia pictures go through the CRM so they can be drawn into the PNG (one address per picture) */
 const pic = (url: string) => { const id = url.match(/cdn\.twinbru\.com\/ods\/assets\/([0-9a-f-]{36})\//i)?.[1]; return id ? `/api/stock/image/${id}.jpg` : colourImage(url, 'Thumbnail'); };
 
-/** One line of stock: what, when, how much. */
-function Line({ k, v, strong }: { k: string; v: string; strong?: boolean }) {
+/** Belgium stock at or below this many metres is marked low (orange), to warn the customer. */
+export const LOW_STOCK_M = 30;
+
+/** One line of stock: what, how much. `low` marks the amount orange, with the words "Low stock". */
+function Line({ k, v, strong, low }: { k: string; v: string; strong?: boolean; low?: boolean }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '5px 0', borderTop: '1px solid #d6d6d6' }}>
-      <span style={{ color: '#555' }}>{k}</span><span style={{ fontWeight: strong ? 700 : 600, whiteSpace: 'nowrap' }}>{v}</span>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '5px 0', borderTop: '1px solid #d6d6d6' }}>
+      <span style={{ color: '#555' }}>{k}</span>
+      <span style={{ fontWeight: strong ? 700 : 600, whiteSpace: 'nowrap' }}>
+        {low && v !== 'none' && <span style={{ color: '#C2410C', fontSize: 11, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', marginRight: 6 }}>Low stock</span>}
+        <span style={low ? { background: '#FDBA74', color: '#7C2D12', padding: '1px 7px', borderRadius: 5 } : undefined}>{v}</span>
+      </span>
     </div>
   );
 }
@@ -63,7 +70,9 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
                 <div style={{ fontSize: 13.5, marginTop: r.info ? 0 : 6 }}>
                   {!r.w ? <Line k="Stock" v="please ask us" />
                     : <>
-                      {r.w.belgium && r.w.belgium.qty > 0 ? <Line k={`Ready ${fmt(r.w.belgium.date)}`} v={m(r.w.belgium.qty)} strong /> : <Line k="In stock" v="none" />}
+                      {r.w.belgium && r.w.belgium.qty > 0
+                        ? <Line k="Belgium stock" v={m(r.w.belgium.qty)} strong low={r.w.belgium.qty <= LOW_STOCK_M} />
+                        : <Line k="Belgium stock" v="none" low />}
                       {r.w.production.map((l) => <Line key={l.date} k={`New production ${fmt(l.date)}`} v={m(l.qty)} />)}
                       {!r.w.production.length && r.w.madeToOrder && <Line k="More" v="made to order" />}
                     </>}
