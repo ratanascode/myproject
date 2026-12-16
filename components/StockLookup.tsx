@@ -1,11 +1,14 @@
 'use client';
 import Link from 'next/link';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '@/lib/store';
 import { supabase } from '@/lib/db';
 import { Swatch } from '@/components/Swatch';
 import { Btn, Empty, Input } from '@/components/ui';
-import { StockCard, type StockCardRow } from '@/components/StockCard';
+import { StockCard, LOW_STOCK_M, type StockCardRow } from '@/components/StockCard';
+import { Icon } from '@/components/Icon';
+import { colourImage } from '@/lib/catalog';
+import { cls } from '@/lib/utils';
 import { nodeToPng, downloadDataUrl } from '@/lib/exporter';
 import { toast } from '@/components/Toast';
 import { CARD_BGS } from '@/lib/postcardStyles';
@@ -32,8 +35,12 @@ function webColour(list: ColourStock[], c: Colour) {
 }
 
 /** Products → Price & stock: type what the customer wrote, see your price and the stock on the Acacia website. */
-export function StockLookup({ products, collections, priceOf, listName, company: coName, contact: coContact }: {
+export function StockLookup({ products, collections, priceOf, listName, company: coName, contact: coContact, barStart, barEnd, notice }: {
   products: Product[]; collections: Collection[];
+  /** in the search bar that stays at the top: before the search box (the page name on bigger screens) and after it (the country) */
+  barStart?: ReactNode; barEnd?: ReactNode;
+  /** a short line under the bar (e.g. no prices yet) */
+  notice?: ReactNode;
   /** a country's price for this design and colour (Stock & Price); left out = our product list price */
   priceOf?: (h: Hit) => string | null; listName?: string;
   /** name and phone on the customer picture (a branch's own) */
@@ -180,79 +187,161 @@ export function StockLookup({ products, collections, priceOf, listName, company:
     } finally { setBusy(''); }
   }
   const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  const [help, setHelp] = useState(false);
+  // the longer search hint fits from tablet width up
+  const [wide, setWide] = useState(true);
+  useEffect(() => { const m = window.matchMedia('(min-width: 768px)'); const f = () => setWide(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  const [opts, setOpts] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const short = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+  /** One colour as a card: photo, name and price, then the stock. Tap it to add it to the customer picture. */
+  const item = (h: Hit) => {
+    const r = res[dKey(h)]; const w = r ? webColour(r.colours, h.c)?.w : undefined;
+    const on = inCard(h);
+    const name = colourLabel(h.p.name, h.c);
+    const meta = [h.p.brand, h.col && h.col.name !== h.p.name ? h.col.name : '', h.p.width_cm ? `${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · ');
+    const price = priceOf ? priceOf(h) : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : null;
+    const qty = w?.belgium && w.belgium.qty > 0 ? w.belgium.qty : 0;
+    const low = !!w && qty <= LOW_STOCK_M;
+    return (
+      <label key={h.p.id + h.c.name + h.c.code}
+        className={cls('relative flex gap-3 md:gap-4 rounded-2xl border bg-bg p-3 md:p-4 cursor-pointer transition-colors', on ? 'border-brand ring-2 ring-brand/25' : 'border-line/70 hover:border-muted/50')}>
+        <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(h)} aria-label={`Add ${name} to the picture`} />
+        <span className="relative shrink-0">
+          {h.c.image
+            ? <img src={colourImage(h.c.image, 'Thumbnail')} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-16 w-16 md:h-20 md:w-20 rounded-xl object-cover bg-soft" />
+            : <span className="h-16 w-16 md:h-20 md:w-20 rounded-xl bg-soft grid place-items-center text-[11px] text-muted">no photo</span>}
+          {/* ticked for the picture */}
+          <span aria-hidden="true" className={cls('absolute -left-1.5 -top-1.5 h-6 w-6 rounded-full border-2 grid place-items-center transition-colors', on ? 'bg-brand border-brand text-brandfg' : 'bg-bg/90 border-line')}>
+            {on && <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-start justify-between gap-2">
+            <span className="min-w-0">
+              <span className="block font-semibold text-[15px] md:text-[17px] leading-snug truncate">{name}</span>
+              {meta && <span className="block text-xs md:text-sm text-muted truncate" title={meta}>{meta}</span>}
+            </span>
+            <span className="shrink-0 text-right font-semibold text-[15px] md:text-[17px] whitespace-nowrap">
+              {price || <span className="text-xs md:text-sm font-normal text-muted">not in {listName || 'the'} price list</span>}
+            </span>
+          </span>
+          {!w && (!r || r.loading > 0) ? <span className="mt-2.5 block h-4 w-44 rounded bg-panel animate-pulse" aria-label="Checking stock" />
+            : !w && r?.error ? <span className="mt-2 block text-sm"><span className="text-bad">{r.error}</span> <button type="button" className="underline text-xs ml-1" onClick={(e) => { e.preventDefault(); retry(dKey(h)); }}>Try again</button></span>
+            : !w ? <span className="mt-2 block text-sm text-muted">Not found on the website under this design and colour.</span>
+            : <>
+              <span className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm md:text-[15px]">
+                <span className="text-muted">Belgium stock</span>
+                {low && qty > 0 && <span className="text-[11px] font-bold uppercase tracking-wide text-[#C2410C]">Low stock</span>}
+                <span className={cls('font-semibold tabular-nums', low && 'rounded-md bg-[#FDBA74] px-1.5 text-[#7C2D12]')}>{qty ? metres(qty) : 'none'}</span>
+                {qty > 0 && <span className="text-xs md:text-sm text-muted">ready {short(w.belgium!.date)} · {daysFrom(w.belgium!.date, w.updated || today)} days</span>}
+              </span>
+              {(w.production.length > 0 || w.madeToOrder) && (
+                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                  {w.production.map((l) => <span key={l.date} className="rounded-full bg-panel px-2 py-0.5 text-xs md:text-[13px]"><b className="font-semibold">{metres(l.qty)}</b> · {short(l.date)}</span>)}
+                  {w.madeToOrder && <span className="rounded-full bg-panel px-2 py-0.5 text-xs md:text-[13px] text-muted">made to order from {short(w.madeToOrder)}</span>}
+                </span>
+              )}
+              <span className="mt-1.5 block text-[11px] md:text-xs text-muted">Order takes 7–10 working days · <a className="underline" href={w.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>website</a>
+                {h.p.collection_id && <> · <Link className="underline" href={`/products/collections/${h.p.collection_id}`} onClick={(e) => e.stopPropagation()}>collection</Link></>}</span>
+            </>}
+        </span>
+      </label>
+    );
+  };
+
   return (
-    <div className="space-y-3">
-      <div className="card p-4">
-        <label className="text-sm font-medium" htmlFor="stock-q">Design and colour, as the customer wrote it</label>
-        <Input id="stock-q" autoFocus className="mt-1.5 !h-10 !text-base" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Moonglade 01-Cactus" />
-        <p className="text-xs text-muted mt-1.5">Stock comes live from the Acacia website: Belgium stock (ready in about 7–10 working days) and new production. Malaysia stock is not shown. Designs that are not in your product list are looked up on the Acacia website. Tick colours to make a picture (PNG) to send the customer; you can search again and tick more.</p>
-      </div>
-      {card.length > 0 && (
-        <div className="card p-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">Picture for the customer: {card.length} colour{card.length === 1 ? '' : 's'}</span>
-          <span className="text-xs text-muted truncate max-w-[40ch]">{card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</span>
-          <input className="h-8 rounded-lg border border-line bg-bg px-2.5 text-sm field w-44 ml-auto" value={forName} onChange={(e) => setForName(e.target.value)} placeholder="For (customer, optional)" aria-label="Customer name on the picture" />
-          <select className="h-8 rounded-lg border border-line bg-bg px-2 text-sm" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="Background">{CARD_BGS.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={cardPrice} onChange={(e) => setCardPrice(e.target.checked)} />Show price</label>
-          {canShare && <Btn variant="primary" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}
-          <Btn variant={canShare ? undefined : 'primary'} disabled={!!busy || waiting} onClick={() => act('png')}>{busy === 'png' ? 'Making…' : waiting ? 'Checking stock…' : 'Save PNG'}</Btn>
-          {typeof ClipboardItem !== 'undefined' && <Btn disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
-          <Btn onClick={() => setCard([])}>Clear</Btn>
+    <div>
+      {/* the search bar: stays at the top while the results scroll */}
+      <div className="sticky top-12 md:top-0 z-20 -mx-4 px-4 py-2.5 md:-mx-6 md:px-6 md:py-3 lg:-mx-8 lg:px-8 bg-bg/95 border-b border-line/70">
+        <div className="flex items-center gap-2 md:gap-3">
+          {barStart}
+          <div className="relative flex-1 min-w-0">
+            <Icon name="search" size={19} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+            <input id="stock-q" type="search" autoFocus enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder={wide ? "Design or colour, e.g. Moonglade 01" : "Design or colour"} aria-label="Design and colour, as the customer wrote it"
+              className="field h-11 md:h-12 w-full rounded-xl border border-line bg-canvas/60 pl-10 pr-9 text-base md:text-[17px] [&::-webkit-search-cancel-button]:hidden" />
+            {q && <button type="button" onClick={() => setQ('')} aria-label="Clear the search" className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-fg"><Icon name="close" size={18} /></button>}
+          </div>
+          <button type="button" onClick={() => setHelp((x) => !x)} aria-expanded={help} aria-label="How the stock check works" title="How the stock check works"
+            className={cls('h-11 w-8 md:h-12 md:w-12 shrink-0 grid place-items-center rounded-xl md:border md:border-line text-muted hover:text-fg', help && 'bg-soft text-brand md:border-transparent')}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+          </button>
+          {barEnd}
         </div>
-      )}
+        {help && (
+          <div className="mt-2 rounded-xl bg-panel p-3 text-xs md:text-sm text-muted leading-relaxed">
+            Stock comes live from the Acacia website: <b className="text-fg">Belgium stock</b> (ready in about 7–10 working days) and new production with its dates. Malaysia stock is not shown.
+            Designs that are not in your product list are looked up on the Acacia website. Tap colours to add them to a picture (PNG) for the customer; you can search again and add more.
+          </div>
+        )}
+      </div>
+      {notice && <div className="mt-3 text-sm text-muted">{notice}</div>}
+
       {card.length > 0 && <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0 }}>
-        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={logo} date={new Date().toISOString().slice(0, 10)} bg={bg} forName={forName.trim()} />
+        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={logo} date={today} bg={bg} forName={forName.trim()} />
       </div>}
-      {!terms.length ? null : !rows.length ? (
-        webBusy ? <div className="card p-4 text-sm text-muted">Not in your product list. Looking on the Acacia website…</div>
-        : wantWeb && web?.error ? <Empty action={<Btn onClick={() => setWeb(null)}>Try again</Btn>}>{web.error}</Empty>
-        : <Empty>No colour matches “{q.trim()}”{wantWeb ? ' in your product list or on the Acacia website' : ''}. Check the design name and colour.</Empty>
-      ) : (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-muted"><th className="p-3 w-8"><span className="sr-only">Add to picture</span></th><th className="p-3">Design and colour</th><th className="p-3 text-right">Price</th><th className="p-3">Belgium stock</th><th className="p-3">New production</th></tr></thead>
-            <tbody>
-              {rows.map((h, i) => {
-                const r = res[dKey(h)]; const w = r ? webColour(r.colours, h.c)?.w : undefined;
-                const from = w?.updated || new Date().toISOString().slice(0, 10);
-                return (
-                  <Fragment key={h.p.id + h.c.name + h.c.code}>
-                  {i === shown.length && <tr className="border-t border-line bg-panel/60"><td colSpan={5} className="px-3 py-2 text-xs text-muted"><b className="text-fg">From the Acacia website</b>{priceOf ? '' : ' · not in your product list, so no price yet'}</td></tr>}
-                  <tr className="border-t border-line align-top">
-                    <td className="p-3 pr-0 pt-4"><input type="checkbox" checked={inCard(h)} onChange={() => toggle(h)} aria-label={`Add ${colourLabel(h.p.name, h.c)} to the picture`} title="Add to the picture for the customer" /></td>
-                    <td className="p-3">
-                      <div className="flex items-center gap-2"><Swatch c={h.c} size={32} />
-                        <div><div className="font-medium">{colourLabel(h.p.name, h.c)}</div>
-                          <div className="text-xs text-muted">{[h.p.brand, h.col && h.col.name !== h.p.name ? h.col.name : '', h.p.width_cm ? `${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · ')}</div></div></div>
-                    </td>
-                    <td className="p-3 text-right whitespace-nowrap font-medium">{priceOf ? (priceOf(h) || <span className="text-muted font-normal">not in {listName || 'this'} price list</span>) : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : <span className="text-muted font-normal">{h.p.id.startsWith('web-') ? 'not in price list' : 'no price'}</span>}
-                      {h.p.collection_id && <div><Link className="text-xs text-muted underline" href={`/products/collections/${h.p.collection_id}`}>collection</Link></div>}</td>
-                    {!w && (!r || r.loading > 0) ? <td className="p-3 text-muted" colSpan={2}>Checking the website…</td>
-                      : !w && r?.error ? <td className="p-3" colSpan={2}><span className="text-bad">{r.error}</span> <button className="underline text-xs ml-1" onClick={() => retry(dKey(h))}>Try again</button></td>
-                      : !w ? <td className="p-3 text-muted" colSpan={2}>Not found on the website under this design and colour.</td>
-                      : <>
-                        <td className="p-3 whitespace-nowrap">{w.belgium && w.belgium.qty > 0
-                          ? <><div className="font-medium">{metres(w.belgium.qty)}</div><div className="text-xs text-muted">ready {fmtDate(w.belgium.date)} · in {daysFrom(w.belgium.date, from)} days</div></>
-                          : <span className="text-muted">None</span>}</td>
-                        <td className="p-3">
-                          {w.production.map((l) => <div key={l.date} className="whitespace-nowrap"><span className="font-medium">{metres(l.qty)}</span> <span className="text-xs text-muted">on {fmtDate(l.date)}</span></div>)}
-                          {!w.production.length && <span className="text-muted">None planned</span>}
-                          {w.madeToOrder && <div className="text-xs text-muted mt-0.5">More: made to order, from {fmtDate(w.madeToOrder)} (ask customer service)</div>}
-                          <div className="text-[11px] text-muted mt-1">Order takes 7–10 working days · <a className="underline" href={w.url} target="_blank" rel="noreferrer">open on website</a></div>
-                        </td>
-                      </>}
-                  </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-          {hits.length > shown.length && <p className="text-xs text-muted p-3 border-t border-line">{hits.length >= 40 ? 'Many' : hits.length - shown.length} more colours match. Type more of the name (e.g. the colour code) to narrow it down.</p>}
-          {hits.length > 0 && webOk && (askWeb !== qKey
-            ? <p className="text-xs text-muted p-3 border-t border-line">Not the design you need? <button className="underline" onClick={() => setAskWeb(qKey)}>Look on the Acacia website too</button></p>
-            : webBusy ? <p className="text-xs text-muted p-3 border-t border-line">Looking on the Acacia website…</p>
-            : web?.error ? <p className="text-xs p-3 border-t border-line"><span className="text-bad">{web.error}</span> <button className="underline" onClick={() => setWeb(null)}>Try again</button></p>
-            : !webHits.length ? <p className="text-xs text-muted p-3 border-t border-line">Nothing else on the Acacia website for “{q.trim()}”.</p> : null)}
+
+      <div className="mt-3 md:mt-4">
+        {!terms.length ? (
+          <div className="rounded-2xl border border-dashed border-line p-6 md:p-8 text-center text-sm md:text-base text-muted">
+            <Icon name="sell" size={28} className="mx-auto mb-2 opacity-60" />
+            Type a design or colour to see its price and stock.
+            <div className="mt-1 text-xs md:text-sm">Tap colours to send the customer a picture.</div>
+          </div>
+        ) : !rows.length ? (
+          webBusy ? <div className="rounded-2xl bg-bg border border-line/70 p-4 text-sm text-muted">Not in your product list. Looking on the Acacia website…</div>
+          : wantWeb && web?.error ? <Empty action={<Btn onClick={() => setWeb(null)}>Try again</Btn>}>{web.error}</Empty>
+          : <Empty>No colour matches “{q.trim()}”{wantWeb ? ' in your product list or on the Acacia website' : ''}. Check the design name and colour.</Empty>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-2.5 md:gap-3 xl:grid-cols-2">
+              {rows.map((h, i) => (
+                <Fragment key={h.p.id + h.c.name + h.c.code}>
+                  {i === shown.length && <div className="xl:col-span-2 pt-2 text-xs md:text-sm text-muted"><b className="text-fg">From the Acacia website</b>{priceOf ? '' : ' · not in your product list, so no price yet'}</div>}
+                  {item(h)}
+                </Fragment>
+              ))}
+            </div>
+            <div className="mt-3 space-y-1 text-xs md:text-sm text-muted">
+              {hits.length > shown.length && <p>{hits.length >= 40 ? 'Many' : hits.length - shown.length} more colours match. Type more of the name (e.g. the colour code) to narrow it down.</p>}
+              {hits.length > 0 && webOk && (askWeb !== qKey
+                ? <p>Not the design you need? <button className="underline" onClick={() => setAskWeb(qKey)}>Look on the Acacia website too</button></p>
+                : webBusy ? <p>Looking on the Acacia website…</p>
+                : web?.error ? <p><span className="text-bad">{web.error}</span> <button className="underline" onClick={() => setWeb(null)}>Try again</button></p>
+                : !webHits.length ? <p>Nothing else on the Acacia website for “{q.trim()}”.</p> : null)}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* the customer picture: stays at the bottom while colours are ticked */}
+      {card.length > 0 && (
+        <div className="sticky bottom-[calc(var(--bottom-nav,0px)+0.5rem)] md:bottom-4 z-20 mt-4">
+          <div className="rounded-2xl border border-line bg-bg shadow-lg p-2.5 md:p-3">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm md:text-[15px] font-semibold">{card.length} colour{card.length === 1 ? '' : 's'}<span className="hidden md:inline"> for the picture</span></div>
+                <div className="text-xs text-muted truncate">{card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</div>
+              </div>
+              <button type="button" onClick={() => setOpts((x) => !x)} aria-expanded={opts} aria-label="Picture options" title="Picture options"
+                className={cls('h-9 w-9 md:h-10 md:w-auto md:px-3 shrink-0 grid md:flex md:items-center md:gap-1.5 place-items-center rounded-lg text-sm text-muted hover:text-fg hover:bg-panel', opts && 'bg-panel text-fg')}>
+                <Icon name="tune" size={19} /><span className="hidden md:inline">Options</span>
+              </button>
+              {canShare && <Btn variant="primary" className="md:h-10" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}
+              <Btn variant={canShare ? undefined : 'primary'} className="md:h-10" disabled={!!busy || waiting} onClick={() => act('png')}>{busy === 'png' ? 'Making…' : waiting ? 'Checking…' : <><span className="md:hidden">{canShare ? 'Save' : 'Save PNG'}</span><span className="hidden md:inline">Save PNG</span></>}</Btn>
+              {typeof ClipboardItem !== 'undefined' && <Btn className="hidden md:inline-flex md:h-10" disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
+              <button type="button" onClick={() => { setCard([]); setOpts(false); }} aria-label="Clear the picture" title="Clear" className="h-9 w-9 md:h-10 md:w-10 shrink-0 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel"><Icon name="close" size={19} /></button>
+            </div>
+            {opts && (
+              <div className="mt-2.5 pt-2.5 border-t border-line/60 flex flex-wrap items-center gap-2 text-sm">
+                <input className="field h-9 rounded-lg border border-line bg-bg px-2.5 text-sm flex-1 min-w-[10rem]" value={forName} onChange={(e) => setForName(e.target.value)} placeholder="For (customer, optional)" aria-label="Customer name on the picture" />
+                <select className="h-9 rounded-lg border border-line bg-bg px-2 text-sm" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="Background">{CARD_BGS.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={cardPrice} onChange={(e) => setCardPrice(e.target.checked)} />Show price</label>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

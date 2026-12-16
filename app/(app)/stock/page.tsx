@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '@/lib/db';
 import { useApp } from '@/lib/store';
 import { useData } from '@/lib/useData';
 import { toast } from '@/components/Toast';
-import { Badge, Denied, Empty, PageHeader, Select, Tabs } from '@/components/ui';
+import { Denied, Empty, PageHeader } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { cls } from '@/lib/utils';
 import { StockLookup, type Hit } from '@/components/StockLookup';
 import { PriceLists } from '@/components/PriceLists';
 import { fmtPrice, priceFinder } from '@/lib/priceLists';
@@ -80,25 +82,72 @@ export default function StockPage() {
   );
 
   const showLists = manage || (lists || []).some(canUpload);
-  return (
+  if (tab === 'lists' && showLists) return (
     <div>
-      <PageHeader title={t('stock_price')}
-        subtitle={list ? `Live stock from the Acacia website, with ${list.name} prices (${list.currency})` : 'Live stock from the Acacia website'}
-        actions={!admin ? (list && <Badge>{list.name} · {list.symbol || list.currency}</Badge>) : lists && lists.length > 0 && (
-          <label className="flex items-center gap-2 text-sm"><span className="text-muted">Prices for</span>
-            <Select value={listId} onChange={(e) => pick(e.target.value)} aria-label="Country prices">
-              {lists.filter((l) => l.active !== false || l.id === listId).map((l) => <option key={l.id} value={l.id}>{l.name} ({l.currency})</option>)}
-            </Select></label>
-        )} />
-      {showLists && <Tabs value={tab} onChange={setTab} tabs={[{ id: 'check', label: 'Check stock' }, { id: 'lists', label: admin ? 'Price lists' : 'Our price list' }]} />}
-      <div className={showLists ? 'mt-3' : ''}>
-        {tab === 'check' || !showLists
-          ? <>
-              {list && list.source !== 'products' && !counts[list.id]?.n && <p className="mb-3 text-sm text-muted">No {list.name} prices yet. {canUpload(list) ? <button className="underline" onClick={() => setTab('lists')}>Upload the price list</button> : 'Ask the Admin to upload them.'}</p>}
-              <StockLookup products={branch ? [] : products} collections={branch ? [] : collections} priceOf={priceOf} listName={list?.name} company={list?.company} contact={list?.contact} />
-            </>
-          : <PriceLists lists={lists || []} counts={counts} manage={manage} canUpload={canUpload} onChanged={load} />}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => setTab('check')} className="btn-fx h-9 px-3 rounded-lg border border-line bg-bg text-sm">← Stock &amp; Price</button>
+        <h1 className="text-xl md:text-2xl font-semibold tracking-tight">{admin ? 'Price lists' : 'Our price list'}</h1>
       </div>
+      <PriceLists lists={lists || []} counts={counts} manage={manage} canUpload={canUpload} onChanged={load} />
+    </div>
+  );
+  return (
+    <StockLookup products={branch ? [] : products} collections={branch ? [] : collections} priceOf={priceOf} listName={list?.name} company={list?.company} contact={list?.contact}
+      barStart={<h1 className="hidden md:block shrink-0 mr-1 text-lg lg:text-xl font-semibold tracking-tight">{t('stock_price')}</h1>}
+      barEnd={list && <CountryMenu lists={admin ? (lists || []).filter((l) => l.active !== false || l.id === listId) : [list]} value={list} pick={pick}
+        listsLabel={showLists ? (admin ? 'Price lists' : 'Our price list') : null} openLists={() => setTab('lists')} />}
+      notice={list && list.source !== 'products' && !counts[list.id]?.n
+        ? <>No {list.name} prices yet. {canUpload(list) ? <button className="underline" onClick={() => setTab('lists')}>Upload the price list</button> : 'Ask the Admin to upload them.'}</>
+        : null} />
+  );
+}
+
+/** Flags for the countries the CRM starts with (phones show the flag instead of the name, to leave room for the search). */
+const FLAGS: Record<string, string> = { kh: '🇰🇭', my: '🇲🇾', th: '🇹🇭', vn: '🇻🇳', lk: '🇱🇰', hk: '🇭🇰' };
+
+/** The country button in the search bar: shows the currency and country; opens the country list and the price lists. */
+function CountryMenu({ lists, value, pick, listsLabel, openLists }: { lists: PriceList[]; value: PriceList; pick: (id: string) => void; listsLabel: string | null; openLists: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent | TouchEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away); document.addEventListener('touchstart', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('touchstart', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const menu = lists.length > 1 || !!listsLabel;
+  const face = (
+    <>
+      <span className="rounded-md bg-soft text-brand px-1.5 py-0.5 text-xs md:text-sm font-semibold">{value.symbol || value.currency}</span>
+      {FLAGS[value.id] && <span className="md:hidden text-base leading-none" aria-hidden="true">{FLAGS[value.id]}</span>}
+      <span className={cls('max-w-[4.5rem] md:max-w-[10rem] truncate', FLAGS[value.id] && 'hidden md:inline')}>{value.name}</span>
+    </>
+  );
+  if (!menu) return <span className="h-11 md:h-12 shrink-0 flex items-center gap-1.5 rounded-xl border border-line bg-bg px-2.5 md:px-3 text-sm md:text-base font-medium">{face}</span>;
+  return (
+    <div ref={box} className="relative shrink-0">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`Prices for ${value.name}. Change country`}
+        className="h-11 md:h-12 flex items-center gap-1 md:gap-1.5 rounded-xl border border-line bg-bg px-2 md:px-3 text-sm md:text-base font-medium hover:bg-panel">
+        {face}<Icon name="keyboard_arrow_down" size={18} className={cls('text-muted transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-1.5 z-30 w-60 rounded-xl border border-line bg-bg p-1 shadow-xl">
+          {lists.length > 1 && <div className="px-3 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-muted">Prices for</div>}
+          {lists.length > 1 && lists.map((l) => (
+            <button key={l.id} type="button" role="menuitemradio" aria-checked={l.id === value.id} onClick={() => { pick(l.id); setOpen(false); }}
+              className={cls('w-full flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-left hover:bg-panel', l.id === value.id && 'bg-soft text-brand font-semibold')}>
+              <span className="w-9 shrink-0 text-xs font-semibold">{l.symbol || l.currency}</span><span className="flex-1 truncate">{l.name}</span><span className="text-xs text-muted">{l.currency}</span>
+            </button>
+          ))}
+          {listsLabel && <>
+            {lists.length > 1 && <div className="my-1 border-t border-line/70" />}
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); openLists(); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-left hover:bg-panel">
+              <Icon name="upload_file" size={18} className="text-muted" />{listsLabel}
+            </button>
+          </>}
+        </div>
+      )}
     </div>
   );
 }
