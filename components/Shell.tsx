@@ -25,7 +25,7 @@ import { runRules } from '@/lib/rules';
 import { EditBar, LayoutProvider, useLayout } from './Rearrange';
 import { resolveMenu, sectionize } from '@/lib/layout';
 import { MenuEditor, sectionLabel } from './MenuEditor';
-import { MobileNavMenu, type MobileNavEntry } from './MobileNav';
+import { CompactNav, MobileNavMenu, type MobileNavEntry } from './MobileNav';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: IconName; group: string }[] = [
@@ -90,6 +90,16 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     const tm = setTimeout(() => { try { sessionStorage.removeItem('crm:justLoggedIn'); } catch {} }, 3000);
     return () => clearTimeout(tm);
   }, [ready, me?.id, L.menu?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  // iPad / computer: when the full side menu is taller than the space for it, show the short menu (six pages + More)
+  const sideBox = React.useRef<HTMLDivElement>(null);
+  const fullRef = React.useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  useEffect(() => {
+    const box = sideBox.current, full = fullRef.current; if (!box || !full) return;
+    const check = () => setTight(box.clientHeight > 0 && full.offsetHeight > box.clientHeight + 2);
+    check(); const ro = new ResizeObserver(check); ro.observe(box); ro.observe(full);
+    return () => ro.disconnect();
+  }, [ready, !!me]); // eslint-disable-line react-hooks/exhaustive-deps
   // the phone menu sheet: pull its handle down to close it
   const sheetRef = React.useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState(0);
@@ -190,7 +200,13 @@ function ShellInner({ children }: { children: React.ReactNode }) {
           <div className="flex-1 min-w-0 w-full">{searchBtn(collapsed)}</div>
           <NotificationBell />
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">{nav(collapsed && !L.editing)}</div>
+        <div className="relative flex-1 min-h-0">
+          <div ref={sideBox} className="h-full overflow-y-auto overflow-x-hidden">
+            {tight && !L.editing ? <CompactNav items={menu} active={active} label={(n) => name(n)} variant="side" mini={collapsed} /> : nav(collapsed && !L.editing)}
+          </div>
+          {/* the full menu, unseen, only to know whether it fits */}
+          <div className="absolute inset-0 overflow-hidden invisible pointer-events-none" aria-hidden="true"><div ref={fullRef}>{nav(collapsed && !L.editing)}</div></div>
+        </div>
         <div className="shrink-0 border-t border-line pt-3 space-y-3">
           {!L.editing && <button onClick={L.start} title="Rearrange this page and the menu" className={cls('btn-fx w-full flex items-center gap-2 rounded-lg h-8 text-sm text-muted hover:text-fg hover:bg-panel', collapsed ? 'justify-center' : 'px-2.5')}>
             <Icon name="edit" size={18} />{!collapsed && <span className="truncate">Customize</span>}{collapsed && <span className="sr-only">Customize</span>}</button>}
