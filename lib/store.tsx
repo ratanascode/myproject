@@ -8,6 +8,7 @@ import { fmtKHR, fmtUSD, rateOn, today } from './utils';
 import { Appearance, DEFAULT_APPEARANCE } from './backgrounds';
 import { applyBrand, applyFavicon } from './brand';
 import { cache } from './db';
+import { seedPriceListsDemo } from './priceLists';
 import { toast } from '@/components/Toast';
 
 export type CurrencyMode = 'USD' | 'KHR' | 'BOTH';
@@ -72,6 +73,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       if (DEMO && !localStorage.getItem('crm:seeded')) await seedDemo();
       if (DEMO) await seedSamplesDemo().catch(() => {});
+      if (DEMO) await seedPriceListsDemo().catch(() => {});
       await loadSession();
       setReady(true);
     })();
@@ -206,7 +208,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const currentRate = useMemo(() => rateOn(rates, today()), [rates]);
   // Stable helpers: they only change when what they read changes, so screens don't redraw for nothing
   const t = useCallback((k: string) => translate(k, lang, settings.labels), [lang, settings.labels]);
-  const can = useCallback((m: Module, l: Level = 'view') => !!me && (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)), [me]);
+  const can = useCallback((m: Module, l: Level = 'view') => {
+    if (!me) return false;
+    if (me.role === 'admin' || !!me.permissions?.[m]?.includes(l)) return true;
+    // Stock & Price came after Products: anyone who may see products may check stock and prices (a branch login only by its own permission)
+    return m === 'stock' && l === 'view' && !me.visibility?.branch_only && !!me.permissions?.products?.includes('view');
+  }, [me]);
   const money = useCallback((usd: number, rate?: number, mode?: CurrencyMode) => {
     const r = rate ?? currentRate; const md = mode || currency;
     if (md === 'USD') return fmtUSD(usd);

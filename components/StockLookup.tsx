@@ -16,7 +16,7 @@ import type { ColourStock, WebDesign } from '@/app/api/stock/route';
 export const colourLabel = (design: string, c: Colour) => `${design} ${c.code ? `${c.code}-` : ''}${c.name}`;
 const plain = (s: string) => s.toLowerCase().replace(/\*/g, '').replace(/\s*[-–]\s*/g, '-').replace(/\s+/g, ' ').trim();
 
-type Hit = { p: Product; col?: Collection; c: Colour };
+export type Hit = { p: Product; col?: Collection; c: Colour };
 type Result = { colours: ColourStock[]; loading: number; error?: string };
 
 const fmtDate = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -32,7 +32,13 @@ function webColour(list: ColourStock[], c: Colour) {
 }
 
 /** Products → Price & stock: type what the customer wrote, see your price and the stock on the Acacia website. */
-export function StockLookup({ products, collections }: { products: Product[]; collections: Collection[] }) {
+export function StockLookup({ products, collections, priceOf, listName, company: coName, contact: coContact }: {
+  products: Product[]; collections: Collection[];
+  /** a country's price for this design and colour (Stock & Price); left out = our product list price */
+  priceOf?: (h: Hit) => string | null; listName?: string;
+  /** name and phone on the customer picture (a branch's own) */
+  company?: string | null; contact?: string | null;
+}) {
   const { money, settings, audit } = useApp();
   const [card, setCard] = useState<Hit[]>([]); // colours picked for the picture to send
   const [cardPrice, setCardPrice] = useState(true);
@@ -136,7 +142,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
       const col = { id: `web-col-${d.designId}`, brand: 'Acacia', name: d.collection } as Collection;
       if (mine.has(`${col.name}|${d.design}`)) return [];
       const colours: Colour[] = d.colours.map((c) => { const m = c.name.match(/^\s*([0-9A-Za-z]{1,6})\s*[-–]\s*(.+)$/); return { code: m ? m[1] : '', name: m ? m[2].trim() : c.name, ...(c.image ? { image: c.image } : {}) }; });
-      const p = { id: `web-${d.designId}`, brand: 'Acacia', sku: '', name: d.design, unit: 'm', price: 0, active: true, colours,
+      const p = { id: `web-${d.designId}`, brand: 'Acacia', sku: `D${d.designId}`, name: d.design, unit: 'm', price: 0, active: true, colours,
         ...(d.width ? { width_cm: d.width } : {}), ...(d.composition ? { composition: d.composition } : {}) } as unknown as Product;
       return colours.map((c) => ({ p, col, c }));
     });
@@ -146,9 +152,9 @@ export function StockLookup({ products, collections }: { products: Product[]; co
   const stockOf = (h: Hit) => { const r = res[dKey(h)]; return r ? webColour(r.colours, h.c)?.w : undefined; };
   const cardRows: StockCardRow[] = card.map((h) => ({ label: colourLabel(h.p.name, h.c), c: h.c, w: stockOf(h),
     info: [h.p.width_cm ? `Width ${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · '),
-    price: cardPrice && h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : undefined }));
+    price: !cardPrice ? undefined : priceOf ? priceOf(h) || undefined : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : undefined }));
   const waiting = card.some((h) => !stockOf(h) && (res[dKey(h)]?.loading || 0) > 0);
-  const company = settings.company.name, logo = (settings.company as any).logo as string | undefined;
+  const company = coName || settings.company.name, logo = coName ? undefined : (settings.company as any).logo as string | undefined;
   const fileName = () => `stock_${card.map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 60)}.png`;
 
   async function picture() {
@@ -194,7 +200,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
         </div>
       )}
       {card.length > 0 && <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0 }}>
-        <StockCard ref={cardRef} rows={cardRows} company={company} contact={settings.company.phone} logo={logo} date={new Date().toISOString().slice(0, 10)} bg={bg} forName={forName.trim()} />
+        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={logo} date={new Date().toISOString().slice(0, 10)} bg={bg} forName={forName.trim()} />
       </div>}
       {!terms.length ? null : !rows.length ? (
         webBusy ? <div className="card p-4 text-sm text-muted">Not in your product list. Looking on the Acacia website…</div>
@@ -210,7 +216,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
                 const from = w?.updated || new Date().toISOString().slice(0, 10);
                 return (
                   <Fragment key={h.p.id + h.c.name + h.c.code}>
-                  {i === shown.length && <tr className="border-t border-line bg-panel/60"><td colSpan={5} className="px-3 py-2 text-xs text-muted"><b className="text-fg">From the Acacia website</b> · not in your product list, so no price yet</td></tr>}
+                  {i === shown.length && <tr className="border-t border-line bg-panel/60"><td colSpan={5} className="px-3 py-2 text-xs text-muted"><b className="text-fg">From the Acacia website</b>{priceOf ? '' : ' · not in your product list, so no price yet'}</td></tr>}
                   <tr className="border-t border-line align-top">
                     <td className="p-3 pr-0 pt-4"><input type="checkbox" checked={inCard(h)} onChange={() => toggle(h)} aria-label={`Add ${colourLabel(h.p.name, h.c)} to the picture`} title="Add to the picture for the customer" /></td>
                     <td className="p-3">
@@ -218,7 +224,7 @@ export function StockLookup({ products, collections }: { products: Product[]; co
                         <div><div className="font-medium">{colourLabel(h.p.name, h.c)}</div>
                           <div className="text-xs text-muted">{[h.p.brand, h.col && h.col.name !== h.p.name ? h.col.name : '', h.p.width_cm ? `${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · ')}</div></div></div>
                     </td>
-                    <td className="p-3 text-right whitespace-nowrap font-medium">{h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : <span className="text-muted font-normal">{h.p.id.startsWith('web-') ? 'not in price list' : 'no price'}</span>}
+                    <td className="p-3 text-right whitespace-nowrap font-medium">{priceOf ? (priceOf(h) || <span className="text-muted font-normal">not in {listName || 'this'} price list</span>) : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : <span className="text-muted font-normal">{h.p.id.startsWith('web-') ? 'not in price list' : 'no price'}</span>}
                       {h.p.collection_id && <div><Link className="text-xs text-muted underline" href={`/products/collections/${h.p.collection_id}`}>collection</Link></div>}</td>
                     {!w && (!r || r.loading > 0) ? <td className="p-3 text-muted" colSpan={2}>Checking the website…</td>
                       : !w && r?.error ? <td className="p-3" colSpan={2}><span className="text-bad">{r.error}</span> <button className="underline text-xs ml-1" onClick={() => retry(dKey(h))}>Try again</button></td>

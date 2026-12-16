@@ -12,7 +12,6 @@ import { PdfImport } from './PdfImport';
 import { TidyDesigns } from '@/components/TidyDesigns';
 import { planTidy } from '@/lib/priceList';
 import { NewCollection } from '@/components/NewCollection';
-import { StockLookup } from '@/components/StockLookup';
 import { coloursText, launchLabel, parseColours, USES, useOf } from '@/lib/catalog';
 import { cls, download, toCSV } from '@/lib/utils';
 import type { Collection, GroupPrice, PriceHistory, Product } from '@/lib/types';
@@ -115,7 +114,7 @@ export default function Products() {
           {can('products', 'create') && <Link href="/import?kind=products"><Btn>Import Excel</Btn></Link>}
           {can('products', 'create') && <Btn variant="primary" onClick={() => setNewCol({})}>+ Collection</Btn>}
         </>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'collections', label: `Collections (${collections.length})` }, { id: 'designs', label: 'Designs' }, { id: 'stock', label: 'Price & stock' }, ...(can('products', 'create') ? [{ id: 'pdf', label: 'Upload price list (PDF)' }] : []), { id: 'history', label: 'Price history' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'collections', label: `Collections (${collections.length})` }, { id: 'designs', label: 'Designs' }, ...(can('products', 'create') ? [{ id: 'pdf', label: 'Upload price list (PDF)' }] : []), { id: 'history', label: 'Price history' }]} />
 
       {(tab === 'collections' || tab === 'designs') && (
         <div className="flex flex-wrap gap-x-3 gap-y-2 mb-3 items-center">
@@ -210,7 +209,6 @@ export default function Products() {
         </>
       )}
 
-      {tab === 'stock' && <StockLookup products={products} collections={collections} />}
       {tab === 'pdf' && <PdfImport existing={products} onDone={() => { reload(); setTab('collections'); }} />}
       {tidy && <TidyDesigns products={products} collections={collections} onClose={() => setTidy(false)} onDone={reload} onUploadPdf={() => setTab('pdf')} />}
 

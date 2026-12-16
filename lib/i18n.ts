@@ -6,6 +6,7 @@ export const DICT: Record<string, { en: string; km: string }> = {
   customers: { en: 'Customers', km: 'អតិថិជន' },
   customer: { en: 'Customer', km: 'អតិថិជន' },
   products: { en: 'Products', km: 'ផលិតផល' },
+  stock_price: { en: 'Stock & Price', km: 'ស្តុក និងតម្លៃ' },
   product: { en: 'Product', km: 'ផលិតផល' },
   import: { en: 'Data Import', km: 'នាំចូលទិន្នន័យ' },
   quotations: { en: 'Quotations', km: 'សម្រង់តម្លៃ' },

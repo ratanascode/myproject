@@ -38,6 +38,7 @@ const NAV: { href: string; key: string; mod: Module; icon: IconName; group: stri
   { href: '/customers/compare', key: 'compare', mod: 'customers', icon: 'trending_up', group: 'customers' },
   { href: '/postcards', key: 'postcards', mod: 'postcards', icon: 'mail', group: 'customers' },
   { href: '/products', key: 'products', mod: 'products', icon: 'inventory_2', group: 'selling' },
+  { href: '/stock', key: 'stock_price', mod: 'stock', icon: 'sell', group: 'selling' },
   { href: '/samples', key: 'samples', mod: 'samples', icon: 'menu_book', group: 'selling' },
   { href: '/quotations', key: 'quotations', mod: 'quotations', icon: 'request_quote', group: 'selling' },
   { href: '/orders', key: 'orders', mod: 'orders', icon: 'local_shipping', group: 'selling' },
@@ -66,6 +67,9 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const install = useInstall();
 
   useEffect(() => { if (ready && !me) router.replace('/login'); }, [ready, me, router]);
+  // a branch login has Stock & Price and its own account settings, nothing else
+  const branch = !!me?.visibility?.branch_only && me.role !== 'admin';
+  useEffect(() => { if (branch && !path.startsWith('/stock') && !path.startsWith('/settings')) router.replace('/stock'); }, [branch, path, router]);
   useEffect(() => { setOpen(false); pageShown(); setPage(path); }, [path]);
   useEffect(() => { if (!me) return; const stop = startLive(me.id); return stop; }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ready && me) { const t = setTimeout(() => runRules(me, settings).catch(() => {}), 4000); return () => clearTimeout(t); } }, [ready, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps

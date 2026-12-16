@@ -19,7 +19,7 @@ import { AutomationSettings, FeelSettings } from '@/components/Automations';
 import { DisplaySettings } from '@/components/DisplaySettings';
 import { SlidesSettings } from '@/components/SlidesSettings';
 import { AppearanceSettings, BackupSettings, BrandCard, BrandSettings, InstallCard, LayoutSettings } from '@/components/SettingsExtra';
-import { LEVELS, MODULES, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
+import { LEVELS, MODULES, MODULE_LABEL, type Customer, type ExchangeRate, type Level, type Module, type Profile, type Target } from '@/lib/types';
 import { useDebounced } from '@/lib/useDebounced';
 
 type TabId = 'me' | 'co';
@@ -281,6 +281,8 @@ function Users() {
   const [selId, setSelId] = useState('');
   const [draft, setDraft] = useState<Profile | null>(null);
   const [newU, setNewU] = useState({ name: '', email: '', password: '' });
+  const [priceLists, setPriceLists] = useState<{ id: string; name: string; currency: string }[]>([]);
+  useEffect(() => { db.list('price_lists').then(setPriceLists, () => setPriceLists([])); }, []);
   const load = async () => {
     const u = await db.list<Profile>('profiles'); setUsers(u);
     setCustomers(await db.list('customers'));
@@ -346,14 +348,28 @@ function Users() {
               {DEMO && <Field label="Password (demo)"><Input value={(draft as any).password || ''} onChange={(e) => setDraft({ ...draft, password: e.target.value } as any)} /></Field>}
             </div>
           </Card>
-          {draft.role === 'admin' ? <p className="text-sm text-muted">Admins have full access to every module and all data.</p> : (
+          {draft.role !== 'admin' && priceLists.length > 0 && (
+            <Card title="Branch login">
+              <div className="flex flex-wrap items-center gap-3">
+                <Select value={draft.visibility?.branch_only ? draft.visibility.price_list || '' : ''} aria-label="Branch login"
+                  onChange={(e) => { const id = e.target.value;
+                    setDraft({ ...draft, visibility: { ...DEFAULT_VIS, ...draft.visibility, branch_only: !!id, price_list: id || null },
+                      permissions: id ? { stock: ['view', 'create'] } : { dashboard: ['view'], customers: ['view'], quotations: ['view', 'create'] } }); }}>
+                  <option value="">No: works in this CRM (permissions below)</option>
+                  {priceLists.map((l) => <option key={l.id} value={l.id}>Yes: {l.name} branch ({l.currency})</option>)}
+                </Select>
+                <p className="text-xs text-muted flex-1 min-w-[16rem]">A branch login sees only Stock &amp; Price, with its own country&apos;s prices, and can upload that country&apos;s price list. It never sees your customers, sales, quotations or products.</p>
+              </div>
+            </Card>
+          )}
+          {draft.role === 'admin' ? <p className="text-sm text-muted">Admins have full access to every module and all data.</p> : draft.visibility?.branch_only ? null : (
             <>
               <Card title="Permission matrix" bodyClass="p-0">
                 <div className="overflow-x-auto"><table className="tbl">
                   <thead><tr><th>Module</th><th className="text-center">None</th>{LEVELS.map((l) => <th key={l} className="text-center capitalize">{l}</th>)}</tr></thead>
                   <tbody>{MODULES.map((m) => {
                     const lv = draft.permissions[m] || [];
-                    return <tr key={m}><td className="capitalize">{m}</td>
+                    return <tr key={m}><td className="capitalize">{MODULE_LABEL[m] || m}</td>
                       <td className="text-center"><input type="radio" checked={!lv.length} onChange={() => setDraft({ ...draft, permissions: { ...draft.permissions, [m]: [] } })} /></td>
                       {LEVELS.map((l) => <td key={l} className="text-center"><input type="checkbox" checked={lv.includes(l)} onChange={(e) => setLevel(m, l, e.target.checked)} /></td>)}</tr>;
                   })}</tbody>

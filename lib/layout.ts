@@ -66,7 +66,7 @@ export function sectionize<T extends { href: string; group: string }>(items: T[]
  */
 export const RECOMMENDED_SECTIONS: { id: string; hrefs: string[] }[] = [
   { id: 'daily', hrefs: ['/', '/calendar'] },
-  { id: 'selling', hrefs: ['/quotations', '/customers', '/products', '/samples', '/orders', '/customers/map'] },
+  { id: 'selling', hrefs: ['/quotations', '/customers', '/products', '/stock', '/samples', '/orders', '/customers/map'] },
   { id: 'reports', hrefs: ['/sales', '/reports', '/reports/management', '/customers/compare'] },
   { id: 'office', hrefs: ['/documents', '/postcards'] },
   { id: 'admin', hrefs: ['/import', '/audit', '/settings'] },

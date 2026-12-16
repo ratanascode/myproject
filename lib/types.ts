@@ -2,11 +2,13 @@ export type Level = 'view' | 'create' | 'edit' | 'delete' | 'export';
 export const LEVELS: Level[] = ['view', 'create', 'edit', 'delete', 'export'];
 
 export type Module =
-  | 'dashboard' | 'customers' | 'products' | 'import' | 'quotations'
+  | 'dashboard' | 'customers' | 'products' | 'stock' | 'import' | 'quotations'
   | 'orders' | 'postcards' | 'samples' | 'settings' | 'audit';
 export const MODULES: Module[] = [
-  'dashboard', 'customers', 'products', 'import', 'quotations', 'orders', 'postcards', 'samples', 'settings', 'audit',
+  'dashboard', 'customers', 'products', 'stock', 'import', 'quotations', 'orders', 'postcards', 'samples', 'settings', 'audit',
 ];
+/** How a module is named in the permission table. */
+export const MODULE_LABEL: Partial<Record<Module, string>> = { stock: 'Stock & Price' };
 
 export interface Visibility {
   hidden_brands: string[];
@@ -16,7 +18,14 @@ export interface Visibility {
   show_margin: boolean;
   show_company_totals: boolean;
   only_assigned: boolean;
+  /** A branch login: sees only Stock & Price, with its own country's prices (price_list). */
+  branch_only?: boolean;
+  price_list?: string | null;
 }
+
+/** One country's price list for Stock & Price (its own currency). source 'products' = our product list prices. */
+export interface PriceList { id: string; name: string; currency: string; symbol?: string | null; source: 'upload' | 'products'; company?: string | null; contact?: string | null; active?: boolean; created_at?: string; updated_at?: string }
+export interface PriceListItem { id: string; price_list_id: string; brand?: string | null; collection?: string | null; design?: string | null; code?: string | null; price: number; unit?: string | null; created_at?: string }
 
 export interface Profile {
   id: string;
