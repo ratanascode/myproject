@@ -366,3 +366,10 @@ td.cell-saved { animation: saved 1.4s ease; }
 .in-edit .hide-in-edit { display: none; }
 .icon-pop { animation: iconpop var(--dur) var(--ease); }
 @keyframes iconpop { from { transform: scale(.75); } to { transform: none; } }
+
+/* Dashboard quick actions on phones only: one height, round pills; Quick quote stays the filled one */
+@media (max-width: 767px) {
+  .quick-actions { width: 100%; }
+  .quick-actions button { height: 2.5rem; border-radius: 9999px; padding: 0 1rem; }
+  .quick-actions button.border { background: transparent; }
+}

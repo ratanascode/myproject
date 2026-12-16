@@ -25,6 +25,7 @@ import { runRules } from '@/lib/rules';
 import { EditBar, LayoutProvider, useLayout } from './Rearrange';
 import { resolveMenu, sectionize } from '@/lib/layout';
 import { MenuEditor, sectionLabel } from './MenuEditor';
+import { MobileNavMenu, type MobileNavEntry } from './MobileNav';
 import type { Module } from '@/lib/types';
 
 const NAV: { href: string; key: string; mod: Module; icon: IconName; group: string }[] = [
@@ -56,7 +57,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function ShellInner({ children }: { children: React.ReactNode }) {
-  const { ready, me, t, appName, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
+  const { ready, me, t, lang, appName, can, signOut, theme, setTheme, settings, currency, setCurrency } = useApp();
   const L = useLayout();
   const logo = (settings.company as any)?.logo as string | undefined;
   const path = usePathname();
@@ -89,6 +90,13 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     const tm = setTimeout(() => { try { sessionStorage.removeItem('crm:justLoggedIn'); } catch {} }, 3000);
     return () => clearTimeout(tm);
   }, [ready, me?.id, L.menu?.start]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the phone menu sheet: pull its handle down to close it
+  const sheetRef = React.useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState(0);
+  const dragFrom = React.useRef<number | null>(null);
+  const dragStart = (e: React.TouchEvent) => { dragFrom.current = e.touches[0].clientY; };
+  const dragMove = (e: React.TouchEvent) => { if (dragFrom.current !== null) setDrag(Math.max(0, e.touches[0].clientY - dragFrom.current)); };
+  const dragEnd = () => { if (drag > 80) setOpen(false); dragFrom.current = null; setDrag(0); };
   const toggleCollapsed = () => setCollapsed((c) => { try { localStorage.setItem('pref:sidebar', c ? 'open' : 'collapsed'); } catch {} return !c; });
 
   // The phone menu's real height (taller on iPhones with a home bar), so bars that sit on top of it are never hidden under it.
@@ -109,6 +117,8 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const menuAll = secs ? secs.flatMap((s) => s.items) : resolved;
   const menu = menuAll.filter((n) => !n.hidden);
   const name = (n: { key: string; custom?: string }) => n.custom || t(n.key);
+  // phone menu: a name given in Customize, else Title Case (English, unless renamed in Words and translations), else the translation
+  const mobileLabel = (n: MobileNavEntry, title: string) => n.custom || (lang === 'en' && title && !(settings.labels as any)?.[n.key]?.en ? title : t(n.key));
   // keep section headings only while each section's pages stay together
   const grouped = menu.every((n, i) => i === 0 || n.group === menu[i - 1].group || !menu.slice(0, i).some((x) => x.group === n.group));
   const tabs = L.menu ? menu.filter((n) => n.href !== '/settings').slice(0, 4) : menu.filter((n) => ['/', '/customers', '/quotations', '/orders'].includes(n.href));
@@ -205,16 +215,24 @@ function ShellInner({ children }: { children: React.ReactNode }) {
       </header>
 
       {open && (
-        <div className="backdrop-in no-print md:hidden fixed inset-0 z-40 bg-black/40" onClick={() => setOpen(false)}>
-          <div className="modal-in absolute inset-x-0 bottom-0 max-h-[80vh] rounded-t-xl bg-bg border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
+        <div className="backdrop-in no-print md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-[3px]" onClick={() => setOpen(false)}>
+          <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Menu" style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}
+            className="modal-in absolute inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl bg-bg border-t border-line px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] overflow-y-auto transition-transform"
+            onClick={(e) => e.stopPropagation()}>
+            {/* drag handle: pull down to close */}
+            <div className="-mx-3 -mt-2 pt-2 pb-3 touch-none cursor-grab" onTouchStart={dragStart} onTouchMove={dragMove} onTouchEnd={dragEnd} aria-hidden="true">
+              <div className="mx-auto h-1.5 w-10 rounded-full bg-line" />
+            </div>
+            <div className="flex items-center justify-between gap-3 px-3 pb-3">
               <div className="min-w-0"><div className="text-sm font-medium truncate">{me.name}</div><div className="text-[11px] text-muted">{me.role === 'admin' ? 'Admin' : me.title || 'Staff'}</div></div>
               <button onClick={signOut} className="text-xs underline text-muted">{t('logout')}</button>
             </div>
-            {nav(false)}
-            {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="btn-fx w-full flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><Icon name="edit" size={18} />Customize this page and the menu</button>}
-            {!install.installed && <Link href="/settings?tab=install" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
-            <Toggles />
+            {L.editing ? editMenu : <MobileNavMenu items={menu} active={active} label={mobileLabel} />}
+            <div className="mt-3 border-t border-line/60 pt-3 px-1 space-y-3">
+              {!install.installed && <Link href="/settings?tab=install" className="btn-fx flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm"><img src="/icons/icon-192.png" alt="" className="w-6 h-6 rounded-md" />Install the app on this phone</Link>}
+              <Toggles />
+              {!L.editing && <button onClick={() => { setOpen(false); L.start(); }} className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-muted hover:text-fg"><Icon name="edit" size={15} />Customize this page and the menu</button>}
+            </div>
           </div>
         </div>
       )}

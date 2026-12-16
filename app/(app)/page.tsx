@@ -260,13 +260,13 @@ export default function Dashboard() {
 
   return (
     <div>
-      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3 max-md:mb-6 max-md:gap-y-5 max-md:pt-1">
         <div>
           <p className="text-sm text-muted">{new Date().toLocaleDateString(lang === 'km' ? 'km-KH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
           <h1 className="text-2xl font-semibold tracking-tight">{greeting(lang)}, {(me?.name || '').split(/[\s(]/)[0]}</h1>
           {mine && <p className="text-xs text-muted mt-0.5">Showing your own sales</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="quick-actions flex flex-wrap gap-2">
           {can('quotations', 'create') && <><Link href="/quotations/new" className="hidden md:inline-flex"><Btn variant="primary">+ {t('quotation')}</Btn></Link><Link href="/quotations/quick" className="md:hidden"><Btn variant="primary">⚡ Quick quote</Btn></Link></>}
           {can('orders', 'edit') && <Link href="/orders?filter=unpaid"><Btn>Record payment</Btn></Link>}
           {can('customers', 'create') && <Link href="/customers?new=1"><Btn>+ {t('customer')}</Btn></Link>}
