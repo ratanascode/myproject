@@ -28,11 +28,18 @@ function Line({ k, v, strong, low }: { k: string; v: string; strong?: boolean; l
   );
 }
 
-/** Sizes: 1 = one full-size row per colour (up to four colours), 2 = two columns (five or more). Photo on the left of each colour, large type. */
-const SIZES = {
-  1: { width: 1080, photo: 500, text: 22, name: 28, price: 34, info: 18, title: 42, gap: 36, tileGap: 32 },
-  2: { width: 1800, photo: 340, text: 20, name: 25, price: 25, info: 16, title: 38, gap: 36, tileGap: 28 },
+/** One colour: its photo on the left and the price and stock beside it, large type. */
+const ONE = { width: 1080, photo: 500, text: 22, price: 36, info: 18, title: 42, tileGap: 32 } as const;
+/**
+ * Two or more colours: side by side in a row, each with its photo on top (a landscape crop) and its price and stock under it.
+ * Up to four in a row, so the picture stays wide; five or more go on to a second row. Fewer colours, wider tiles.
+ */
+const TILES = {
+  2: { tile: 640, text: 22, name: 28, price: 34, info: 18 },
+  3: { tile: 560, text: 21, name: 26, price: 32, info: 17 },
+  4: { tile: 500, text: 20, name: 25, price: 30, info: 16 },
 } as const;
+const GAP = 40, INNER = 36;
 
 /** The logo's space at the top: about the same area whatever its shape (a wide name gets width, a round mark gets height). */
 const LOGO = { 1: { area: 48000, maxH: 170, maxW: 480 }, 2: { area: 64000, maxH: 190, maxW: 560 } } as const;
@@ -45,57 +52,69 @@ function logoBox(cols: 1 | 2, ratio: number) {
 
 /**
  * Price and stock for a customer, in the style of the customer postcards: the same fabric background and white card.
- * A wide picture: each colour is a row with its photo on the left and the price and stock beside it. Made to send on Telegram as a PNG.
+ * Always a wide (landscape) picture: one colour beside its photo, or several colours side by side. Made to send on Telegram as a PNG.
  */
 export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]; company: string; contact?: string; logo?: string | null; logoRatio?: number; date: string; bg?: string; forName?: string }>(
   function StockCard({ rows, company, contact, logo, logoRatio, date, bg: bgId, forName }, ref) {
     const bg = cardBg(bgId);
-    // up to four colours: one full-size row each (as big as a one-colour picture); five or more: two columns
-    const cols = rows.length <= 4 ? 1 : 2;
-    const S = SIZES[cols];
+    const n = rows.length, one = n === 1;
+    const cols = one ? 1 : Math.min(n, 4);
+    const T = TILES[Math.max(2, cols) as 2 | 3 | 4];
     const pad = bg.panel ? 28 : 0;
+    const width = one ? ONE.width : cols * T.tile + (cols - 1) * GAP + INNER * 2 + pad * 2;
     const withPrice = rows.some((r) => r.price);
+    const stock = (r: StockCardRow) => (!r.w ? <Line k="Stock" v="please ask us" />
+      : <>
+        {r.w.belgium && r.w.belgium.qty > 0
+          ? <Line k="Belgium stock" v={m(r.w.belgium.qty)} strong low={r.w.belgium.qty <= LOW_STOCK_M} />
+          : <Line k="Belgium stock" v="none" low />}
+        {r.w.production.map((l) => <Line key={l.date} k={`New production ${fmt(l.date)}`} v={m(l.qty)} />)}
+        {!r.w.production.length && r.w.madeToOrder && <Line k="More" v="made to order" />}
+      </>);
+    const photo = (r: StockCardRow, w: number, h: number) => (r.c.image
+      ? <img src={pic(r.c.image)} alt="" style={{ width: w, height: h, flexShrink: 0, objectFit: 'cover', borderRadius: 14, display: 'block', background: '#eee' }} />
+      : <div style={{ width: w, height: h, flexShrink: 0, borderRadius: 14, background: '#eee', display: 'grid', placeItems: 'center', color: '#888', fontSize: 14 }}>no photo</div>);
     return (
-      <div ref={ref} style={{ width: S.width, boxSizing: 'border-box', padding: pad, color: '#111', fontFamily: 'Inter, system-ui, sans-serif', fontSize: S.text, lineHeight: 1.35,
+      <div ref={ref} style={{ width, boxSizing: 'border-box', padding: pad, color: '#111', fontFamily: 'Inter, system-ui, sans-serif', fontSize: one ? ONE.text : T.text, lineHeight: 1.35,
         background: bg.css.startsWith('#') ? bg.css : `${bg.css} center / ${bg.size || 'auto'} ${bg.size === 'cover' ? 'no-repeat' : 'repeat'}, #f4f1eb`,
         border: bg.panel ? 'none' : '2px solid #111' }}>
-        <div style={{ padding: '30px 36px 28px', boxSizing: 'border-box', ...(bg.panel ? { background: 'rgba(255,255,255,0.98)', borderRadius: 16, boxShadow: '0 4px 18px rgba(0,0,0,0.22)' } : {}) }}>
+        <div style={{ padding: `30px ${INNER}px 28px`, boxSizing: 'border-box', ...(bg.panel ? { background: 'rgba(255,255,255,0.98)', borderRadius: 16, boxShadow: '0 4px 18px rgba(0,0,0,0.22)' } : {}) }}>
           {/* top line: the logo (large, its empty border cut away) · price & stock · date */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, minHeight: 44 }}>
-            {logo ? <img src={logo} alt={company} style={{ ...(logoRatio ? logoBox(cols, logoRatio) : { maxHeight: 112, maxWidth: 420 }), objectFit: 'contain', display: 'block', flexShrink: 0 }} />
+            {logo ? <img src={logo} alt={company} style={{ ...(logoRatio ? logoBox(one ? 1 : 2, logoRatio) : { maxHeight: 112, maxWidth: 420 }), objectFit: 'contain', display: 'block', flexShrink: 0 }} />
               : <div style={{ fontSize: 18, fontWeight: 600, letterSpacing: '0.03em' }}>{company}</div>}
             <div style={{ fontSize: 16, letterSpacing: '0.16em', textTransform: 'uppercase', color: '#555', whiteSpace: 'nowrap' }}>{withPrice ? 'Price & stock' : 'Stock'} · {fmt(date)}</div>
           </div>
           <div style={{ marginTop: 12, paddingBottom: 10, borderBottom: '4px solid #111', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
-            <div style={{ fontSize: S.title, fontWeight: 600, lineHeight: 1.1 }}>{forName ? forName : rows.length === 1 ? rows[0].label : `${rows.length} colours`}</div>
+            <div style={{ fontSize: ONE.title, fontWeight: 600, lineHeight: 1.1 }}>{forName ? forName : rows.length === 1 ? rows[0].label : `${rows.length} colours`}</div>
             {forName && <div style={{ fontSize: 15, color: '#555', whiteSpace: 'nowrap' }}>{rows.length} colour{rows.length === 1 ? '' : 's'}</div>}
           </div>
 
-          {/* one row per colour: photo on the left; name, price, details and stock beside it */}
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: S.gap, marginTop: 26 }}>
-            {rows.map((r, i) => { const named = rows.length === 1 && !forName; return (
-              <div key={i} style={{ display: 'flex', gap: S.tileGap, alignItems: 'center', minWidth: 0 }}>
-                {r.c.image
-                  ? <img src={pic(r.c.image)} alt="" style={{ width: S.photo, height: S.photo, flexShrink: 0, objectFit: 'cover', borderRadius: 14, display: 'block', background: '#eee' }} />
-                  : <div style={{ width: S.photo, height: S.photo, flexShrink: 0, borderRadius: 14, background: '#eee', display: 'grid', placeItems: 'center', color: '#888', fontSize: 14 }}>no photo</div>}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  {!named && <div style={{ fontSize: S.name, fontWeight: 700, lineHeight: 1.2 }}>{r.label}</div>}
-                  {r.price && <div style={{ fontSize: named ? S.price + 2 : S.price, fontWeight: 700, lineHeight: 1.2, marginTop: named ? 0 : 4 }}>{r.price}</div>}
-                  {r.info && <div style={{ color: '#666', fontSize: S.info, marginTop: 4 }}>{r.info}</div>}
-                  <div style={{ marginTop: 12 }}>
-                    {!r.w ? <Line k="Stock" v="please ask us" />
-                      : <>
-                        {r.w.belgium && r.w.belgium.qty > 0
-                          ? <Line k="Belgium stock" v={m(r.w.belgium.qty)} strong low={r.w.belgium.qty <= LOW_STOCK_M} />
-                          : <Line k="Belgium stock" v="none" low />}
-                        {r.w.production.map((l) => <Line key={l.date} k={`New production ${fmt(l.date)}`} v={m(l.qty)} />)}
-                        {!r.w.production.length && r.w.madeToOrder && <Line k="More" v="made to order" />}
-                      </>}
-                  </div>
-                </div>
+          {one ? (
+            // one colour: photo on the left; price, details and stock beside it
+            <div style={{ display: 'flex', gap: ONE.tileGap, alignItems: 'center', marginTop: 26 }}>
+              {photo(rows[0], ONE.photo, ONE.photo)}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {forName && <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>{rows[0].label}</div>}
+                {rows[0].price && <div style={{ fontSize: ONE.price, fontWeight: 700, lineHeight: 1.2, marginTop: forName ? 4 : 0 }}>{rows[0].price}</div>}
+                {rows[0].info && <div style={{ color: '#666', fontSize: ONE.info, marginTop: 4 }}>{rows[0].info}</div>}
+                <div style={{ marginTop: 12 }}>{stock(rows[0])}</div>
               </div>
-            ); })}
-          </div>
+            </div>
+          ) : (
+            // several colours: side by side, photo on top, the name, price, details and stock under it
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${T.tile}px)`, columnGap: GAP, rowGap: GAP + 8, marginTop: 28 }}>
+              {rows.map((r, i) => (
+                <div key={i} style={{ minWidth: 0 }}>
+                  {photo(r, T.tile, Math.round(T.tile * 0.75))}
+                  <div style={{ fontSize: T.name, fontWeight: 700, lineHeight: 1.2, marginTop: 18 }}>{r.label}</div>
+                  {r.price && <div style={{ fontSize: T.price, fontWeight: 700, lineHeight: 1.2, marginTop: 4 }}>{r.price}</div>}
+                  {r.info && <div style={{ color: '#666', fontSize: T.info, marginTop: 4, minHeight: `${2 * 1.35}em` }}>{r.info}</div>}
+                  <div style={{ marginTop: 12 }}>{stock(r)}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* message */}
           <div style={{ marginTop: 28, borderTop: '1px solid #111', paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 20, alignItems: 'flex-end' }}>

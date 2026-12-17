@@ -11,7 +11,7 @@ const get = (id: string, file: string) =>
  * (that server does not let other websites copy its pictures into an image). Only its swatch pictures are served.
  * GET /api/stock/image/<picture id>.jpg            the small picture (600 px), for lists on screen
  * GET /api/stock/image/<picture id>.jpg?size=card  a sharp picture for the stock card: the large one (1600 px)
- *                                                   made 1000 px, as big as the card's photo when it is saved
+ *                                                   made 1280 px, as big as the card's largest photo when it is saved
  */
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const id = String(params.id || '').replace(/\.jpg$/i, '');
@@ -20,7 +20,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   let body: ArrayBuffer | Buffer | null = null;
   if (card) {
     const big = await get(id, 'Preview.jpg');
-    if (big) body = await sharp(Buffer.from(big)).resize(1000, 1000, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toBuffer().catch(() => null);
+    if (big) body = await sharp(Buffer.from(big)).resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88, mozjpeg: true }).toBuffer().catch(() => null);
   }
   if (!body) body = await get(id, 'Thumbnail.jpg');
   if (!body) return new Response('Picture not found', { status: 404 });

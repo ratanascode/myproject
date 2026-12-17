@@ -171,7 +171,8 @@ export function StockLookup({ products, collections, priceOf, listName, company:
     if (!cardRef.current) throw new Error('no card');
     await Promise.all(Array.from(cardRef.current.querySelectorAll('img')).map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
     await new Promise((ok) => setTimeout(ok, 150)); // background pictures
-    return nodeToPng(cardRef.current, 2);
+    // twice the size for a sharp picture, but at most 3,600 px wide, so a wide card of four colours stays a reasonable file
+    return nodeToPng(cardRef.current, Math.min(2, 3600 / (cardRef.current.offsetWidth || 1080)));
   }
   async function act(kind: 'png' | 'copy' | 'share') {
     setBusy(kind);
