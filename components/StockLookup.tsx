@@ -191,10 +191,13 @@ export function StockLookup({ products, collections, priceOf, listName, company:
   async function act(kind: 'save' | 'copy' | 'share', only?: number) {
     setBusy(only == null ? kind : `${kind}${only}`);
     const which = only == null ? pages.map((_, i) => i) : [only];
+    // a phone or tablet lets a page download only one file per tap, so several pictures go through its share menu
+    // instead, where "Save Images" puts them all in Photos at once
+    const sheet = kind === 'share' || (kind === 'save' && which.length > 1 && canShare && touch);
     try {
-      if (kind === 'save') {
-        for (const i of which) { downloadDataUrl(await picture(i, 'jpg'), fileName(i, 'jpg')); await new Promise((ok) => setTimeout(ok, 400)); }
-        if (which.length > 1) toast(`${which.length} pictures saved`, 'ok');
+      if (kind === 'save' && !sheet) {
+        for (const i of which) { downloadDataUrl(await picture(i, 'jpg'), fileName(i, 'jpg')); await new Promise((ok) => setTimeout(ok, 600)); }
+        if (which.length > 1) toast(`${which.length} pictures saved. If one is missing, let this site download several files (the browser asks at the top), or use Save on each picture in your list.`, 'ok');
       } else if (kind === 'copy') {
         const blob = await (await fetch(await picture(which[0], 'png'))).blob();
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -207,10 +210,11 @@ export function StockLookup({ products, collections, priceOf, listName, company:
           for (const i of which) files.push(new File([await (await fetch(await picture(i, 'jpg'))).blob()], fileName(i, 'jpg'), { type: 'image/jpeg' }));
           ready.current = { key, files };
         }
+        if (kind === 'save') toast(`Choose “Save ${files.length} Images” to put all ${files.length} pictures in Photos`, 'ok');
         try { await navigator.share({ files, title: 'Price & stock' }); ready.current = null; }
         catch (e: any) {
           // the phone allows sharing only right after a tap: making several pictures can take longer, so they wait for one more tap
-          if (e?.name === 'NotAllowedError') { toast(`${files.length > 1 ? 'Pictures' : 'Picture'} ready: tap Send again`, 'ok'); return; }
+          if (e?.name === 'NotAllowedError') { toast(`${files.length > 1 ? `All ${files.length} pictures` : 'Picture'} ready: tap ${kind === 'save' ? 'Save' : 'Send'} again`, 'ok'); return; }
           throw e;
         }
       }
@@ -220,6 +224,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
     } finally { setBusy(''); }
   }
   const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
+  const touch = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches; // a phone or tablet
   const canCopy = typeof ClipboardItem !== 'undefined';
   const [help, setHelp] = useState(false);
   // the longer search hint fits from tablet width up
@@ -409,7 +414,7 @@ export function StockLookup({ products, collections, priceOf, listName, company:
                 <Icon name="tune" size={19} /><span className="hidden md:inline">Options</span>
               </button>
               {canShare && <Btn variant="primary" className="md:h-10" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}
-              <Btn variant={canShare ? undefined : 'primary'} className="md:h-10" disabled={!!busy || waiting} onClick={() => act('save')}>{busy === 'save' ? 'Making…' : waiting ? 'Checking…' : <><span className="md:hidden">Save</span><span className="hidden md:inline">{pages.length > 1 ? `Save ${pages.length} pictures` : 'Save picture'}</span></>}</Btn>
+              <Btn variant={canShare ? undefined : 'primary'} className="md:h-10" disabled={!!busy || waiting} onClick={() => act('save')}>{busy === 'save' ? 'Making…' : waiting ? 'Checking…' : <><span className="md:hidden">{pages.length > 1 ? `Save ${pages.length}` : 'Save'}</span><span className="hidden md:inline">{pages.length > 1 ? `Save ${pages.length} pictures` : 'Save picture'}</span></>}</Btn>
               {canCopy && pages.length === 1 && <Btn className="hidden md:inline-flex md:h-10" disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
               <button type="button" onClick={() => { setCard([]); setOpts(false); }} aria-label="Clear the picture" title="Clear" className="h-9 w-9 md:h-10 md:w-10 shrink-0 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel"><Icon name="close" size={19} /></button>
             </div>
