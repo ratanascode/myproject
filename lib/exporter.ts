@@ -104,6 +104,11 @@ export async function nodeToPng(node: HTMLElement, scale = 3) {
   return (await nodeToCanvas(node, scale)).toDataURL('image/png');
 }
 
+/** The node as a high-quality JPEG: as sharp to the eye as a PNG, but a fraction of the size for photos (easy to send). */
+export async function nodeToJpeg(node: HTMLElement, scale = 2, quality = 0.92) {
+  return (await nodeToCanvas(node, scale)).toDataURL('image/jpeg', quality);
+}
+
 /**
  * One page per node. Images are compressed so files stay small enough to send on Telegram
  * (photos and slides as JPEG; documents keep sharp PNG text).

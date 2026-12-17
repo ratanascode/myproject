@@ -5,11 +5,11 @@ import { useApp } from '@/lib/store';
 import { supabase } from '@/lib/db';
 import { Swatch } from '@/components/Swatch';
 import { Btn, Empty, Input } from '@/components/ui';
-import { StockCard, LOW_STOCK_M, type StockCardRow } from '@/components/StockCard';
+import { StockCard, LOW_STOCK_M, PER_PICTURE, type StockCardRow, type CardLayout } from '@/components/StockCard';
 import { Icon } from '@/components/Icon';
 import { colourImage } from '@/lib/catalog';
 import { cls } from '@/lib/utils';
-import { nodeToPng, downloadDataUrl } from '@/lib/exporter';
+import { nodeToPng, nodeToJpeg, downloadDataUrl } from '@/lib/exporter';
 import { useTrimmedPicture } from '@/lib/trimPicture';
 import { toast } from '@/components/Toast';
 import { CARD_BGS } from '@/lib/postcardStyles';
@@ -55,8 +55,14 @@ export function StockLookup({ products, collections, priceOf, listName, company:
   // the same background as the customer postcards, unless changed here
   useEffect(() => { try { setBgS(localStorage.getItem('pref:stockcard-bg') || localStorage.getItem('pref:postcard-bg') || (settings as any).postcard_bg || 'linen'); } catch {} }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const setBg = (id: string) => { setBgS(id); try { localStorage.setItem('pref:stockcard-bg', id); } catch {} };
+  // vertical (two colours to a row) or horizontal (three to a row); remembered on this device
+  const [layout, setLayoutS] = useState<CardLayout>('tall');
+  useEffect(() => { try { const v = localStorage.getItem('pref:stockcard-layout'); if (v === 'wide' || v === 'tall') setLayoutS(v); } catch {} }, []);
+  const setLayout = (v: CardLayout) => { setLayoutS(v); try { localStorage.setItem('pref:stockcard-layout', v); } catch {} };
+  const [list, setList] = useState(false); // the list of picked colours, opened from the bar
   const [busy, setBusy] = useState('');
-  const cardRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const ready = useRef<{ key: string; files: File[] } | null>(null); // pictures made, waiting for a second tap on Send
   const hk = (h: Hit) => `${h.p.id}|${h.c.code || ''}|${h.c.name}`;
   const inCard = (h: Hit) => card.some((x) => hk(x) === hk(h));
   const toggle = (h: Hit) => setCard((l) => (l.some((x) => hk(x) === hk(h)) ? l.filter((x) => hk(x) !== hk(h)) : [...l, h]));
@@ -158,40 +164,63 @@ export function StockLookup({ products, collections, priceOf, listName, company:
   const rows = [...shown, ...webHits];
   const webBusy = wantWeb && (!web || web.key !== qKey || web.loading);
   const stockOf = (h: Hit) => { const r = res[dKey(h)]; return r ? webColour(r.colours, h.c)?.w : undefined; };
-  const cardRows: StockCardRow[] = card.map((h) => ({ label: colourLabel(h.p.name, h.c), c: h.c, w: stockOf(h),
+  const priceText = (h: Hit) => (priceOf ? priceOf(h) : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : null);
+  const rowOf = (h: Hit): StockCardRow => ({ label: colourLabel(h.p.name, h.c), c: h.c, w: stockOf(h),
     info: [h.p.width_cm ? `Width ${h.p.width_cm} cm` : '', h.p.composition].filter(Boolean).join(' · '),
-    price: !cardPrice ? undefined : priceOf ? priceOf(h) || undefined : h.p.price ? `${money(h.p.price)}${h.p.unit ? ` / ${h.p.unit}` : ''}` : undefined }));
+    price: cardPrice ? priceText(h) || undefined : undefined });
+  // at most PER_PICTURE colours make one picture, so photos and words stay full size: more colours, more pictures
+  const pages: Hit[][] = [];
+  for (let i = 0; i < card.length; i += PER_PICTURE) pages.push(card.slice(i, i + PER_PICTURE));
+  useEffect(() => { if (!card.length) setList(false); }, [card.length]);
   const waiting = card.some((h) => !stockOf(h) && (res[dKey(h)]?.loading || 0) > 0);
   // the logo heads every country's pictures; the footer names the branch when its price list gives one
   const company = coName || appName, logo = (settings.company as any).logo as string | undefined;
   const trimmed = useTrimmedPicture(logo); // the logo without its empty border, so it can be shown larger
-  const fileName = () => `stock_${card.map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 60)}.png`;
+  const fileName = (i: number, ext: string) => `stock_${pages[i].map((h) => colourLabel(h.p.name, h.c)).join('_').replace(/[^\w-]+/g, '_').slice(0, 50)}${pages.length > 1 ? `_${i + 1}of${pages.length}` : ''}.${ext}`;
 
-  async function picture() {
-    if (!cardRef.current) throw new Error('no card');
-    await Promise.all(Array.from(cardRef.current.querySelectorAll('img')).map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+  /** Picture i, always at twice its size: one colour or six, every picture is equally sharp. */
+  async function picture(i: number, type: 'png' | 'jpg') {
+    const node = cardRefs.current[i];
+    if (!node) throw new Error('no card');
+    await Promise.all(Array.from(node.querySelectorAll('img')).map((im) => (im.complete ? null : new Promise((ok) => { im.onload = im.onerror = ok; }))));
     await new Promise((ok) => setTimeout(ok, 150)); // background pictures
-    // twice the size for a sharp picture, but at most 3,600 px wide and about 9 million pixels in all,
-    // so a picture of many colours stays a reasonable file to send
-    const w = cardRef.current.offsetWidth || 1080, h = cardRef.current.offsetHeight || 1080;
-    return nodeToPng(cardRef.current, Math.min(2, 3600 / w, Math.sqrt(9e6 / (w * h))));
+    // a high-quality JPEG looks the same as a PNG, at a fraction of the size, so it sends quickly; copying needs a PNG
+    return type === 'png' ? nodeToPng(node, 2) : nodeToJpeg(node, 2, 0.92);
   }
-  async function act(kind: 'png' | 'copy' | 'share') {
-    setBusy(kind);
+  const sel = () => [layout, bg, cardPrice, forName, ...card.map(hk)].join('|');
+  async function act(kind: 'save' | 'copy' | 'share', only?: number) {
+    setBusy(only == null ? kind : `${kind}${only}`);
+    const which = only == null ? pages.map((_, i) => i) : [only];
     try {
-      const url = await picture();
-      if (kind === 'png') downloadDataUrl(url, fileName());
-      else {
-        const blob = await (await fetch(url)).blob();
-        if (kind === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('Picture copied: paste it in the Telegram chat (Ctrl+V)', 'ok'); }
-        else { const file = new File([blob], fileName(), { type: 'image/png' }); await navigator.share({ files: [file], title: 'Price & stock' }); }
+      if (kind === 'save') {
+        for (const i of which) { downloadDataUrl(await picture(i, 'jpg'), fileName(i, 'jpg')); await new Promise((ok) => setTimeout(ok, 400)); }
+        if (which.length > 1) toast(`${which.length} pictures saved`, 'ok');
+      } else if (kind === 'copy') {
+        const blob = await (await fetch(await picture(which[0], 'png'))).blob();
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast(`${pages.length > 1 ? `Picture ${which[0] + 1}` : 'Picture'} copied: paste it in the Telegram chat (Ctrl+V)`, 'ok');
+      } else {
+        const key = sel() + '#' + which.join();
+        let files = ready.current?.key === key ? ready.current.files : null;
+        if (!files) {
+          files = [];
+          for (const i of which) files.push(new File([await (await fetch(await picture(i, 'jpg'))).blob()], fileName(i, 'jpg'), { type: 'image/jpeg' }));
+          ready.current = { key, files };
+        }
+        try { await navigator.share({ files, title: 'Price & stock' }); ready.current = null; }
+        catch (e: any) {
+          // the phone allows sharing only right after a tap: making several pictures can take longer, so they wait for one more tap
+          if (e?.name === 'NotAllowedError') { toast(`${files.length > 1 ? 'Pictures' : 'Picture'} ready: tap Send again`, 'ok'); return; }
+          throw e;
+        }
       }
-      audit('export', 'product', card[0]?.p.id || '', `Stock card PNG: ${card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}`);
+      audit('export', 'product', card[0]?.p.id || '', `Stock card (${which.length} picture${which.length === 1 ? '' : 's'}): ${which.flatMap((i) => pages[i]).map((h) => colourLabel(h.p.name, h.c)).join(', ')}`);
     } catch (e: any) {
-      if (e?.name !== 'AbortError') toast(kind === 'copy' ? 'This browser cannot copy pictures. Use “Save PNG” instead.' : 'Could not make the picture. Try “Save PNG”.', 'bad');
+      if (e?.name !== 'AbortError') toast(kind === 'copy' ? 'This browser cannot copy pictures. Use “Save” instead.' : 'Could not make the picture. Try “Save”.', 'bad');
     } finally { setBusy(''); }
   }
-  const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] });
+  const canShare = typeof navigator !== 'undefined' && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
+  const canCopy = typeof ClipboardItem !== 'undefined';
   const [help, setHelp] = useState(false);
   // the longer search hint fits from tablet width up
   const [wide, setWide] = useState(true);
@@ -278,14 +307,17 @@ export function StockLookup({ products, collections, priceOf, listName, company:
         {help && (
           <div className="mt-2 rounded-xl bg-panel p-3 text-xs md:text-sm text-muted leading-relaxed">
             Stock comes live from the Acacia website: <b className="text-fg">Belgium stock</b> (ready in about 7–10 working days) and new production with its dates. Malaysia stock is not shown.
-            Designs that are not in your product list are looked up on the Acacia website. Tap colours to add them to a picture (PNG) for the customer; you can search again and add more.
+            Designs that are not in your product list are looked up on the Acacia website. Tap colours to add them to a picture for the customer; you can search again and add more. Tap the count in the bottom bar to see or change your picked colours. Up to 6 colours make one picture; more make more pictures.
           </div>
         )}
       </div>
       {notice && <div className="mt-3 text-sm text-muted">{notice}</div>}
 
       {card.length > 0 && <div aria-hidden style={{ position: 'fixed', left: -10000, top: 0 }}>
-        <StockCard ref={cardRef} rows={cardRows} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone} logo={trimmed?.src || logo} logoRatio={trimmed?.ratio} date={today} bg={bg} forName={forName.trim()} />
+        {pages.map((pg, i) => (
+          <StockCard key={i} ref={(el) => { cardRefs.current[i] = el; }} rows={pg.map(rowOf)} company={company} contact={coName ? coContact || undefined : coContact || settings.company.phone}
+            logo={trimmed?.src || logo} logoRatio={trimmed?.ratio} date={today} bg={bg} forName={forName.trim()} layout={layout} page={i + 1} pages={pages.length} />
+        ))}
       </div>}
 
       <div className="mt-3 md:mt-4">
@@ -325,18 +357,60 @@ export function StockLookup({ products, collections, priceOf, listName, company:
       {card.length > 0 && (
         <div className="sticky bottom-[calc(var(--bottom-nav,0px)+0.5rem)] md:bottom-4 z-20 mt-4">
           <div className="rounded-2xl border border-line bg-bg shadow-lg p-2.5 md:p-3">
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm md:text-[15px] font-semibold">{card.length} colour{card.length === 1 ? '' : 's'}<span className="hidden md:inline"> for the picture</span></div>
-                <div className="text-xs text-muted truncate">{card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</div>
+            {list && (
+              // every colour picked so far, from every design, in the pictures they will make
+              <div id="picked-list" className="mb-2.5 pb-2 border-b border-line/60 max-h-[45vh] overflow-y-auto overscroll-contain">
+                <div className="flex items-center justify-between gap-2 pb-1 text-xs text-muted">
+                  <span>{pages.length > 1 ? `Every ${PER_PICTURE} colours make one picture.` : 'Your picked colours, from every design.'}</span>
+                  <button type="button" className="shrink-0 underline hover:text-fg" onClick={() => { setCard([]); setOpts(false); }}>Clear all</button>
+                </div>
+                {pages.map((pg, i) => (
+                  <div key={i} className={i ? 'mt-2' : ''}>
+                    {pages.length > 1 && (
+                      <div className="flex items-center justify-between gap-2 pt-1 text-xs font-semibold text-muted">
+                        <span>Picture {i + 1} · {pg.length} colour{pg.length === 1 ? '' : 's'}</span>
+                        <span className="flex items-center gap-1 font-medium">
+                          {canCopy && <button type="button" disabled={!!busy || waiting} onClick={() => act('copy', i)} className="hidden md:inline-flex h-8 items-center rounded-lg px-2.5 hover:bg-panel hover:text-fg disabled:opacity-50">{busy === `copy${i}` ? 'Copying…' : 'Copy'}</button>}
+                          <button type="button" disabled={!!busy || waiting} onClick={() => act('save', i)} className="h-8 rounded-lg px-2.5 hover:bg-panel hover:text-fg disabled:opacity-50">{busy === `save${i}` ? 'Making…' : 'Save'}</button>
+                        </span>
+                      </div>
+                    )}
+                    <ul className="divide-y divide-line/60">
+                      {pg.map((h) => {
+                        const w = stockOf(h), qty = w?.belgium && w.belgium.qty > 0 ? w.belgium.qty : 0, name = colourLabel(h.p.name, h.c);
+                        return (
+                          <li key={hk(h)} className="flex items-center gap-2.5 py-1.5">
+                            {h.c.image ? <img src={colourImage(h.c.image, 'Thumbnail')} alt="" className="h-10 w-10 rounded-lg object-cover bg-soft shrink-0" /> : <span className="h-10 w-10 rounded-lg bg-soft shrink-0" />}
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-medium truncate">{name}</span>
+                              <span className="block text-xs text-muted truncate">{[cardPrice ? priceText(h) : null, w ? `Belgium ${qty ? metres(qty) : 'none'}` : 'checking stock…'].filter(Boolean).join(' · ')}</span>
+                            </span>
+                            <button type="button" onClick={() => toggle(h)} aria-label={`Take ${name} off the picture`} title="Take off"
+                              className="h-9 w-9 shrink-0 grid place-items-center rounded-lg text-muted hover:text-bad hover:bg-panel"><Icon name="close" size={18} /></button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
               </div>
+            )}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setList((x) => !x)} aria-expanded={list} aria-controls="picked-list" title={list ? 'Hide the list' : 'See and change your picked colours'}
+                className="min-w-0 flex-1 text-left rounded-lg -my-1 -ml-1 px-1 py-1 hover:bg-panel">
+                <span className="flex items-center gap-1 text-sm md:text-[15px] font-semibold">
+                  {card.length} colour{card.length === 1 ? '' : 's'}<span className="hidden md:inline">{pages.length > 1 ? ` · ${pages.length} pictures` : ' for the picture'}</span>
+                  <Icon name="keyboard_arrow_down" size={18} className={cls('text-muted transition-transform', !list && 'rotate-180')} />
+                </span>
+                <span className="block text-xs text-muted truncate">{list ? 'Tap to hide the list' : pages.length > 1 ? <><span className="md:hidden">{pages.length} pictures · </span>tap to see your list</> : card.map((h) => colourLabel(h.p.name, h.c)).join(', ')}</span>
+              </button>
               <button type="button" onClick={() => setOpts((x) => !x)} aria-expanded={opts} aria-label="Picture options" title="Picture options"
                 className={cls('h-9 w-9 md:h-10 md:w-auto md:px-3 shrink-0 grid md:flex md:items-center md:gap-1.5 place-items-center rounded-lg text-sm text-muted hover:text-fg hover:bg-panel', opts && 'bg-panel text-fg')}>
                 <Icon name="tune" size={19} /><span className="hidden md:inline">Options</span>
               </button>
               {canShare && <Btn variant="primary" className="md:h-10" disabled={!!busy || waiting} onClick={() => act('share')}>{busy === 'share' ? 'Making…' : 'Send…'}</Btn>}
-              <Btn variant={canShare ? undefined : 'primary'} className="md:h-10" disabled={!!busy || waiting} onClick={() => act('png')}>{busy === 'png' ? 'Making…' : waiting ? 'Checking…' : <><span className="md:hidden">{canShare ? 'Save' : 'Save PNG'}</span><span className="hidden md:inline">Save PNG</span></>}</Btn>
-              {typeof ClipboardItem !== 'undefined' && <Btn className="hidden md:inline-flex md:h-10" disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
+              <Btn variant={canShare ? undefined : 'primary'} className="md:h-10" disabled={!!busy || waiting} onClick={() => act('save')}>{busy === 'save' ? 'Making…' : waiting ? 'Checking…' : <><span className="md:hidden">Save</span><span className="hidden md:inline">{pages.length > 1 ? `Save ${pages.length} pictures` : 'Save picture'}</span></>}</Btn>
+              {canCopy && pages.length === 1 && <Btn className="hidden md:inline-flex md:h-10" disabled={!!busy || waiting} onClick={() => act('copy')}>{busy === 'copy' ? 'Copying…' : 'Copy picture'}</Btn>}
               <button type="button" onClick={() => { setCard([]); setOpts(false); }} aria-label="Clear the picture" title="Clear" className="h-9 w-9 md:h-10 md:w-10 shrink-0 grid place-items-center rounded-lg text-muted hover:text-fg hover:bg-panel"><Icon name="close" size={19} /></button>
             </div>
             {opts && (
@@ -344,6 +418,13 @@ export function StockLookup({ products, collections, priceOf, listName, company:
                 <input className="field h-9 rounded-lg border border-line bg-bg px-2.5 text-sm flex-1 min-w-[10rem]" value={forName} onChange={(e) => setForName(e.target.value)} placeholder="For (customer, optional)" aria-label="Customer name on the picture" />
                 <select className="h-9 rounded-lg border border-line bg-bg px-2 text-sm" value={bg} onChange={(e) => setBg(e.target.value)} aria-label="Background">{CARD_BGS.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={cardPrice} onChange={(e) => setCardPrice(e.target.checked)} />Show price</label>
+                <div role="radiogroup" aria-label="Picture layout" className="flex rounded-lg border border-line overflow-hidden">
+                  {(['tall', 'wide'] as const).map((v) => (
+                    <button key={v} type="button" role="radio" aria-checked={layout === v} onClick={() => setLayout(v)} title={v === 'tall' ? 'Two colours to a row' : 'Three colours to a row'}
+                      className={cls('h-9 px-3', layout === v ? 'bg-brand text-brandfg' : 'hover:bg-panel')}>{v === 'tall' ? 'Vertical' : 'Horizontal'}</button>
+                  ))}
+                </div>
+                <span className="w-full text-xs text-muted">Up to {PER_PICTURE} colours a picture. Vertical: 2 to a row. Horizontal: 3 to a row.</span>
               </div>
             )}
           </div>
