@@ -31,14 +31,11 @@ function Line({ k, v, strong, low }: { k: string; v: string; strong?: boolean; l
 /** One colour: its photo on the left and the price and stock beside it, large type. */
 const ONE = { width: 1080, photo: 500, text: 22, price: 36, info: 18, title: 42, tileGap: 32 } as const;
 /**
- * Two or more colours: side by side in a row, each with its photo on top (a landscape crop) and its price and stock under it.
- * Up to four in a row, so the picture stays wide; five or more go on to a second row. Fewer colours, wider tiles.
+ * Two or more colours: two side by side in each row, each with its photo on top (a landscape crop) and its price and
+ * stock under it. A third colour starts the next row, and so on.
  */
-const TILES = {
-  2: { tile: 640, text: 22, name: 28, price: 34, info: 18 },
-  3: { tile: 560, text: 21, name: 26, price: 32, info: 17 },
-  4: { tile: 500, text: 20, name: 25, price: 30, info: 16 },
-} as const;
+const TILE = { tile: 640, text: 22, name: 28, price: 34, info: 18 } as const;
+const PER_ROW = 2;
 const GAP = 40, INNER = 36;
 
 /** The logo's space at the top: about the same area whatever its shape (a wide name gets width, a round mark gets height). */
@@ -52,14 +49,14 @@ function logoBox(cols: 1 | 2, ratio: number) {
 
 /**
  * Price and stock for a customer, in the style of the customer postcards: the same fabric background and white card.
- * Always a wide (landscape) picture: one colour beside its photo, or several colours side by side. Made to send on Telegram as a PNG.
+ * One colour beside its photo, or several colours two to a row. Made to send on Telegram as a PNG.
  */
 export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]; company: string; contact?: string; logo?: string | null; logoRatio?: number; date: string; bg?: string; forName?: string }>(
   function StockCard({ rows, company, contact, logo, logoRatio, date, bg: bgId, forName }, ref) {
     const bg = cardBg(bgId);
     const n = rows.length, one = n === 1;
-    const cols = one ? 1 : Math.min(n, 4);
-    const T = TILES[Math.max(2, cols) as 2 | 3 | 4];
+    const cols = one ? 1 : PER_ROW;
+    const T = TILE;
     const pad = bg.panel ? 28 : 0;
     const width = one ? ONE.width : cols * T.tile + (cols - 1) * GAP + INNER * 2 + pad * 2;
     const withPrice = rows.some((r) => r.price);
@@ -102,7 +99,7 @@ export const StockCard = React.forwardRef<HTMLDivElement, { rows: StockCardRow[]
               </div>
             </div>
           ) : (
-            // several colours: side by side, photo on top, the name, price, details and stock under it
+            // several colours: two to a row, photo on top, the name, price, details and stock under it
             <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, ${T.tile}px)`, columnGap: GAP, rowGap: GAP + 8, marginTop: 28 }}>
               {rows.map((r, i) => (
                 <div key={i} style={{ minWidth: 0 }}>
